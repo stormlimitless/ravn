@@ -1,4 +1,4 @@
-import type { SuppressionReason } from '@prisma/client'
+import type { Prisma, SuppressionReason } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 
 export function normalizeEmail(email: string): string {
@@ -12,8 +12,14 @@ export async function findSuppressed(organizationId: string, emails: string[]): 
   return rows.map((r) => r.email)
 }
 
-export async function addSuppression(organizationId: string, email: string, reason: SuppressionReason, sourceMessageId?: string) {
-  await prisma.suppression.upsert({
+export async function addSuppression(
+  organizationId: string,
+  email: string,
+  reason: SuppressionReason,
+  sourceMessageId?: string,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+) {
+  await db.suppression.upsert({
     where: { organizationId_email: { organizationId, email: normalizeEmail(email) } },
     update: {},
     create: { organizationId, email: normalizeEmail(email), reason, sourceMessageId: sourceMessageId ?? null },

@@ -77,6 +77,15 @@ test('reject fails the message; unmatched and unknown events are marked processe
   expect((await testPrisma.sesEventRaw.findUniqueOrThrow({ where: { id: raw.id } })).error).toBe('unknown_event_type')
 })
 
+test('reprocessing an already-processed raw row is a no-op', async () => {
+  const m = await sentMessage('bounce@simulator.amazonses.com')
+  const raw = await ingest('bounce-permanent', m.id)
+  await handleSesEvent({ rawId: raw.id })
+  const updated = await testPrisma.message.findUniqueOrThrow({ where: { id: m.id }, include: { events: true } })
+  expect(updated.events).toHaveLength(1)
+  expect(await testPrisma.suppression.count()).toBe(1)
+})
+
 test('falls back to sesMessageId when tag is missing', async () => {
   const m = await sentMessage('success@simulator.amazonses.com')
   const body = fixture('delivery', m.id).replace(/"ravn_message_id": \["[^"]+"\]/, '"other": ["x"]')

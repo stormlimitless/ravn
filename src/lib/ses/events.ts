@@ -74,19 +74,21 @@ export async function applySesEvent(organizationId: string, event: ParsedSesEven
     : await prisma.message.findFirst({ where: { sesMessageId: event.sesMessageId, organizationId } })
   if (!message) return 'unmatched'
 
-  await prisma.messageEvent.create({ data: { messageId: message.id, type: event.type, payload: event.payload as Prisma.InputJsonValue, occurredAt: event.occurredAt } })
+  await prisma.$transaction(async (tx) => {
+    await tx.messageEvent.create({ data: { messageId: message.id, type: event.type, payload: event.payload as Prisma.InputJsonValue, occurredAt: event.occurredAt } })
 
-  const canAdvance = !TERMINAL_STATES.has(message.state)
-  if (event.type === 'delivery' && canAdvance && message.state !== 'delivered') {
-    await prisma.message.update({ where: { id: message.id }, data: { state: 'delivered', deliveredAt: event.occurredAt } })
-  } else if (event.type === 'bounce' && event.bounceType === 'Permanent') {
-    if (canAdvance) await prisma.message.update({ where: { id: message.id }, data: { state: 'bounced' } })
-    for (const r of event.recipients) await addSuppression(organizationId, r, 'hardBounce', message.id)
-  } else if (event.type === 'complaint') {
-    if (message.state !== 'failed') await prisma.message.update({ where: { id: message.id }, data: { state: 'complained' } })
-    for (const r of event.recipients) await addSuppression(organizationId, r, 'complaint', message.id)
-  } else if ((event.type === 'reject' || event.type === 'renderingFailure') && canAdvance) {
-    await prisma.message.update({ where: { id: message.id }, data: { state: 'failed', failedAt: event.occurredAt, error: event.type } })
-  }
+    const canAdvance = !TERMINAL_STATES.has(message.state)
+    if (event.type === 'delivery' && canAdvance && message.state !== 'delivered') {
+      await tx.message.update({ where: { id: message.id }, data: { state: 'delivered', deliveredAt: event.occurredAt } })
+    } else if (event.type === 'bounce' && event.bounceType === 'Permanent') {
+      if (canAdvance) await tx.message.update({ where: { id: message.id }, data: { state: 'bounced' } })
+      for (const r of event.recipients) await addSuppression(organizationId, r, 'hardBounce', message.id, tx)
+    } else if (event.type === 'complaint') {
+      if (message.state !== 'failed') await tx.message.update({ where: { id: message.id }, data: { state: 'complained' } })
+      for (const r of event.recipients) await addSuppression(organizationId, r, 'complaint', message.id, tx)
+    } else if ((event.type === 'reject' || event.type === 'renderingFailure') && canAdvance) {
+      await tx.message.update({ where: { id: message.id }, data: { state: 'failed', failedAt: event.occurredAt, error: event.type } })
+    }
+  })
   return 'applied'
 }
