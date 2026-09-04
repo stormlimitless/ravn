@@ -118,5 +118,6 @@ test('getSender failure leaves the message queued and does not call SES', async 
   await expect(handleEmailSend({ messageId: a.id }, failingDeps)).rejects.toThrow('no credentials')
   const message = await testPrisma.message.findUniqueOrThrow({ where: { id: a.id } })
   expect(message.state).toBe('queued')
+  expect(message.error).toMatch(/^sender_unavailable:/)
   expect(ses.calls).toHaveLength(0)
 })

@@ -14,7 +14,8 @@ async function main() {
   const queue = new PgBossQueue(boss)
   setQueue(queue)
 
-  const sendConcurrency = Number(process.env.WORKER_SEND_CONCURRENCY ?? 5)
+  const parsedConcurrency = Number(process.env.WORKER_SEND_CONCURRENCY)
+  const sendConcurrency = Number.isInteger(parsedConcurrency) && parsedConcurrency >= 1 ? parsedConcurrency : 5
   const sendDeps = { getSender: getSenderForOrganization }
 
   await boss.work<{ messageId: string }>('email.send', { batchSize: sendConcurrency }, async (jobs) => {

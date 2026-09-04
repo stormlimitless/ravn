@@ -2,7 +2,8 @@ import { beforeEach, expect, test } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
 import { createTestOrg } from '../helpers/org'
 import { addIdentity, dnsRecordsFor, refreshIdentity, saveAwsCredentials, setupEventPublishing, refreshAccount } from '@/lib/ses/setup'
-import { syncOrganization } from '@/lib/ses/sync'
+import { requeueStuckMessages, syncOrganization } from '@/lib/ses/sync'
+import { MemoryQueue } from '@/lib/queue/memory'
 import { decrypt } from '@/lib/crypto/aes'
 
 type Call = { name: string; input: Record<string, unknown> }
@@ -112,11 +113,24 @@ test('refreshAccount stores sandbox flag and quota; sync requeues stuck messages
   const staleSending = new Date(Date.now() - 20 * 60_000)
   const orphaned = await testPrisma.message.create({ data: { organizationId: orgId, to: ['b@x.io'], from: 'a@acme.io', subject: 's', html: 'h', text: 't', state: 'sending', queuedAt: staleSending, updatedAt: staleSending } })
   const fresh = await testPrisma.message.create({ data: { organizationId: orgId, to: ['a@x.io'], from: 'a@acme.io', subject: 's', html: 'h', text: 't', state: 'queued' } })
-  const { MemoryQueue } = await import('@/lib/queue/memory')
   const queue = new MemoryQueue()
   await syncOrganization(orgId, deps, queue)
   expect((await testPrisma.sendingIdentity.findFirstOrThrow()).status).toBe('verified')
   expect(queue.take('email.send').map((j) => j.messageId).sort()).toEqual([orphaned.id, stuck.id].sort())
   expect((await testPrisma.message.findUniqueOrThrow({ where: { id: orphaned.id } })).state).toBe('queued')
   expect(fresh.id).not.toBe(stuck.id)
+})
+
+test('a message that has already been requeued 10 times is failed instead of requeued again', async () => {
+  const stale = new Date(Date.now() - 10 * 60_000)
+  const exhausted = await testPrisma.message.create({
+    data: { organizationId: orgId, to: ['a@x.io'], from: 'a@acme.io', subject: 's', html: 'h', text: 't', state: 'queued', requeueCount: 10, queuedAt: stale, updatedAt: stale },
+  })
+  const queue = new MemoryQueue()
+  await requeueStuckMessages(orgId, queue)
+  expect(queue.take('email.send')).toEqual([])
+  const message = await testPrisma.message.findUniqueOrThrow({ where: { id: exhausted.id } })
+  expect(message.state).toBe('failed')
+  expect(message.failedAt).not.toBeNull()
+  expect(message.error).toBe('requeue_limit_exceeded')
 })
