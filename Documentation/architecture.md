@@ -1,0 +1,53 @@
+# Architecture
+
+ravn is one Next.js codebase that runs as two processes.
+
+The **app** serves the dashboard, the public REST API under `/api/v1`, and the
+SNS webhook under `/api/ses/events`. The **worker** (`npm run worker`) consumes
+jobs from pg-boss, which stores its queue in the same Postgres database under
+the `pgboss` schema. Both processes import the same code from `src/lib`.
+
+## Sending
+
+`POST /api/v1/emails` authenticates the API key, validates the body, renders the
+template with Handlebars, checks the suppression list, and creates a `Message`
+row in state `queued` before enqueuing an `email.send` job. The response is the
+message id; nothing has touched SES yet. The worker claims the message by
+flipping `queued` to `sending` with a conditional update, so a job delivered
+twice cannot send twice. It re-checks suppression, calls SES v2 `SendEmail`
+with a `ravn_message_id` tag, and stores the SES message id.
+
+SES errors are classified in `src/lib/ses/errors.ts`. Throttling, 5xx and
+network errors put the message back to `queued` and let pg-boss retry with
+backoff. Everything else marks the message `failed` with the error text.
+
+Rendering happens at request time rather than in the worker on purpose: a bad
+template or missing variable is the caller's problem and should fail their HTTP
+call, not a background job they cannot see.
+
+## Events
+
+Event publishing is set up per organization: a configuration set, an SNS topic,
+an event destination and an HTTPS subscription pointing back at the app. The
+webhook verifies the SNS signature, stores the raw payload in `SesEventRaw`,
+enqueues a `ses.event` job and returns immediately so SNS never times out.
+
+`src/lib/ses/events.ts` maps an event to a `MessageEvent` and a state change.
+Messages are matched by the `ravn_message_id` tag with `sesMessageId` as a
+fallback. Permanent bounces and complaints insert into `Suppression`; a
+transient bounce only records the event. Raw rows that cannot be matched are
+kept with `error = unmatched` so they can be replayed after a fix.
+
+## Tenancy
+
+Every tenant table carries `organizationId`, and every function in `src/lib`
+that touches tenant data takes it as the first argument. API keys resolve to an
+organization; dashboard sessions resolve to a user, whose current organization
+comes from the `ravn_org` cookie or the first membership.
+
+## Credentials
+
+AWS keys are stored per organization, encrypted with AES-256-GCM using
+`RAVN_ENCRYPTION_KEY`, and decrypted only when building an SDK client. When no
+row exists the SDK default credential chain is used, which is how an instance
+role works.

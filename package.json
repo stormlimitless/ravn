@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "e2e:seed": "dotenv -e .env -v DATABASE_URL=postgresql://ravn:ravn@localhost:15433/ravn_e2e -- prisma migrate deploy && dotenv -e .env -v DATABASE_URL=postgresql://ravn:ravn@localhost:15433/ravn_e2e -- tsx prisma/seed.ts",
     "worker": "tsx src/worker/index.ts",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
