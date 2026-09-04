@@ -55,5 +55,5 @@ export async function handleEmailSend({ messageId }: { messageId: string }, deps
     return
   }
 
-  await prisma.message.update({ where: { id: messageId }, data: { state: 'sent', sentAt: new Date(), sesMessageId } })
+  await prisma.message.update({ where: { id: messageId }, data: { state: 'sent', sentAt: new Date(), sesMessageId, error: null } })
 }

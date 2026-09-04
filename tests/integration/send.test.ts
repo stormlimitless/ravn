@@ -120,4 +120,8 @@ test('getSender failure leaves the message queued and does not call SES', async 
   expect(message.state).toBe('queued')
   expect(message.error).toMatch(/^sender_unavailable:/)
   expect(ses.calls).toHaveLength(0)
+  await handleEmailSend({ messageId: a.id }, deps())
+  const sent = await testPrisma.message.findUniqueOrThrow({ where: { id: a.id } })
+  expect(sent.state).toBe('sent')
+  expect(sent.error).toBeNull()
 })

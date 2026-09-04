@@ -19,7 +19,7 @@ type DayRow = { day: Date; sent: number; bounced: number; complained: number }
 
 async function perDayCounts(organizationId: string, since: Date, until: Date): Promise<DayRow[]> {
   return prisma.$queryRaw<DayRow[]>`
-    SELECT date_trunc('day', "createdAt" AT TIME ZONE 'UTC') AS day,
+    SELECT date_trunc('day', "createdAt") AS day,
            COUNT(*)::int AS sent,
            COUNT(*) FILTER (WHERE state = 'bounced')::int AS bounced,
            COUNT(*) FILTER (WHERE state = 'complained')::int AS complained
