@@ -20,6 +20,11 @@ The seed creates `dev@ravn.local` / `password1234` with sample messages.
     npm run test         # unit + integration (needs the ravn_test database)
     npm run e2e:seed && npm run e2e
 
+Stop any `npm run dev` process first: Playwright always starts its own
+server against the `ravn_e2e` database, so a dev server left running on
+port 3000 makes the run fail instead of silently testing the wrong
+database.
+
 Integration tests run against a real Postgres database and reset it between
 tests. SES is never called: the send pipeline takes a `SesSender` and tests use
 `tests/helpers/fake-ses.ts`. SNS signatures in tests are produced with a
