@@ -33,6 +33,10 @@ export async function removeSuppression(organizationId: string, email: string): 
 
 export async function listSuppressions(organizationId: string, opts: { cursor?: string; limit?: number; search?: string }) {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 100)
+  if (opts.cursor) {
+    const owned = await prisma.suppression.findFirst({ where: { id: opts.cursor, organizationId }, select: { id: true } })
+    if (!owned) return { items: [], nextCursor: null }
+  }
   const items = await prisma.suppression.findMany({
     where: { organizationId, ...(opts.search ? { email: { contains: normalizeEmail(opts.search) } } : {}) },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
