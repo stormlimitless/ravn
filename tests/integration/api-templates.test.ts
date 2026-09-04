@@ -33,6 +33,18 @@ test('template crud and render through the API', async () => {
   expect(await rendered.json()).toMatchObject({ subject: 'Hello', warnings: ['Unresolved variable "name" in subject'] })
   expect((await render(req('/api/v1/templates/nope/render', 'POST', { data: {} }), p('nope'))).status).toBe(404)
 
+  const renderedNoBody = await render(req('/api/v1/templates/welcome/render', 'POST'), p('welcome'))
+  expect(renderedNoBody.status).toBe(200)
+
   expect((await remove(req('/api/v1/templates/welcome', 'DELETE'), p('welcome'))).status).toBe(204)
   expect((await getOne(req('/api/v1/templates/welcome'), p('welcome'))).status).toBe(404)
+})
+
+test('render returns 422 for a template with broken syntax', async () => {
+  await create(req('/api/v1/templates', 'POST', { slug: 'broken', name: 'Broken', subject: 'Hi', html: '{{#if broken}}' }))
+  const res = await render(req('/api/v1/templates/broken/render', 'POST', { data: {} }), p('broken'))
+  expect(res.status).toBe(422)
+  const body = await res.json()
+  expect(body.error.code).toBe('template_render_error')
+  expect(body.error.details.field).toBe('html')
 })
