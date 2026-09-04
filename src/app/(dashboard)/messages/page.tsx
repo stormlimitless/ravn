@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { prisma } from '@/lib/db/prisma'
 import { requireOrg } from '@/lib/auth/current-user'
+import { cursorPage } from '@/lib/api/pagination'
 
 const STATES: MessageState[] = ['queued', 'sending', 'sent', 'delivered', 'bounced', 'complained', 'failed']
 const PAGE = 50
@@ -20,16 +21,23 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     ...(q.to ? { to: { has: q.to.toLowerCase() } } : {}),
     ...(q.tag ? { tags: { has: q.tag } } : {}),
   }
-  const rows = await prisma.message.findMany({
-    where,
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    take: PAGE + 1,
-    ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
-    select: { id: true, to: true, subject: true, state: true, tags: true, createdAt: true },
-  })
-  const items = rows.slice(0, PAGE)
-  const next = rows.length > PAGE ? items[items.length - 1].id : null
-  const nextHref = next ? `/messages?${new URLSearchParams({ ...(q.state ? { state: q.state } : {}), ...(q.to ? { to: q.to } : {}), ...(q.tag ? { tag: q.tag } : {}), cursor: next })}` : null
+  let cursorValid = true
+  if (q.cursor) {
+    const cursorMessage = await prisma.message.findFirst({ where: { id: q.cursor, organizationId: org.id }, select: { id: true } })
+    cursorValid = !!cursorMessage
+  }
+  const rows = !cursorValid
+    ? []
+    : await prisma.message.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: PAGE + 1,
+        ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+        select: { id: true, to: true, subject: true, state: true, tags: true, createdAt: true },
+      })
+  const page = cursorPage(rows, PAGE)
+  const items = page.items
+  const nextHref = page.nextCursor ? `/messages?${new URLSearchParams({ ...(q.state ? { state: q.state } : {}), ...(q.to ? { to: q.to } : {}), ...(q.tag ? { tag: q.tag } : {}), cursor: page.nextCursor })}` : null
 
   return (
     <>
