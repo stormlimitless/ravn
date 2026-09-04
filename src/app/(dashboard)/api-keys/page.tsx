@@ -1,0 +1,40 @@
+import { PageHeader } from '@/components/page-header'
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { requireOrg } from '@/lib/auth/current-user'
+import { listApiKeys } from '@/lib/auth/api-keys'
+import { CreateKeyDialog } from './create-key-dialog'
+import { revokeApiKeyAction } from './actions'
+
+export default async function ApiKeysPage() {
+  const { org, role } = await requireOrg()
+  const keys = await listApiKeys(org.id)
+  const canManage = role !== 'member'
+  return (
+    <>
+      <PageHeader title="API keys" description="Use a key as a bearer token against /api/v1." actions={canManage ? <CreateKeyDialog /> : undefined} />
+      {keys.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No API keys yet.</p>
+      ) : (
+        <Table>
+          <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Prefix</TableHead><TableHead>Last used</TableHead><TableHead>Created</TableHead><TableHead /></TableRow></TableHeader>
+          <TableBody>
+            {keys.map((k) => (
+              <TableRow key={k.id}>
+                <TableCell>{k.name}</TableCell>
+                <TableCell><code className="text-xs">{k.prefix}…</code></TableCell>
+                <TableCell>{k.lastUsedAt ? k.lastUsedAt.toLocaleString() : 'Never'}</TableCell>
+                <TableCell>{k.createdAt.toLocaleDateString()}</TableCell>
+                <TableCell className="text-right">
+                  {canManage && (
+                    <form action={revokeApiKeyAction}><input type="hidden" name="id" value={k.id} /><Button variant="ghost" size="sm" type="submit">Revoke</Button></form>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </>
+  )
+}
