@@ -12,14 +12,29 @@ import { cursorPage } from '@/lib/api/pagination'
 const STATES: MessageState[] = ['queued', 'sending', 'sent', 'delivered', 'bounced', 'complained', 'failed']
 const PAGE = 50
 
-export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ state?: string; to?: string; tag?: string; cursor?: string }> }) {
+function parseDayStart(value: string | undefined): Date | undefined {
+  if (!value) return undefined
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return Number.isNaN(date.getTime()) ? undefined : date
+}
+
+function parseDayEnd(value: string | undefined): Date | undefined {
+  if (!value) return undefined
+  const date = new Date(`${value}T23:59:59.999Z`)
+  return Number.isNaN(date.getTime()) ? undefined : date
+}
+
+export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ state?: string; to?: string; tag?: string; since?: string; until?: string; cursor?: string }> }) {
   const { org } = await requireOrg()
   const q = await searchParams
+  const since = parseDayStart(q.since)
+  const until = parseDayEnd(q.until)
   const where: Prisma.MessageWhereInput = {
     organizationId: org.id,
     ...(q.state && STATES.includes(q.state as MessageState) ? { state: q.state as MessageState } : {}),
     ...(q.to ? { to: { has: q.to.toLowerCase() } } : {}),
     ...(q.tag ? { tags: { has: q.tag } } : {}),
+    ...(since || until ? { createdAt: { ...(since ? { gte: since } : {}), ...(until ? { lte: until } : {}) } } : {}),
   }
   let cursorValid = true
   if (q.cursor) {
@@ -37,7 +52,8 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       })
   const page = cursorPage(rows, PAGE)
   const items = page.items
-  const nextHref = page.nextCursor ? `/messages?${new URLSearchParams({ ...(q.state ? { state: q.state } : {}), ...(q.to ? { to: q.to } : {}), ...(q.tag ? { tag: q.tag } : {}), cursor: page.nextCursor })}` : null
+  const carry = { ...(q.state ? { state: q.state } : {}), ...(q.to ? { to: q.to } : {}), ...(q.tag ? { tag: q.tag } : {}), ...(q.since ? { since: q.since } : {}), ...(q.until ? { until: q.until } : {}) }
+  const nextHref = page.nextCursor ? `/messages?${new URLSearchParams({ ...carry, cursor: page.nextCursor })}` : null
 
   return (
     <>
@@ -49,6 +65,8 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
         </select>
         <Input name="to" placeholder="Recipient" defaultValue={q.to ?? ''} className="w-56" />
         <Input name="tag" placeholder="Tag" defaultValue={q.tag ?? ''} className="w-40" />
+        <Input name="since" type="date" aria-label="From date" defaultValue={q.since ?? ''} className="w-40" />
+        <Input name="until" type="date" aria-label="To date" defaultValue={q.until ?? ''} className="w-40" />
         <Button type="submit" variant="outline">Filter</Button>
       </form>
       {items.length === 0 ? (

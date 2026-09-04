@@ -2,18 +2,21 @@ import Link from 'next/link'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
 import { listSuppressions } from '@/lib/email/suppression'
+import { formErrorMessage } from '@/lib/form-errors'
 import { addSuppressionAction, removeSuppressionAction } from './actions'
 
-export default async function SuppressionsPage({ searchParams }: { searchParams: Promise<{ search?: string; cursor?: string }> }) {
+export default async function SuppressionsPage({ searchParams }: { searchParams: Promise<{ search?: string; cursor?: string; error?: string }> }) {
   const { org } = await requireOrg()
   const q = await searchParams
   const page = await listSuppressions(org.id, { search: q.search, cursor: q.cursor, limit: 50 })
   return (
     <>
       <PageHeader title="Suppressions" description="Addresses ravn will refuse to send to. Hard bounces and complaints are added automatically." actions={<a href="/suppressions/export"><Button variant="outline">Export CSV</Button></a>} />
+      {q.error && <Alert variant="destructive" className="mb-4"><AlertTitle>Error</AlertTitle><AlertDescription>{formErrorMessage(q.error)}</AlertDescription></Alert>}
       <div className="flex flex-wrap gap-6 mb-4">
         <form className="flex gap-2"><Input name="search" placeholder="Search email" defaultValue={q.search ?? ''} className="w-64" /><Button type="submit" variant="outline">Search</Button></form>
         <form action={addSuppressionAction} className="flex gap-2"><Input name="email" type="email" placeholder="Add address" required className="w-64" /><Button type="submit">Suppress</Button></form>

@@ -13,7 +13,7 @@ function fail(err: unknown): never {
 export async function addIdentityAction(formData: FormData) {
   const { org } = await requireAdmin()
   const value = String(formData.get('value') ?? '').trim()
-  if (!value) return
+  if (!value) redirect('/ses?error=invalid_identity')
   try {
     await addIdentity(org.id, value, defaultSetupDeps)
   } catch (err) {

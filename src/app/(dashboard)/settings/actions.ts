@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireAdmin, requireOrg } from '@/lib/auth/current-user'
 import { createInvitation } from '@/lib/auth/invitations'
@@ -14,7 +15,7 @@ const InviteSchema = z.object({ email: z.email(), role: z.enum(['admin', 'member
 export async function updateOrganizationAction(formData: FormData) {
   const { org } = await requireAdmin()
   const parsed = OrgSchema.safeParse(Object.fromEntries(formData))
-  if (!parsed.success) return
+  if (!parsed.success) redirect('/settings?error=invalid_organization')
   await updateOrganization(org.id, parsed.data)
   revalidatePath('/settings')
 }
@@ -22,7 +23,7 @@ export async function updateOrganizationAction(formData: FormData) {
 export async function saveAwsCredentialsAction(formData: FormData) {
   const { org } = await requireAdmin()
   const parsed = CredentialsSchema.safeParse(Object.fromEntries(formData))
-  if (!parsed.success) return
+  if (!parsed.success) redirect('/settings?error=invalid_credentials')
   await saveAwsCredentials(org.id, parsed.data)
   revalidatePath('/settings')
   revalidatePath('/ses')

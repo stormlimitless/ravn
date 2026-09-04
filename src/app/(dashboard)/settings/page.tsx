@@ -2,17 +2,20 @@ import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { prisma } from '@/lib/db/prisma'
 import { requireOrg } from '@/lib/auth/current-user'
 import { listMembers } from '@/lib/auth/members'
 import { listInvitations } from '@/lib/auth/invitations'
+import { formErrorMessage } from '@/lib/form-errors'
 import { InviteForm } from './invite-form'
 import { clearAwsCredentialsAction, removeMemberAction, saveAwsCredentialsAction, updateOrganizationAction, updateRoleAction } from './actions'
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { org, role, user } = await requireOrg()
+  const { error } = await searchParams
   const canManage = role !== 'member'
   const [members, invitations, credential] = await Promise.all([
     listMembers(org.id),
@@ -22,6 +25,7 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" />
+      {error && <Alert variant="destructive" className="mb-6"><AlertTitle>Error</AlertTitle><AlertDescription>{formErrorMessage(error)}</AlertDescription></Alert>}
       <div className="grid gap-6">
         <Card>
           <CardHeader><CardTitle>Organization</CardTitle><CardDescription>The default from address is used when an API call omits `from`. It must belong to a verified identity.</CardDescription></CardHeader>

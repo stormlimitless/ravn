@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { prisma } from '@/lib/db/prisma'
 import { requireOrg } from '@/lib/auth/current-user'
 import { dnsRecordsFor } from '@/lib/ses/setup'
+import { formErrorMessage } from '@/lib/form-errors'
 import { addIdentityAction, refreshAccountAction, refreshIdentityAction, removeIdentityAction, setDefaultIdentityAction, setMailFromAction, setupEventsAction } from './actions'
 
 export default async function SesPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
@@ -24,7 +25,7 @@ export default async function SesPage({ searchParams }: { searchParams: Promise<
   return (
     <>
       <PageHeader title="Amazon SES" description={`Region ${region}. Credentials are managed under Settings.`} />
-      {error && <Alert variant="destructive" className="mb-6"><AlertTitle>AWS error</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive" className="mb-6"><AlertTitle>Error</AlertTitle><AlertDescription>{formErrorMessage(error)}</AlertDescription></Alert>}
       <div className="grid gap-6">
         <Card>
           <CardHeader>
