@@ -1,0 +1,18 @@
+{
+  "eventType": "Reject",
+  "reject": {
+    "reason": "Bad content"
+  },
+  "mail": {
+    "timestamp": "2026-09-04T10:00:00.000Z",
+    "source": "hello@acme.io",
+    "sourceArn": "arn:aws:ses:eu-west-1:123:identity/acme.io",
+    "sendingAccountId": "123",
+    "messageId": "0100018-ses-message-id",
+    "destination": ["bounce@simulator.amazonses.com"],
+    "headersTruncated": false,
+    "headers": [],
+    "commonHeaders": { "from": ["hello@acme.io"], "to": ["bounce@simulator.amazonses.com"], "subject": "Hi" },
+    "tags": { "ses:configuration-set": ["ravn-acme"], "ravn_message_id": ["MESSAGE_ID"] }
+  }
+}

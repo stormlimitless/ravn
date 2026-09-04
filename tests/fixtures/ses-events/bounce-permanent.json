@@ -1,0 +1,23 @@
+{
+  "eventType": "Bounce",
+  "bounce": {
+    "bounceType": "Permanent",
+    "bounceSubType": "General",
+    "bouncedRecipients": [{ "emailAddress": "bounce@simulator.amazonses.com", "action": "failed", "status": "5.1.1", "diagnosticCode": "smtp; 550 5.1.1 user unknown" }],
+    "timestamp": "2026-09-04T10:00:05.000Z",
+    "feedbackId": "0100018-feedback",
+    "reportingMTA": "dsn; a8-50.smtp-out.amazonses.com"
+  },
+  "mail": {
+    "timestamp": "2026-09-04T10:00:00.000Z",
+    "source": "hello@acme.io",
+    "sourceArn": "arn:aws:ses:eu-west-1:123:identity/acme.io",
+    "sendingAccountId": "123",
+    "messageId": "0100018-ses-message-id",
+    "destination": ["bounce@simulator.amazonses.com"],
+    "headersTruncated": false,
+    "headers": [],
+    "commonHeaders": { "from": ["hello@acme.io"], "to": ["bounce@simulator.amazonses.com"], "subject": "Hi" },
+    "tags": { "ses:configuration-set": ["ravn-acme"], "ravn_message_id": ["MESSAGE_ID"] }
+  }
+}
