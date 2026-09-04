@@ -1,0 +1,122 @@
+import { beforeEach, expect, test } from 'vitest'
+import { resetDatabase, testPrisma } from '../helpers/db'
+import { createTestOrg } from '../helpers/org'
+import { addIdentity, dnsRecordsFor, refreshIdentity, saveAwsCredentials, setupEventPublishing, refreshAccount } from '@/lib/ses/setup'
+import { syncOrganization } from '@/lib/ses/sync'
+import { decrypt } from '@/lib/crypto/aes'
+
+type Call = { name: string; input: Record<string, unknown> }
+
+function fakeClients(responses: Record<string, (input: Record<string, unknown>) => unknown>) {
+  const calls: Call[] = []
+  const send = async (cmd: { constructor: { name: string }; input: Record<string, unknown> }) => {
+    calls.push({ name: cmd.constructor.name, input: cmd.input })
+    const handler = responses[cmd.constructor.name]
+    if (!handler) throw new Error(`Unexpected command ${cmd.constructor.name}`)
+    return handler(cmd.input)
+  }
+  const clients = { ses: { send }, sns: { send }, region: 'eu-west-1' } as never
+  return { calls, deps: { clients: async () => clients, publicUrl: 'https://ravn.example.com' } }
+}
+
+let orgId: string
+beforeEach(async () => {
+  await resetDatabase()
+  orgId = (await createTestOrg()).org.id
+})
+
+test('saves encrypted credentials', async () => {
+  await saveAwsCredentials(orgId, { accessKeyId: 'AKIA', secretAccessKey: 'shh', region: 'eu-west-1' })
+  const row = await testPrisma.awsCredential.findUniqueOrThrow({ where: { organizationId: orgId } })
+  expect(row.secretEncrypted).not.toContain('shh')
+  expect(decrypt(row.secretEncrypted)).toBe('shh')
+})
+
+test('adds a domain identity, stores dkim tokens, refreshes status', async () => {
+  const { calls, deps } = fakeClients({
+    CreateEmailIdentityCommand: () => ({ IdentityType: 'DOMAIN', VerifiedForSendingStatus: false, DkimAttributes: { Tokens: ['t1', 't2', 't3'], Status: 'PENDING' } }),
+    GetEmailIdentityCommand: () => ({ VerifiedForSendingStatus: true, DkimAttributes: { Tokens: ['t1', 't2', 't3'], Status: 'SUCCESS' }, MailFromAttributes: { MailFromDomain: 'mail.acme.io' } }),
+  })
+  const identity = await addIdentity(orgId, 'Acme.io', deps)
+  expect(identity).toMatchObject({ type: 'domain', value: 'acme.io', status: 'pending', dkimTokens: ['t1', 't2', 't3'], isDefault: true })
+  expect(calls[0]).toEqual({ name: 'CreateEmailIdentityCommand', input: { EmailIdentity: 'acme.io' } })
+  const refreshed = await refreshIdentity(orgId, identity.id, deps)
+  expect(refreshed.status).toBe('verified')
+  expect(refreshed.dkimStatus).toBe('SUCCESS')
+  expect(refreshed.mailFromDomain).toBe('mail.acme.io')
+  expect(dnsRecordsFor(refreshed, 'eu-west-1')).toEqual([
+    { type: 'CNAME', name: 't1._domainkey.acme.io', value: 't1.dkim.amazonses.com' },
+    { type: 'CNAME', name: 't2._domainkey.acme.io', value: 't2.dkim.amazonses.com' },
+    { type: 'CNAME', name: 't3._domainkey.acme.io', value: 't3.dkim.amazonses.com' },
+    { type: 'MX', name: 'mail.acme.io', value: '10 feedback-smtp.eu-west-1.amazonses.com' },
+    { type: 'TXT', name: 'mail.acme.io', value: 'v=spf1 include:amazonses.com ~all' },
+  ])
+})
+
+test('email identity has no dkim records and second identity is not default', async () => {
+  const { deps } = fakeClients({
+    CreateEmailIdentityCommand: () => ({ IdentityType: 'EMAIL_ADDRESS', VerifiedForSendingStatus: false, DkimAttributes: {} }),
+  })
+  const first = await addIdentity(orgId, 'a@acme.io', deps)
+  const second = await addIdentity(orgId, 'b@acme.io', deps)
+  expect(first.type).toBe('email')
+  expect(first.isDefault).toBe(true)
+  expect(second.isDefault).toBe(false)
+  expect(dnsRecordsFor(first, 'eu-west-1')).toEqual([])
+})
+
+test('event publishing setup is idempotent and stores arns', async () => {
+  const { calls, deps } = fakeClients({
+    CreateConfigurationSetCommand: () => ({}),
+    CreateTopicCommand: () => ({ TopicArn: 'arn:aws:sns:eu-west-1:123:ravn-acme' }),
+    CreateConfigurationSetEventDestinationCommand: () => ({}),
+    SubscribeCommand: () => ({ SubscriptionArn: 'pending confirmation' }),
+  })
+  const config = await setupEventPublishing(orgId, deps)
+  expect(config).toMatchObject({ configurationSetName: 'ravn-acme', snsTopicArn: 'arn:aws:sns:eu-west-1:123:ravn-acme', status: 'pending' })
+  expect(config.webhookSecret).toHaveLength(43)
+  const subscribe = calls.find((c) => c.name === 'SubscribeCommand')!
+  expect(subscribe.input.Endpoint).toBe(`https://ravn.example.com/api/ses/events/${orgId}/${config.webhookSecret}`)
+  const destination = calls.find((c) => c.name === 'CreateConfigurationSetEventDestinationCommand')!
+  expect((destination.input.EventDestination as { MatchingEventTypes: string[] }).MatchingEventTypes).toEqual(['SEND', 'DELIVERY', 'BOUNCE', 'COMPLAINT', 'REJECT', 'OPEN', 'CLICK', 'RENDERING_FAILURE'])
+
+  const again = await setupEventPublishing(orgId, deps)
+  expect(again.webhookSecret).toBe(config.webhookSecret)
+})
+
+test('already-exists errors from AWS are tolerated', async () => {
+  const exists = (name: string) => () => { const e = new Error('exists'); e.name = name; throw e }
+  const { deps } = fakeClients({
+    CreateConfigurationSetCommand: exists('AlreadyExistsException'),
+    CreateTopicCommand: () => ({ TopicArn: 'arn:topic' }),
+    CreateConfigurationSetEventDestinationCommand: exists('AlreadyExistsException'),
+    SubscribeCommand: () => ({ SubscriptionArn: 'arn:sub' }),
+  })
+  const config = await setupEventPublishing(orgId, deps)
+  expect(config.subscriptionArn).toBe('arn:sub')
+})
+
+test('refreshAccount stores sandbox flag and quota; sync requeues stuck messages', async () => {
+  const { deps } = fakeClients({
+    GetAccountCommand: () => ({ ProductionAccessEnabled: false, SendQuota: { Max24HourSend: 200, MaxSendRate: 1, SentLast24Hours: 5 } }),
+    GetEmailIdentityCommand: () => ({ VerifiedForSendingStatus: true, DkimAttributes: { Status: 'SUCCESS', Tokens: [] } }),
+  })
+  await testPrisma.sesConfiguration.create({ data: { organizationId: orgId, configurationSetName: 'ravn-acme', webhookSecret: 's' } })
+  await refreshAccount(orgId, deps)
+  const config = await testPrisma.sesConfiguration.findUniqueOrThrow({ where: { organizationId: orgId } })
+  expect(config).toMatchObject({ sandbox: true, quotaMax24h: 200, maxSendRate: 1, quotaSentLast24h: 5 })
+
+  await testPrisma.sendingIdentity.create({ data: { organizationId: orgId, type: 'email', value: 'a@acme.io' } })
+  const stale = new Date(Date.now() - 10 * 60_000)
+  const stuck = await testPrisma.message.create({ data: { organizationId: orgId, to: ['a@x.io'], from: 'a@acme.io', subject: 's', html: 'h', text: 't', state: 'queued', queuedAt: stale, updatedAt: stale } })
+  const staleSending = new Date(Date.now() - 20 * 60_000)
+  const orphaned = await testPrisma.message.create({ data: { organizationId: orgId, to: ['b@x.io'], from: 'a@acme.io', subject: 's', html: 'h', text: 't', state: 'sending', queuedAt: staleSending, updatedAt: staleSending } })
+  const fresh = await testPrisma.message.create({ data: { organizationId: orgId, to: ['a@x.io'], from: 'a@acme.io', subject: 's', html: 'h', text: 't', state: 'queued' } })
+  const { MemoryQueue } = await import('@/lib/queue/memory')
+  const queue = new MemoryQueue()
+  await syncOrganization(orgId, deps, queue)
+  expect((await testPrisma.sendingIdentity.findFirstOrThrow()).status).toBe('verified')
+  expect(queue.take('email.send').map((j) => j.messageId).sort()).toEqual([orphaned.id, stuck.id].sort())
+  expect((await testPrisma.message.findUniqueOrThrow({ where: { id: orphaned.id } })).state).toBe('queued')
+  expect(fresh.id).not.toBe(stuck.id)
+})
