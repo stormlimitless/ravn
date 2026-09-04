@@ -56,28 +56,32 @@ export default async function SettingsPage() {
             <Table>
               <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Role</TableHead><TableHead /></TableRow></TableHeader>
               <TableBody>
-                {members.map((m) => (
-                  <TableRow key={m.userId}>
-                    <TableCell>{m.name}</TableCell>
-                    <TableCell>{m.email}</TableCell>
-                    <TableCell>
-                      {canManage ? (
-                        <form action={updateRoleAction} className="flex gap-2">
-                          <input type="hidden" name="userId" value={m.userId} />
-                          <select name="role" defaultValue={m.role} className="h-8 rounded-md border bg-background px-2 text-sm">
-                            <option value="owner">Owner</option><option value="admin">Admin</option><option value="member">Member</option>
-                          </select>
-                          <Button size="sm" variant="ghost" type="submit">Update</Button>
-                        </form>
-                      ) : m.role}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {(canManage || m.userId === user.id) && (
-                        <form action={removeMemberAction}><input type="hidden" name="userId" value={m.userId} /><Button size="sm" variant="ghost" type="submit">{m.userId === user.id ? 'Leave' : 'Remove'}</Button></form>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {members.map((m) => {
+                  const canManageRow = canManage && (role === 'owner' || m.role !== 'owner')
+                  return (
+                    <TableRow key={m.userId}>
+                      <TableCell>{m.name}</TableCell>
+                      <TableCell>{m.email}</TableCell>
+                      <TableCell>
+                        {canManageRow ? (
+                          <form action={updateRoleAction} className="flex gap-2">
+                            <input type="hidden" name="userId" value={m.userId} />
+                            <select name="role" defaultValue={m.role} className="h-8 rounded-md border bg-background px-2 text-sm">
+                              {role === 'owner' && <option value="owner">Owner</option>}
+                              <option value="admin">Admin</option><option value="member">Member</option>
+                            </select>
+                            <Button size="sm" variant="ghost" type="submit">Update</Button>
+                          </form>
+                        ) : m.role}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {(canManageRow || m.userId === user.id) && (
+                          <form action={removeMemberAction}><input type="hidden" name="userId" value={m.userId} /><Button size="sm" variant="ghost" type="submit">{m.userId === user.id ? 'Leave' : 'Remove'}</Button></form>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
               </TableBody>
             </Table>
             {canManage && (

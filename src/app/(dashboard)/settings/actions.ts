@@ -47,11 +47,11 @@ export async function inviteAction(
 }
 
 export async function updateRoleAction(formData: FormData) {
-  const { org } = await requireAdmin()
+  const { org, user, role: actorRole } = await requireAdmin()
   const role = String(formData.get('role'))
   if (role !== 'owner' && role !== 'admin' && role !== 'member') return
   try {
-    await updateMemberRole(org.id, String(formData.get('userId')), role)
+    await updateMemberRole(org.id, String(formData.get('userId')), role, { userId: user.id, role: actorRole })
   } catch (err) {
     if (!(err instanceof MemberError)) throw err
   }
@@ -63,7 +63,7 @@ export async function removeMemberAction(formData: FormData) {
   const target = String(formData.get('userId'))
   if (target !== user.id && role === 'member') return
   try {
-    await removeMember(org.id, target)
+    await removeMember(org.id, target, { userId: user.id, role })
   } catch (err) {
     if (!(err instanceof MemberError)) throw err
   }
