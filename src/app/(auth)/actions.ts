@@ -14,7 +14,9 @@ const AcceptInviteSchema = z.object({ name: z.string().min(1).max(100), password
 
 async function startSession(userId: string) {
   const h = await headers()
-  const { token, expiresAt } = await createSession(userId, { ip: h.get('x-forwarded-for')?.split(',')[0]?.trim(), userAgent: h.get('user-agent') ?? undefined })
+  // Informational only, never used for authorization: a client can send any value here.
+  const ip = h.get('x-forwarded-for')?.split(',')[0]?.trim()
+  const { token, expiresAt } = await createSession(userId, { ip, userAgent: h.get('user-agent') ?? undefined })
   ;(await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions(expiresAt))
 }
 

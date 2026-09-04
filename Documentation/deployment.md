@@ -3,7 +3,7 @@
 The provided `docker-compose.yml` runs Postgres, the app and the worker.
 
     cp .env.example .env
-    # set RAVN_ENCRYPTION_KEY, SESSION_SECRET and PUBLIC_URL (https)
+    # set RAVN_ENCRYPTION_KEY and PUBLIC_URL (https)
     docker compose up -d --build
 
 Migrations run when the app container starts. Put a TLS-terminating reverse
@@ -16,7 +16,6 @@ and cookies are marked Secure when `PUBLIC_URL` starts with https.
 |---|---|---|
 | DATABASE_URL | yes | Postgres connection string |
 | RAVN_ENCRYPTION_KEY | yes | 32 bytes base64, encrypts stored AWS secrets. Losing it means re-entering credentials. |
-| SESSION_SECRET | yes | Reserved for signed cookies; set to a random string |
 | PUBLIC_URL | yes | External URL, used for the SNS subscription endpoint and invite links |
 | ALLOW_SIGNUP | no | `false` closes open signup once the first organization exists |
 | AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY | no | Fallback credentials when an organization has none stored |

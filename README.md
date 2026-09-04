@@ -10,7 +10,7 @@ campaigns and automations are planned on top of the same engine.
 
 ## Quick start
 
-    cp .env.example .env      # set RAVN_ENCRYPTION_KEY, SESSION_SECRET, PUBLIC_URL
+    cp .env.example .env      # set RAVN_ENCRYPTION_KEY, PUBLIC_URL
     docker compose up -d --build
 
 Open http://localhost:3000, create your account, add AWS credentials under

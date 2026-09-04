@@ -3,7 +3,7 @@
 Requirements: Node 22, Docker.
 
     cp .env.example .env
-    # fill RAVN_ENCRYPTION_KEY (32 random bytes, base64) and SESSION_SECRET
+    # fill RAVN_ENCRYPTION_KEY (32 random bytes, base64)
     docker compose up -d db
     docker compose exec db psql -U ravn -c "CREATE DATABASE ravn_test"
     npm install
