@@ -24,10 +24,14 @@ export function setQueue(queue: Queue | null) {
 export async function getQueue(): Promise<Queue> {
   if (override) return override
   if (!instance) {
-    instance = import('./pg-boss').then(async ({ createPgBoss, PgBossQueue }) => {
+    const p = import('./pg-boss').then(async ({ createPgBoss, PgBossQueue }) => {
       const url = process.env.DATABASE_URL
       if (!url) throw new Error('DATABASE_URL is not set')
       return new PgBossQueue(await createPgBoss(url))
+    })
+    instance = p.catch((err) => {
+      instance = null
+      throw err
     })
   }
   return instance
