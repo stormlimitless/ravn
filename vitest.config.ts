@@ -13,7 +13,6 @@ export default defineConfig({
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? '',
       TEST_DATABASE_URL: process.env.TEST_DATABASE_URL ?? '',
       RAVN_ENCRYPTION_KEY: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=',
-      SESSION_SECRET: 'test-session-secret',
       PUBLIC_URL: 'http://localhost:3000',
     },
   },

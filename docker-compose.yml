@@ -25,7 +25,6 @@ services:
     environment:
       DATABASE_URL: postgresql://ravn:ravn@db:5432/ravn
       RAVN_ENCRYPTION_KEY: ${RAVN_ENCRYPTION_KEY:?set RAVN_ENCRYPTION_KEY in .env}
-      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
       AWS_REGION: ${AWS_REGION:-}

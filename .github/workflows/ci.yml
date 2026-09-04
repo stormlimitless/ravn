@@ -25,7 +25,6 @@ jobs:
       DATABASE_URL: postgresql://ravn:ravn@localhost:15433/ravn_test
       TEST_DATABASE_URL: postgresql://ravn:ravn@localhost:15433/ravn_test
       RAVN_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
-      SESSION_SECRET: ci
       PUBLIC_URL: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
