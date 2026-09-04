@@ -26,7 +26,7 @@ export function TemplateEditor({ mode, initial, versions = [] }: { mode: 'create
       try {
         data = form.sampleData.trim() ? JSON.parse(form.sampleData) : {}
       } catch {
-        setPreview({ error: 'Sample data is not valid JSON.' })
+        if (!controller.signal.aborted) setPreview({ error: 'Sample data is not valid JSON.' })
         return
       }
       try {
