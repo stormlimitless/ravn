@@ -275,11 +275,13 @@ model SesEventRaw {
   id             String       @id @default(cuid())
   organizationId String
   body           String
+  snsMessageId   String?
   receivedAt     DateTime     @default(now())
   processedAt    DateTime?
   error          String?
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
+  @@unique([organizationId, snsMessageId])
   @@index([organizationId, receivedAt])
 }
 

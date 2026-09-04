@@ -1,4 +1,5 @@
 import { createVerify } from 'node:crypto'
+import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import type { Queue } from '@/lib/queue/queue'
 
@@ -27,19 +28,27 @@ export function parseSnsMessage(body: string): SnsMessage | null {
     for (const f of ['MessageId', 'TopicArn', 'Message', 'Timestamp', 'SignatureVersion', 'Signature', 'SigningCertURL']) {
       if (typeof parsed[f] !== 'string') return null
     }
+    for (const f of ['Subject', 'Token', 'SubscribeURL'] as const) {
+      if (f in parsed && typeof parsed[f] !== 'string') return null
+    }
     return parsed as SnsMessage
   } catch {
     return null
   }
 }
 
-export function isTrustedCertUrl(url: string): boolean {
+export function isSnsHost(url: string): boolean {
   try {
     const u = new URL(url)
-    return u.protocol === 'https:' && CERT_HOST.test(u.hostname) && u.pathname.endsWith('.pem')
+    return u.protocol === 'https:' && CERT_HOST.test(u.hostname)
   } catch {
     return false
   }
+}
+
+export function isTrustedCertUrl(url: string): boolean {
+  if (!isSnsHost(url)) return false
+  return new URL(url).pathname.endsWith('.pem')
 }
 
 export function snsCanonicalString(msg: SnsMessage): string {
@@ -57,16 +66,26 @@ export function snsCanonicalString(msg: SnsMessage): string {
 }
 
 export async function fetchCertificate(url: string): Promise<string> {
+  if (!isTrustedCertUrl(url)) throw new Error(`Untrusted SNS certificate URL: ${url}`)
   const cached = certCache.get(url)
   if (cached) return cached
-  const res = await fetch(url)
+  const res = await fetch(url, { signal: AbortSignal.timeout(10_000) })
   if (!res.ok) throw new Error(`Failed to fetch SNS certificate: ${res.status}`)
   const pem = await res.text()
   certCache.set(url, pem)
   return pem
 }
 
-export async function verifySnsSignature(msg: SnsMessage, fetchCert: (url: string) => Promise<string> = fetchCertificate): Promise<boolean> {
+let certificateFetcherOverride: ((url: string) => Promise<string>) | null = null
+
+export function setCertificateFetcher(fetcher: ((url: string) => Promise<string>) | null) {
+  certificateFetcherOverride = fetcher
+}
+
+export async function verifySnsSignature(
+  msg: SnsMessage,
+  fetchCert: (url: string) => Promise<string> = certificateFetcherOverride ?? fetchCertificate,
+): Promise<boolean> {
   if (!isTrustedCertUrl(msg.SigningCertURL)) return false
   if (msg.SignatureVersion !== '1' && msg.SignatureVersion !== '2') return false
   try {
@@ -84,18 +103,44 @@ export async function handleSnsMessage(
   msg: SnsMessage,
   deps: { queue: Queue; fetchText: (url: string) => Promise<string> },
 ): Promise<{ status: number }> {
+  const config = await prisma.sesConfiguration.findUnique({
+    where: { organizationId },
+    select: { snsTopicArn: true },
+  })
+
   if (msg.Type === 'SubscriptionConfirmation') {
-    if (!msg.SubscribeURL || !isTrustedCertUrl(msg.SubscribeURL.replace(/\?.*$/, '/x.pem'))) return { status: 400 }
+    if (!msg.SubscribeURL || !isSnsHost(msg.SubscribeURL)) return { status: 400 }
+    if (config?.snsTopicArn && config.snsTopicArn !== msg.TopicArn) return { status: 403 }
     const xml = await deps.fetchText(msg.SubscribeURL)
     const subscriptionArn = xml.match(/<SubscriptionArn>([^<]+)<\/SubscriptionArn>/)?.[1] ?? null
+    if (!subscriptionArn) {
+      await prisma.sesConfiguration.update({
+        where: { organizationId },
+        data: { status: 'error', lastError: 'Subscription confirmation returned no SubscriptionArn' },
+      })
+      return { status: 200 }
+    }
     await prisma.sesConfiguration.update({
       where: { organizationId },
       data: { status: 'confirmed', subscriptionArn, snsTopicArn: msg.TopicArn, lastError: null },
     })
     return { status: 200 }
   }
+
   if (msg.Type === 'UnsubscribeConfirmation') return { status: 200 }
-  const raw = await prisma.sesEventRaw.create({ data: { organizationId, body: msg.Message }, select: { id: true } })
-  await deps.queue.enqueue('ses.event', { rawId: raw.id }, { retryLimit: 3 })
+
+  // A notification must come from the topic this org actually confirmed.
+  if (!config?.snsTopicArn || config.snsTopicArn !== msg.TopicArn) return { status: 403 }
+
+  try {
+    const raw = await prisma.sesEventRaw.create({
+      data: { organizationId, body: msg.Message, snsMessageId: msg.MessageId },
+      select: { id: true },
+    })
+    await deps.queue.enqueue('ses.event', { rawId: raw.id }, { retryLimit: 3 })
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return { status: 200 }
+    throw err
+  }
   return { status: 200 }
 }
