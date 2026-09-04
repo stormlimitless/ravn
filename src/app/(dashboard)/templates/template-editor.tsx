@@ -20,6 +20,7 @@ export function TemplateEditor({ mode, initial, versions = [] }: { mode: 'create
   const [testState, testAction, testPending] = useActionState<FormState, FormData>(sendTestAction, {})
 
   useEffect(() => {
+    const controller = new AbortController()
     const handle = setTimeout(async () => {
       let data: unknown = {}
       try {
@@ -28,10 +29,19 @@ export function TemplateEditor({ mode, initial, versions = [] }: { mode: 'create
         setPreview({ error: 'Sample data is not valid JSON.' })
         return
       }
-      const res = await fetch('/api/internal/templates/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subject: form.subject, html: form.html, text: form.text || null, data }) })
-      setPreview(await res.json())
+      try {
+        const res = await fetch('/api/internal/templates/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subject: form.subject, html: form.html, text: form.text || null, data }), signal: controller.signal })
+        const body = await res.json()
+        if (!controller.signal.aborted) setPreview(body)
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return
+        if (!controller.signal.aborted) setPreview({ error: 'Preview request failed.' })
+      }
     }, 400)
-    return () => clearTimeout(handle)
+    return () => {
+      clearTimeout(handle)
+      controller.abort()
+    }
   }, [form.subject, form.html, form.text, form.sampleData])
 
   const field = (key: keyof Initial) => ({ value: form[key], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [key]: e.target.value }) })
