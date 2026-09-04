@@ -11,6 +11,11 @@ test('normalises single recipient to array and requires template or subject+html
   expect(SendInputSchema.safeParse({ to: 'not-an-email', subject: 's', html: 'h' }).success).toBe(false)
 })
 
+test('empty cc array parses to an empty array', () => {
+  const parsed = SendInputSchema.safeParse({ to: 'a@x.io', cc: [], subject: 's', html: 'h' })
+  expect(parsed.success && parsed.data.cc).toEqual([])
+})
+
 test('limits total recipients to 50', () => {
   const to = Array.from({ length: 51 }, (_, i) => `u${i}@x.io`)
   expect(SendInputSchema.safeParse({ to, subject: 's', html: 'h' }).success).toBe(false)

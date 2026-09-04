@@ -41,6 +41,16 @@ test('raw send with explicit from on verified domain', async () => {
   const message = await testPrisma.message.findUniqueOrThrow({ where: { id: result.id } })
   expect(message.from).toBe('orders@acme.io')
   expect(message.text).toBe('x')
+  expect(message.fromName).toBeNull()
+})
+
+test('cc and bcc are stored and passed to the sender', async () => {
+  const result = await createMessage(orgId, { to: ['a@x.io'], cc: ['c@x.io'], bcc: [], subject: 'S', html: 'h' }, { queue })
+  const message = await testPrisma.message.findUniqueOrThrow({ where: { id: result.id } })
+  expect(message.cc).toEqual(['c@x.io'])
+  expect(message.bcc).toEqual([])
+  await handleEmailSend({ messageId: result.id }, deps())
+  expect(ses.calls[0]).toMatchObject({ cc: ['c@x.io'], bcc: [] })
 })
 
 test('rejects from address that is not a verified identity', async () => {
@@ -100,4 +110,13 @@ test('worker ignores messages that are not queued', async () => {
   await handleEmailSend({ messageId: a.id }, deps())
   await handleEmailSend({ messageId: a.id }, deps())
   expect(ses.calls).toHaveLength(1)
+})
+
+test('getSender failure leaves the message queued and does not call SES', async () => {
+  const a = await createMessage(orgId, { to: ['a@x.io'], subject: 'S', html: 'h' }, { queue })
+  const failingDeps = { getSender: async () => { throw new Error('no credentials') } }
+  await expect(handleEmailSend({ messageId: a.id }, failingDeps)).rejects.toThrow('no credentials')
+  const message = await testPrisma.message.findUniqueOrThrow({ where: { id: a.id } })
+  expect(message.state).toBe('queued')
+  expect(ses.calls).toHaveLength(0)
 })

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { MessageState, Prisma } from '@prisma/client'
+import { Prisma, type MessageState } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import type { Queue } from '@/lib/queue/queue'
 import { renderTemplate, TemplateRenderError } from './render'
@@ -9,12 +9,13 @@ import { addressMatchesIdentity } from './addresses'
 
 const address = z.email().max(320)
 const addressList = z.union([address, z.array(address).min(1)]).transform((v) => (Array.isArray(v) ? v : [v]))
+const addressListOptional = z.union([address, z.array(address)]).transform((v) => (Array.isArray(v) ? v : [v]))
 
 export const SendInputSchema = z
   .object({
     to: addressList,
-    cc: addressList.optional(),
-    bcc: addressList.optional(),
+    cc: addressListOptional.optional(),
+    bcc: addressListOptional.optional(),
     from: address.optional(),
     fromName: z.string().max(100).optional(),
     replyTo: address.optional(),
@@ -96,25 +97,37 @@ export async function createMessage(organizationId: string, input: SendInput, de
   const suppressed = await findSuppressed(organizationId, [...to, ...cc, ...bcc])
   if (suppressed.length > 0) throw new SendError('recipient_suppressed', 422, 'One or more recipients are suppressed.', { suppressed })
 
-  const message = await prisma.message.create({
-    data: {
-      organizationId,
-      templateVersionId,
-      idempotencyKey: input.idempotencyKey ?? null,
-      to,
-      cc,
-      bcc,
-      from: resolved.from,
-      fromName,
-      replyTo: input.replyTo ?? null,
-      subject: rendered.subject,
-      html: rendered.html,
-      text: rendered.text,
-      metadata: (input.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
-      tags: input.tags ?? [],
-    },
-    select: { id: true, state: true },
-  })
+  let message: { id: string; state: MessageState }
+  try {
+    message = await prisma.message.create({
+      data: {
+        organizationId,
+        templateVersionId,
+        idempotencyKey: input.idempotencyKey ?? null,
+        to,
+        cc,
+        bcc,
+        from: normalizeEmail(resolved.from),
+        fromName,
+        replyTo: input.replyTo ?? null,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+        metadata: (input.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
+        tags: input.tags ?? [],
+      },
+      select: { id: true, state: true },
+    })
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002' && input.idempotencyKey) {
+      const existing = await prisma.message.findUniqueOrThrow({
+        where: { organizationId_idempotencyKey: { organizationId, idempotencyKey: input.idempotencyKey } },
+        select: { id: true, state: true },
+      })
+      return { id: existing.id, state: existing.state, replayed: true }
+    }
+    throw e
+  }
 
   try {
     await deps.queue.enqueue('email.send', { messageId: message.id })

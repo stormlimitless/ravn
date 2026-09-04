@@ -8,9 +8,13 @@ export type SendDeps = {
 }
 
 export async function handleEmailSend({ messageId }: { messageId: string }, deps: SendDeps): Promise<void> {
+  const message = await prisma.message.findUnique({ where: { id: messageId } })
+  if (!message || message.state !== 'queued') return
+
+  const { sender, configurationSetName } = await deps.getSender(message.organizationId)
+
   const claimed = await prisma.message.updateMany({ where: { id: messageId, state: 'queued' }, data: { state: 'sending' } })
   if (claimed.count === 0) return
-  const message = await prisma.message.findUniqueOrThrow({ where: { id: messageId } })
 
   const suppressed = await findSuppressed(message.organizationId, [...message.to, ...message.cc, ...message.bcc])
   if (suppressed.length > 0) {
@@ -18,9 +22,9 @@ export async function handleEmailSend({ messageId }: { messageId: string }, deps
     return
   }
 
+  let sesMessageId: string
   try {
-    const { sender, configurationSetName } = await deps.getSender(message.organizationId)
-    const { messageId: sesMessageId } = await sender.sendEmail({
+    const result = await sender.sendEmail({
       from: message.from,
       fromName: message.fromName,
       to: message.to,
@@ -33,12 +37,15 @@ export async function handleEmailSend({ messageId }: { messageId: string }, deps
       configurationSetName,
       tags: { ravn_message_id: message.id },
     })
-    await prisma.message.update({ where: { id: messageId }, data: { state: 'sent', sentAt: new Date(), sesMessageId } })
+    sesMessageId = result.messageId
   } catch (err) {
     if (classifySesError(err) === 'retry') {
       await prisma.message.update({ where: { id: messageId }, data: { state: 'queued' } })
       throw err
     }
     await prisma.message.update({ where: { id: messageId }, data: { state: 'failed', failedAt: new Date(), error: sesErrorMessage(err).slice(0, 1000) } })
+    return
   }
+
+  await prisma.message.update({ where: { id: messageId }, data: { state: 'sent', sentAt: new Date(), sesMessageId } })
 }
