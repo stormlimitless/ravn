@@ -15,25 +15,40 @@ async function counts(organizationId: string, since: Date, until: Date): Promise
   }
 }
 
+type DayRow = { day: Date; sent: number; bounced: number; complained: number }
+
+async function perDayCounts(organizationId: string, since: Date, until: Date): Promise<DayRow[]> {
+  return prisma.$queryRaw<DayRow[]>`
+    SELECT date_trunc('day', "createdAt" AT TIME ZONE 'UTC') AS day,
+           COUNT(*)::int AS sent,
+           COUNT(*) FILTER (WHERE state = 'bounced')::int AS bounced,
+           COUNT(*) FILTER (WHERE state = 'complained')::int AS complained
+    FROM "Message"
+    WHERE "organizationId" = ${organizationId}
+      AND "createdAt" >= ${since}
+      AND "createdAt" <= ${until}
+      AND state IN ('sent', 'delivered', 'bounced', 'complained')
+    GROUP BY 1
+  `
+}
+
 export async function getOverviewStats(organizationId: string, now = new Date()) {
   const day = 86_400_000
   const start14 = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - 13 * day)
-  const [last7, last30, recent, credential, identity, config] = await Promise.all([
+  const [last7, last30, dayRows, credential, identity, config] = await Promise.all([
     counts(organizationId, new Date(now.getTime() - 7 * day), now),
     counts(organizationId, new Date(now.getTime() - 30 * day), now),
-    prisma.message.findMany({ where: { organizationId, createdAt: { gte: start14, lte: now }, state: { in: [...REACHED_SES] } }, select: { createdAt: true, state: true } }),
+    perDayCounts(organizationId, start14, now),
     prisma.awsCredential.findUnique({ where: { organizationId }, select: { id: true } }),
     prisma.sendingIdentity.findFirst({ where: { organizationId, status: 'verified' }, select: { id: true } }),
     prisma.sesConfiguration.findUnique({ where: { organizationId }, select: { status: true } }),
   ])
-  const perDay = Array.from({ length: 14 }, (_, i) => ({ day: new Date(start14.getTime() + i * day).toISOString().slice(0, 10), sent: 0, bounced: 0, complained: 0 }))
-  for (const m of recent) {
-    const bucket = perDay.find((d) => d.day === m.createdAt.toISOString().slice(0, 10))
-    if (!bucket) continue
-    bucket.sent++
-    if (m.state === 'bounced') bucket.bounced++
-    if (m.state === 'complained') bucket.complained++
-  }
+  const byDay = new Map(dayRows.map((r) => [r.day.toISOString().slice(0, 10), r]))
+  const perDay = Array.from({ length: 14 }, (_, i) => {
+    const key = new Date(start14.getTime() + i * day).toISOString().slice(0, 10)
+    const row = byDay.get(key)
+    return { day: key, sent: row?.sent ?? 0, bounced: row?.bounced ?? 0, complained: row?.complained ?? 0 }
+  })
   return {
     last7,
     last30,
