@@ -11,7 +11,7 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev',
     url: 'http://localhost:3000/login',
-    reuseExistingServer: true,
+    reuseExistingServer: false,
     timeout: 120_000,
     env: { DATABASE_URL: 'postgresql://ravn:ravn@localhost:15433/ravn_e2e', ALLOW_SIGNUP: 'true' },
   },
