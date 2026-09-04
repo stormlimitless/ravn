@@ -1,4 +1,4 @@
-import type { Role } from '@prisma/client'
+import { Prisma, type Role } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import { randomToken, sha256 } from '@/lib/crypto/tokens'
 import { hashPassword } from './password'
@@ -33,11 +33,16 @@ export async function acceptInvitation(
   } else {
     const existing = await prisma.user.findUnique({ where: { email: invitation.email } })
     if (existing) return { error: 'existing_account' }
-    userId = (
-      await prisma.user.create({
-        data: { email: invitation.email, name: input.name.trim(), passwordHash: await hashPassword(input.password) },
-      })
-    ).id
+    try {
+      userId = (
+        await prisma.user.create({
+          data: { email: invitation.email, name: input.name.trim(), passwordHash: await hashPassword(input.password) },
+        })
+      ).id
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return { error: 'existing_account' as const }
+      throw err
+    }
   }
   await prisma.$transaction([
     prisma.membership.upsert({
