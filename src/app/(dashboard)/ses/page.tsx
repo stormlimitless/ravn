@@ -74,7 +74,7 @@ export default async function SesPage({ searchParams }: { searchParams: Promise<
                   {identity.type === 'domain' && canManage && (
                     <form action={setMailFromAction} className="flex gap-2 items-center">
                       <input type="hidden" name="id" value={identity.id} />
-                      <Input name="mailFromDomain" placeholder={`mail.${identity.value}`} defaultValue={identity.mailFromDomain ?? ''} className="w-64 h-8 text-sm" />
+                      <Input name="mailFromDomain" placeholder={`mail.${identity.value}`} defaultValue={identity.mailFromDomain ?? ''} aria-label="Custom MAIL FROM domain" className="w-64 h-8 text-sm" />
                       <Button size="sm" variant="outline" type="submit">Set custom MAIL FROM domain</Button>
                     </form>
                   )}
@@ -83,7 +83,7 @@ export default async function SesPage({ searchParams }: { searchParams: Promise<
             })}
             {canManage && (
               <form action={addIdentityAction} className="flex gap-2">
-                <Input name="value" placeholder="acme.io or hello@acme.io" required className="w-80" />
+                <Input name="value" placeholder="acme.io or hello@acme.io" aria-label="Domain or email address" required className="w-80" />
                 <Button type="submit">Add identity</Button>
               </form>
             )}
