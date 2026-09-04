@@ -4,6 +4,7 @@ import { refreshAccount, refreshIdentity, type SetupDeps } from './setup'
 
 const STUCK_QUEUED_MS = 5 * 60_000
 const STUCK_SENDING_MS = 15 * 60_000
+const MAX_REQUEUES = 10
 
 // A row left in `sending` means a worker died mid-send; after 15 minutes it is
 // requeued, accepting a rare duplicate over a permanently lost message.
@@ -17,11 +18,15 @@ export async function requeueStuckMessages(organizationId: string, queue: Queue)
         { state: 'sending', updatedAt: { lt: new Date(now - STUCK_SENDING_MS) } },
       ],
     },
-    select: { id: true },
+    select: { id: true, requeueCount: true, error: true },
     take: 500,
   })
   for (const m of stuck) {
-    await prisma.message.update({ where: { id: m.id }, data: { state: 'queued', updatedAt: new Date() } })
+    if (m.requeueCount >= MAX_REQUEUES) {
+      await prisma.message.update({ where: { id: m.id }, data: { state: 'failed', failedAt: new Date(), error: m.error ?? 'requeue_limit_exceeded' } })
+      continue
+    }
+    await prisma.message.update({ where: { id: m.id }, data: { state: 'queued', updatedAt: new Date(), requeueCount: { increment: 1 } } })
     await queue.enqueue('email.send', { messageId: m.id }, { singletonKey: m.id })
   }
 }

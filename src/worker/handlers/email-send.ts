@@ -11,7 +11,15 @@ export async function handleEmailSend({ messageId }: { messageId: string }, deps
   const message = await prisma.message.findUnique({ where: { id: messageId } })
   if (!message || message.state !== 'queued') return
 
-  const { sender, configurationSetName } = await deps.getSender(message.organizationId)
+  let sender: SesSender
+  let configurationSetName: string | null
+  try {
+    ;({ sender, configurationSetName } = await deps.getSender(message.organizationId))
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err)
+    await prisma.message.update({ where: { id: messageId }, data: { error: `sender_unavailable: ${reason}`.slice(0, 1000) } })
+    throw err
+  }
 
   const claimed = await prisma.message.updateMany({ where: { id: messageId, state: 'queued' }, data: { state: 'sending' } })
   if (claimed.count === 0) return

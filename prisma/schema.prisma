@@ -242,6 +242,7 @@ model Message {
   state             MessageState     @default(queued)
   sesMessageId      String?
   error             String?
+  requeueCount      Int              @default(0)
   queuedAt          DateTime         @default(now())
   sentAt            DateTime?
   deliveredAt       DateTime?
