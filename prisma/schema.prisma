@@ -1,0 +1,306 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  owner
+  admin
+  member
+}
+
+enum IdentityType {
+  domain
+  email
+}
+
+enum IdentityStatus {
+  pending
+  verified
+  failed
+}
+
+enum SesSetupStatus {
+  pending
+  confirmed
+  error
+}
+
+enum MessageState {
+  queued
+  sending
+  sent
+  delivered
+  bounced
+  complained
+  failed
+}
+
+enum MessageEventType {
+  send
+  delivery
+  bounce
+  complaint
+  reject
+  open
+  click
+  renderingFailure
+}
+
+enum SuppressionReason {
+  hardBounce
+  complaint
+  manual
+}
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  passwordHash String
+  name         String
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  memberships  Membership[]
+  sessions     Session[]
+}
+
+model Organization {
+  id              String            @id @default(cuid())
+  name            String
+  slug            String            @unique
+  defaultFrom     String?
+  defaultFromName String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  memberships     Membership[]
+  invitations     Invitation[]
+  apiKeys         ApiKey[]
+  awsCredential   AwsCredential?
+  identities      SendingIdentity[]
+  sesConfig       SesConfiguration?
+  templates       Template[]
+  messages        Message[]
+  rawEvents       SesEventRaw[]
+  suppressions    Suppression[]
+}
+
+model Membership {
+  id             String       @id @default(cuid())
+  userId         String
+  organizationId String
+  role           Role
+  createdAt      DateTime     @default(now())
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Invitation {
+  id             String       @id @default(cuid())
+  organizationId String
+  email          String
+  role           Role
+  tokenHash      String       @unique
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+model ApiKey {
+  id             String            @id @default(cuid())
+  organizationId String
+  name           String
+  prefix         String
+  keyHash        String            @unique
+  scopes         String[]          @default([])
+  lastUsedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime          @default(now())
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  rateLimits     RateLimitBucket[]
+
+  @@index([organizationId])
+}
+
+model AwsCredential {
+  id              String       @id @default(cuid())
+  organizationId  String       @unique
+  accessKeyId     String
+  secretEncrypted String
+  region          String
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model SendingIdentity {
+  id             String         @id @default(cuid())
+  organizationId String
+  type           IdentityType
+  value          String
+  status         IdentityStatus @default(pending)
+  dkimTokens     String[]       @default([])
+  dkimStatus     String?
+  mailFromDomain String?
+  isDefault      Boolean        @default(false)
+  lastError      String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, value])
+}
+
+model SesConfiguration {
+  id                   String         @id @default(cuid())
+  organizationId       String         @unique
+  configurationSetName String
+  snsTopicArn          String?
+  subscriptionArn      String?
+  webhookSecret        String
+  status               SesSetupStatus @default(pending)
+  lastError            String?
+  sandbox              Boolean        @default(true)
+  quotaMax24h          Float?
+  quotaSentLast24h     Float?
+  maxSendRate          Float?
+  syncedAt             DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  organization         Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model Template {
+  id               String            @id @default(cuid())
+  organizationId   String
+  slug             String
+  name             String
+  currentVersionId String?           @unique
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  currentVersion   TemplateVersion?  @relation("CurrentVersion", fields: [currentVersionId], references: [id])
+  versions         TemplateVersion[] @relation("Versions")
+
+  @@unique([organizationId, slug])
+}
+
+model TemplateVersion {
+  id         String    @id @default(cuid())
+  templateId String
+  version    Int
+  subject    String
+  html       String
+  text       String?
+  sampleData Json?
+  createdAt  DateTime  @default(now())
+  template   Template  @relation("Versions", fields: [templateId], references: [id], onDelete: Cascade)
+  currentOf  Template? @relation("CurrentVersion")
+  messages   Message[]
+
+  @@unique([templateId, version])
+}
+
+model Message {
+  id                String           @id @default(cuid())
+  organizationId    String
+  templateVersionId String?
+  idempotencyKey    String?
+  to                String[]
+  cc                String[]         @default([])
+  bcc               String[]         @default([])
+  from              String
+  fromName          String?
+  replyTo           String?
+  subject           String
+  html              String
+  text              String
+  metadata          Json?
+  tags              String[]         @default([])
+  state             MessageState     @default(queued)
+  sesMessageId      String?
+  error             String?
+  queuedAt          DateTime         @default(now())
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  failedAt          DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  organization      Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  templateVersion   TemplateVersion? @relation(fields: [templateVersionId], references: [id])
+  events            MessageEvent[]
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([sesMessageId])
+  @@index([to], type: Gin)
+  @@index([tags], type: Gin)
+}
+
+model MessageEvent {
+  id         String           @id @default(cuid())
+  messageId  String
+  type       MessageEventType
+  payload    Json
+  occurredAt DateTime
+  createdAt  DateTime         @default(now())
+  message    Message          @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId, occurredAt])
+}
+
+model SesEventRaw {
+  id             String       @id @default(cuid())
+  organizationId String
+  body           String
+  receivedAt     DateTime     @default(now())
+  processedAt    DateTime?
+  error          String?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, receivedAt])
+}
+
+model Suppression {
+  id              String            @id @default(cuid())
+  organizationId  String
+  email           String
+  reason          SuppressionReason
+  sourceMessageId String?
+  createdAt       DateTime          @default(now())
+  organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, email])
+}
+
+model RateLimitBucket {
+  id          String   @id @default(cuid())
+  apiKeyId    String
+  windowStart DateTime
+  count       Int      @default(0)
+  apiKey      ApiKey   @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+
+  @@unique([apiKeyId, windowStart])
+}
