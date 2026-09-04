@@ -1,0 +1,16 @@
+import { withApiKey } from '@/lib/api/auth'
+import { apiError, json, parseBody } from '@/lib/api/respond'
+import { TemplateCreateSchema, templateView } from '@/lib/api/views'
+import { createTemplate, listTemplates, TemplateError } from '@/lib/email/templates'
+
+export const GET = withApiKey(async (_req, ctx) => json({ data: await listTemplates(ctx.organizationId) }))
+
+export const POST = withApiKey(async (req, ctx) => {
+  const input = await parseBody(req, TemplateCreateSchema)
+  try {
+    return json(templateView(await createTemplate(ctx.organizationId, input)), 201)
+  } catch (err) {
+    if (err instanceof TemplateError && err.code === 'slug_taken') return apiError(409, 'slug_taken', `Template "${input.slug}" already exists.`)
+    throw err
+  }
+})
