@@ -19,19 +19,26 @@ export async function getInvitation(token: string) {
   return invitation
 }
 
-export async function acceptInvitation(token: string, input: { name: string; password: string } | { userId: string }) {
+export async function acceptInvitation(
+  token: string,
+  input: { name: string; password: string } | { userId: string },
+): Promise<{ userId: string; organizationId: string } | { error: 'wrong_account' | 'existing_account' } | null> {
   const invitation = await getInvitation(token)
   if (!invitation) return null
-  const userId =
-    'userId' in input
-      ? input.userId
-      : (
-          await prisma.user.upsert({
-            where: { email: invitation.email },
-            update: {},
-            create: { email: invitation.email, name: input.name.trim(), passwordHash: await hashPassword(input.password) },
-          })
-        ).id
+  let userId: string
+  if ('userId' in input) {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: input.userId } })
+    if (user.email.toLowerCase() !== invitation.email.toLowerCase()) return { error: 'wrong_account' }
+    userId = input.userId
+  } else {
+    const existing = await prisma.user.findUnique({ where: { email: invitation.email } })
+    if (existing) return { error: 'existing_account' }
+    userId = (
+      await prisma.user.create({
+        data: { email: invitation.email, name: input.name.trim(), passwordHash: await hashPassword(input.password) },
+      })
+    ).id
+  }
   await prisma.$transaction([
     prisma.membership.upsert({
       where: { userId_organizationId: { userId, organizationId: invitation.organizationId } },

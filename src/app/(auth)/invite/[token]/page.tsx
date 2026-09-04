@@ -6,6 +6,12 @@ import { getInvitation } from '@/lib/auth/invitations'
 import { getCurrentUser } from '@/lib/auth/current-user'
 import { acceptInviteAction } from '../../actions'
 
+const ERRORS: Record<string, string> = {
+  invalid: 'Could not accept the invitation.',
+  wrong_account: 'You are signed in with a different email than this invitation was sent to. Sign out and open the link again.',
+  existing_account: 'An account already exists for this email. Sign in first, then open this link again.',
+}
+
 export default async function InvitePage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ error?: string }> }) {
   const { token } = await params
   const { error } = await searchParams
@@ -20,7 +26,7 @@ export default async function InvitePage({ params, searchParams }: { params: Pro
       <CardContent>
         <form action={acceptInviteAction} className="space-y-4">
           <input type="hidden" name="token" value={token} />
-          {error && <p className="text-sm text-destructive">Could not accept the invitation.</p>}
+          {error && <p className="text-sm text-destructive">{ERRORS[error] ?? ERRORS.invalid}</p>}
           {!current && (
             <>
               <div className="space-y-1"><Label htmlFor="name">Your name</Label><Input id="name" name="name" required /></div>
