@@ -103,10 +103,46 @@ test('rate limit blocks after the limit and returns 429 from the route', async (
   const blocked = await checkRateLimit(apiKeyId, 3, now)
   expect(blocked.allowed).toBe(false)
   expect(blocked.retryAfterSeconds).toBe(30)
-  process.env.RAVN_RATE_LIMIT_PER_MINUTE = '1'
-  await postEmail(post('/api/v1/emails', { to: 'a@x.io', subject: 's', html: 'h' }))
-  const res = await postEmail(post('/api/v1/emails', { to: 'a@x.io', subject: 's', html: 'h' }))
-  expect(res.status).toBe(429)
-  expect(res.headers.get('retry-after')).toMatch(/^\d+$/)
-  delete process.env.RAVN_RATE_LIMIT_PER_MINUTE
+  try {
+    process.env.RAVN_RATE_LIMIT_PER_MINUTE = '1'
+    await postEmail(post('/api/v1/emails', { to: 'a@x.io', subject: 's', html: 'h' }))
+    const res = await postEmail(post('/api/v1/emails', { to: 'a@x.io', subject: 's', html: 'h' }))
+    expect(res.status).toBe(429)
+    expect(res.headers.get('retry-after')).toMatch(/^\d+$/)
+    expect((await res.json()).error.code).toBe('rate_limited')
+  } finally {
+    delete process.env.RAVN_RATE_LIMIT_PER_MINUTE
+  }
+})
+
+test('lists messages with cursor pagination scoped to the organization', async () => {
+  const ids: string[] = []
+  for (let i = 0; i < 3; i++) {
+    const res = await postEmail(post('/api/v1/emails', { to: 'a@x.io', subject: `s${i}`, html: 'h' }))
+    ids.push((await res.json()).id)
+  }
+
+  const firstPage = await listEmails(get('/api/v1/emails?limit=2'))
+  const firstBody = await firstPage.json()
+  expect(firstBody.data).toHaveLength(2)
+  expect(firstBody.nextCursor).not.toBeNull()
+
+  const secondPage = await listEmails(get(`/api/v1/emails?limit=2&cursor=${firstBody.nextCursor}`))
+  const secondBody = await secondPage.json()
+  expect(secondBody.data).toHaveLength(1)
+  expect(secondBody.nextCursor).toBeNull()
+
+  const seenIds = [...firstBody.data, ...secondBody.data].map((m: { id: string }) => m.id)
+  expect(new Set(seenIds).size).toBe(3)
+  expect(seenIds.sort()).toEqual([...ids].sort())
+
+  const other = await createTestOrg({ slug: 'other-cursor', email: 'oc@example.com' })
+  const otherKey = await createApiKey(other.org.id, 'k')
+  await testPrisma.sendingIdentity.create({ data: { organizationId: other.org.id, type: 'domain', value: 'other.io', status: 'verified', isDefault: true } })
+  await testPrisma.organization.update({ where: { id: other.org.id }, data: { defaultFrom: 'hello@other.io' } })
+  const otherRes = await postEmail(post('/api/v1/emails', { to: 'a@x.io', subject: 's', html: 'h' }, `Bearer ${otherKey.token}`))
+  const otherId = (await otherRes.json()).id
+
+  const crossOrg = await listEmails(get(`/api/v1/emails?cursor=${otherId}`))
+  expect((await crossOrg.json()).data).toEqual([])
 })

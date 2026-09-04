@@ -2,7 +2,7 @@ import type { MessageState, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import { withApiKey } from '@/lib/api/auth'
 import { json, parseBody } from '@/lib/api/respond'
-import { cursorPage, parseLimit } from '@/lib/api/pagination'
+import { cursorPage, parseDateParam, parseLimit } from '@/lib/api/pagination'
 import { MESSAGE_SUMMARY } from '@/lib/api/views'
 import { createMessage, SendInputSchema } from '@/lib/email/send'
 import { getQueue } from '@/lib/queue/queue'
@@ -19,17 +19,21 @@ export const GET = withApiKey(async (req, ctx) => {
   const params = new URL(req.url).searchParams
   const limit = parseLimit(params)
   const state = params.get('state')
+  const since = parseDateParam(params, 'since')
+  const until = parseDateParam(params, 'until')
   const where: Prisma.MessageWhereInput = {
     organizationId: ctx.organizationId,
     ...(state && STATES.includes(state as MessageState) ? { state: state as MessageState } : {}),
     ...(params.get('to') ? { to: { has: params.get('to')!.toLowerCase() } } : {}),
     ...(params.get('tag') ? { tags: { has: params.get('tag')! } } : {}),
     ...(params.get('from') ? { from: params.get('from')! } : {}),
-    ...(params.get('since') || params.get('until')
-      ? { createdAt: { ...(params.get('since') ? { gte: new Date(params.get('since')!) } : {}), ...(params.get('until') ? { lte: new Date(params.get('until')!) } : {}) } }
-      : {}),
+    ...(since || until ? { createdAt: { ...(since ? { gte: since } : {}), ...(until ? { lte: until } : {}) } } : {}),
   }
   const cursor = params.get('cursor')
+  if (cursor) {
+    const cursorMessage = await prisma.message.findFirst({ where: { id: cursor, organizationId: ctx.organizationId }, select: { id: true } })
+    if (!cursorMessage) return json({ data: [], nextCursor: null })
+  }
   const rows = await prisma.message.findMany({
     where,
     select: MESSAGE_SUMMARY,
