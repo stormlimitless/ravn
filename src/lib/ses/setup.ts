@@ -8,7 +8,7 @@ import {
   PutEmailIdentityMailFromAttributesCommand,
   type SESv2Client,
 } from '@aws-sdk/client-sesv2'
-import { CreateTopicCommand, SubscribeCommand, type SNSClient } from '@aws-sdk/client-sns'
+import { CreateTopicCommand, SetTopicAttributesCommand, SubscribeCommand, type SNSClient } from '@aws-sdk/client-sns'
 import type { SendingIdentity } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import { encrypt } from '@/lib/crypto/aes'
@@ -139,6 +139,20 @@ export async function setupEventPublishing(organizationId: string, deps: SetupDe
     if (!topic.TopicArn) throw new Error('SNS returned no TopicArn')
     // The webhook only accepts messages from this topic, so the ARN must be stored before SNS can call back.
     await prisma.sesConfiguration.update({ where: { id: config.id }, data: { snsTopicArn: topic.TopicArn } })
+    const accountId = topic.TopicArn.split(':')[4]
+    const topicPolicy = {
+      Version: '2012-10-17',
+      Statement: [
+        {
+          Effect: 'Allow',
+          Principal: { Service: 'ses.amazonaws.com' },
+          Action: 'SNS:Publish',
+          Resource: topic.TopicArn,
+          Condition: { StringEquals: { 'AWS:SourceAccount': accountId } },
+        },
+      ],
+    }
+    await sns.send(new SetTopicAttributesCommand({ TopicArn: topic.TopicArn, AttributeName: 'Policy', AttributeValue: JSON.stringify(topicPolicy) }))
     try {
       await ses.send(
         new CreateConfigurationSetEventDestinationCommand({
@@ -172,5 +186,10 @@ export async function refreshAccount(organizationId: string, deps: SetupDeps) {
     quotaSentLast24h: account.SendQuota?.SentLast24Hours ?? null,
     syncedAt: new Date(),
   }
-  await prisma.sesConfiguration.updateMany({ where: { organizationId }, data })
+  const org = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { slug: true } })
+  await prisma.sesConfiguration.upsert({
+    where: { organizationId },
+    update: data,
+    create: { organizationId, configurationSetName: `ravn-${org.slug}`, webhookSecret: randomToken(), ...data },
+  })
 }

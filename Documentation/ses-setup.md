@@ -8,16 +8,23 @@ keys under Settings in ravn:
     {
       "Version": "2012-10-17",
       "Statement": [
-        { "Effect": "Allow", "Action": ["ses:*"], "Resource": "*" },
-        { "Effect": "Allow", "Action": ["sns:CreateTopic", "sns:Subscribe", "sns:GetSubscriptionAttributes", "sns:SetTopicAttributes", "sns:DeleteTopic"], "Resource": "*" }
+        {
+          "Effect": "Allow",
+          "Action": [
+            "ses:SendEmail",
+            "ses:CreateEmailIdentity",
+            "ses:GetEmailIdentity",
+            "ses:DeleteEmailIdentity",
+            "ses:PutEmailIdentityMailFromAttributes",
+            "ses:GetAccount",
+            "ses:CreateConfigurationSet",
+            "ses:CreateConfigurationSetEventDestination"
+          ],
+          "Resource": "*"
+        },
+        { "Effect": "Allow", "Action": ["sns:CreateTopic", "sns:Subscribe", "sns:SetTopicAttributes"], "Resource": "*" }
       ]
     }
-
-`ses:*` can be narrowed to `ses:SendEmail`, `ses:CreateEmailIdentity`,
-`ses:GetEmailIdentity`, `ses:DeleteEmailIdentity`,
-`ses:PutEmailIdentityMailFromAttributes`, `ses:GetAccount`,
-`ses:CreateConfigurationSet` and
-`ses:CreateConfigurationSetEventDestination` once setup is done.
 
 ## Identities
 

@@ -29,3 +29,21 @@ test('is scoped per organization and paginates', async () => {
   expect(page2.items[0].id).not.toBe(page1.items[0].id)
   expect(await findSuppressed(other.org.id, ['u1@example.com'])).toEqual([])
 })
+
+test('a cursor belonging to another organization returns an empty page', async () => {
+  const { org } = await createTestOrg()
+  const other = await createTestOrg({ slug: 'other2', email: 'o2@example.com' })
+  await addSuppression(org.id, 'u0@example.com', 'manual')
+  await addSuppression(other.org.id, 'u1@example.com', 'manual')
+  const foreignRow = (await listSuppressions(other.org.id, {})).items[0]
+  const page = await listSuppressions(org.id, { cursor: foreignRow.id })
+  expect(page).toEqual({ items: [], nextCursor: null })
+})
+
+test('search filters by substring', async () => {
+  const { org } = await createTestOrg()
+  await addSuppression(org.id, 'alice@example.com', 'manual')
+  await addSuppression(org.id, 'bob@example.com', 'manual')
+  const page = await listSuppressions(org.id, { search: 'ali' })
+  expect(page.items.map((s) => s.email)).toEqual(['alice@example.com'])
+})

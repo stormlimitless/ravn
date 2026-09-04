@@ -70,6 +70,7 @@ test('event publishing setup is idempotent and stores arns', async () => {
   const { calls, deps } = fakeClients({
     CreateConfigurationSetCommand: () => ({}),
     CreateTopicCommand: () => ({ TopicArn: 'arn:aws:sns:eu-west-1:123:ravn-acme' }),
+    SetTopicAttributesCommand: () => ({}),
     CreateConfigurationSetEventDestinationCommand: () => ({}),
     SubscribeCommand: () => ({ SubscriptionArn: 'pending confirmation' }),
   })
@@ -80,6 +81,9 @@ test('event publishing setup is idempotent and stores arns', async () => {
   expect(subscribe.input.Endpoint).toBe(`https://ravn.example.com/api/ses/events/${orgId}/${config.webhookSecret}`)
   const destination = calls.find((c) => c.name === 'CreateConfigurationSetEventDestinationCommand')!
   expect((destination.input.EventDestination as { MatchingEventTypes: string[] }).MatchingEventTypes).toEqual(['SEND', 'DELIVERY', 'BOUNCE', 'COMPLAINT', 'REJECT', 'OPEN', 'CLICK', 'RENDERING_FAILURE'])
+  const topicPolicy = calls.find((c) => c.name === 'SetTopicAttributesCommand')!
+  expect(topicPolicy.input.AttributeValue as string).toContain('ses.amazonaws.com')
+  expect(topicPolicy.input.AttributeValue as string).toContain('123')
 
   const again = await setupEventPublishing(orgId, deps)
   expect(again.webhookSecret).toBe(config.webhookSecret)
@@ -90,11 +94,23 @@ test('already-exists errors from AWS are tolerated', async () => {
   const { deps } = fakeClients({
     CreateConfigurationSetCommand: exists('AlreadyExistsException'),
     CreateTopicCommand: () => ({ TopicArn: 'arn:topic' }),
+    SetTopicAttributesCommand: () => ({}),
     CreateConfigurationSetEventDestinationCommand: exists('AlreadyExistsException'),
     SubscribeCommand: () => ({ SubscriptionArn: 'arn:sub' }),
   })
   const config = await setupEventPublishing(orgId, deps)
   expect(config.subscriptionArn).toBe('arn:sub')
+})
+
+test('refreshAccount on an org with no configuration creates the row', async () => {
+  const { deps } = fakeClients({
+    GetAccountCommand: () => ({ ProductionAccessEnabled: false, SendQuota: { Max24HourSend: 200, MaxSendRate: 1, SentLast24Hours: 5 } }),
+  })
+  expect(await testPrisma.sesConfiguration.findUnique({ where: { organizationId: orgId } })).toBeNull()
+  await refreshAccount(orgId, deps)
+  const config = await testPrisma.sesConfiguration.findUniqueOrThrow({ where: { organizationId: orgId } })
+  expect(config).toMatchObject({ configurationSetName: 'ravn-acme', sandbox: true, quotaMax24h: 200, maxSendRate: 1, quotaSentLast24h: 5 })
+  expect(config.webhookSecret).toHaveLength(43)
 })
 
 test('refreshAccount stores sandbox flag and quota; sync requeues stuck messages', async () => {
