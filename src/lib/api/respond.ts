@@ -15,11 +15,16 @@ export function apiError(status: number, code: string, message: string, details?
 }
 
 export async function parseBody<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
+  const text = await req.text()
   let raw: unknown
-  try {
-    raw = await req.json()
-  } catch {
-    throw new ApiRequestError(400, 'validation_error', 'Request body must be valid JSON.')
+  if (text.trim() === '') {
+    raw = {}
+  } else {
+    try {
+      raw = JSON.parse(text)
+    } catch {
+      throw new ApiRequestError(400, 'validation_error', 'Request body must be valid JSON.')
+    }
   }
   const result = schema.safeParse(raw)
   if (!result.success) {

@@ -25,8 +25,8 @@ test('suppression add, list, delete', async () => {
   const page = await (await list(req('/api/v1/suppressions?limit=1'))).json()
   expect(page.data).toHaveLength(1)
   expect(page.nextCursor).not.toBeNull()
-  expect((await remove(req('/api/v1/suppressions/a%40x.io', 'DELETE'), { params: Promise.resolve({ email: 'a%40x.io' }) })).status).toBe(204)
-  expect((await remove(req('/api/v1/suppressions/a%40x.io', 'DELETE'), { params: Promise.resolve({ email: 'a%40x.io' }) })).status).toBe(404)
+  expect((await remove(req('/api/v1/suppressions/a%40x.io', 'DELETE'), { params: Promise.resolve({ email: 'a@x.io' }) })).status).toBe(204)
+  expect((await remove(req('/api/v1/suppressions/a%40x.io', 'DELETE'), { params: Promise.resolve({ email: 'a@x.io' }) })).status).toBe(404)
 })
 
 test('identities are read only and listed', async () => {
