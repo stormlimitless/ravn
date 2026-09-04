@@ -1,0 +1,51 @@
+import { prisma } from '@/lib/db/prisma'
+import type { Queue } from '@/lib/queue/queue'
+import { refreshAccount, refreshIdentity, type SetupDeps } from './setup'
+
+const STUCK_QUEUED_MS = 5 * 60_000
+const STUCK_SENDING_MS = 15 * 60_000
+
+// A row left in `sending` means a worker died mid-send; after 15 minutes it is
+// requeued, accepting a rare duplicate over a permanently lost message.
+export async function requeueStuckMessages(organizationId: string, queue: Queue) {
+  const now = Date.now()
+  const stuck = await prisma.message.findMany({
+    where: {
+      organizationId,
+      OR: [
+        { state: 'queued', updatedAt: { lt: new Date(now - STUCK_QUEUED_MS) } },
+        { state: 'sending', updatedAt: { lt: new Date(now - STUCK_SENDING_MS) } },
+      ],
+    },
+    select: { id: true },
+    take: 500,
+  })
+  for (const m of stuck) {
+    await prisma.message.update({ where: { id: m.id }, data: { state: 'queued', updatedAt: new Date() } })
+    await queue.enqueue('email.send', { messageId: m.id }, { singletonKey: m.id })
+  }
+}
+
+export async function syncOrganization(organizationId: string, deps: SetupDeps, queue: Queue) {
+  const identities = await prisma.sendingIdentity.findMany({ where: { organizationId }, select: { id: true } })
+  for (const identity of identities) await refreshIdentity(organizationId, identity.id, deps)
+  if (await prisma.sesConfiguration.findUnique({ where: { organizationId } })) {
+    try {
+      await refreshAccount(organizationId, deps)
+    } catch (err) {
+      console.warn(`Account refresh failed for ${organizationId}`, err)
+    }
+  }
+  await requeueStuckMessages(organizationId, queue)
+}
+
+export async function syncAllOrganizations(deps: SetupDeps, queue: Queue) {
+  const orgs = await prisma.organization.findMany({ where: { OR: [{ awsCredential: { isNot: null } }, { identities: { some: {} } }] }, select: { id: true } })
+  for (const org of orgs) {
+    try {
+      await syncOrganization(org.id, deps, queue)
+    } catch (err) {
+      console.error(`Sync failed for organization ${org.id}`, err)
+    }
+  }
+}
