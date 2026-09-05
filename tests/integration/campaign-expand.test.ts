@@ -114,6 +114,16 @@ test('cancel during sending stops expansion at the page boundary and fails queue
   expect(await completeCampaignIfDone(id)).toBe(false)
 })
 
+test('a cancel that commits mid-page rolls the whole page back', async () => {
+  const id = await scheduled(2)
+  await testPrisma.campaign.update({ where: { id }, data: { state: 'sending', startedAt: new Date() } })
+  await expect(expandCampaign(id, { queue, beforeCommit: async () => { await cancelCampaign(f.orgId, id) } })).resolves.toBeUndefined()
+  expect(await testPrisma.message.count({ where: { campaignId: id } })).toBe(0)
+  expect(queue.jobs.filter((j) => j.name === 'email.send')).toHaveLength(0)
+  expect(await testPrisma.campaign.findUniqueOrThrow({ where: { id } })).toMatchObject({ state: 'cancelled', recipientCount: 0, expansionDone: false })
+  expect((await testPrisma.organization.findUniqueOrThrow({ where: { id: f.orgId } })).sendSlotCursor).toBeNull()
+})
+
 test('a cancelled scheduled campaign is ignored by the handler', async () => {
   const id = await scheduled(2)
   await cancelCampaign(f.orgId, id)
