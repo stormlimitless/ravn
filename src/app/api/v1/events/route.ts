@@ -5,13 +5,13 @@ import { eventView } from '@/lib/api/views'
 import { EventInputSchema, listEvents, recordEvent } from '@/lib/events/events'
 import { getQueue } from '@/lib/queue/queue'
 
-export const POST = withApiKey(async (req, ctx) => {
+export const POST = withApiKey('write', async (req, ctx) => {
   const input = await parseBody(req, EventInputSchema)
   const { event, created } = await recordEvent(ctx.organizationId, input, { queue: await getQueue() })
   return json(eventView(event), created ? 201 : 200)
 })
 
-export const GET = withApiKey(async (req, ctx) => {
+export const GET = withApiKey('read', async (req, ctx) => {
   const params = new URL(req.url).searchParams
   const page = await listEvents(ctx.organizationId, {
     limit: parseLimit(params),

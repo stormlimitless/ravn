@@ -17,7 +17,7 @@ beforeEach(async () => {
   await resetDatabase()
   const { org } = await createTestOrg()
   orgId = org.id
-  token = (await createApiKey(orgId, 'test')).token
+  token = (await createApiKey(orgId, 'test', ['read', 'write'])).token
   await createList(orgId, { name: 'News' })
 })
 
@@ -55,7 +55,7 @@ test('list filters and paginates; detail and delete are tenant scoped', async ()
   expect(detail.status).toBe(200)
   expect((await detail.json()).lists).toBeDefined()
   const other = await createTestOrg({ slug: 'other', email: 'o@example.com' })
-  const otherToken = (await createApiKey(other.org.id, 'k')).token
+  const otherToken = (await createApiKey(other.org.id, 'k', ['read', 'write'])).token
   expect((await getContact(req('GET', `/api/v1/contacts/${id}`, undefined, `Bearer ${otherToken}`), params(id))).status).toBe(404)
   expect((await deleteContact(req('DELETE', `/api/v1/contacts/${id}`, undefined, `Bearer ${otherToken}`), params(id))).status).toBe(404)
   expect((await deleteContact(req('DELETE', `/api/v1/contacts/${id}`), params(id))).status).toBe(204)

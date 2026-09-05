@@ -3,9 +3,9 @@ import { apiError, json, parseBody } from '@/lib/api/respond'
 import { TemplateCreateSchema, templateView } from '@/lib/api/views'
 import { createTemplate, listTemplates, TemplateError } from '@/lib/email/templates'
 
-export const GET = withApiKey(async (_req, ctx) => json({ data: await listTemplates(ctx.organizationId) }))
+export const GET = withApiKey('read', async (_req, ctx) => json({ data: await listTemplates(ctx.organizationId) }))
 
-export const POST = withApiKey(async (req, ctx) => {
+export const POST = withApiKey('write', async (req, ctx) => {
   const input = await parseBody(req, TemplateCreateSchema)
   try {
     return json(templateView(await createTemplate(ctx.organizationId, input)), 201)

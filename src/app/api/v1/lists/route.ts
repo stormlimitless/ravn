@@ -6,9 +6,9 @@ import { createList, ListError, listLists } from '@/lib/contacts/lists'
 
 const CreateSchema = z.object({ name: z.string().min(1).max(100), slug: z.string().min(1).max(100).optional(), description: z.string().max(500).nullable().optional() })
 
-export const GET = withApiKey(async (_req, ctx) => json({ data: (await listLists(ctx.organizationId)).map(listView) }))
+export const GET = withApiKey('read', async (_req, ctx) => json({ data: (await listLists(ctx.organizationId)).map(listView) }))
 
-export const POST = withApiKey(async (req, ctx) => {
+export const POST = withApiKey('write', async (req, ctx) => {
   const input = await parseBody(req, CreateSchema)
   try {
     const list = await createList(ctx.organizationId, input)

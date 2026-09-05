@@ -15,7 +15,7 @@ beforeEach(async () => {
   await resetDatabase()
   const { org } = await createTestOrg()
   orgId = org.id
-  token = (await createApiKey(org.id, 'k')).token
+  token = (await createApiKey(org.id, 'k', ['read', 'write'])).token
 })
 
 test('suppression add, list, delete', async () => {

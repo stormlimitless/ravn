@@ -20,7 +20,7 @@ const p = (params: Record<string, string>) => ({ params: Promise.resolve(params)
 beforeEach(async () => {
   await resetDatabase()
   f = await createAutomationFixture({ contacts: 2 })
-  token = (await createApiKey(f.orgId, 'test')).token
+  token = (await createApiKey(f.orgId, 'test', ['read'])).token
   queue = new MemoryQueue()
   setQueue(queue)
 })
@@ -63,7 +63,7 @@ test('lists automations with run counts, reads one with steps, lists its runs, a
   expect(contact.runs[0]).toMatchObject({ automationName: 'Receipt' })
 
   const other = await createAutomationFixture({ slug: 'other' })
-  const otherToken = (await createApiKey(other.orgId, 'k')).token
+  const otherToken = (await createApiKey(other.orgId, 'k', ['read'])).token
   expect((await getAutomation(get(`/api/v1/automations/${a.id}`, `Bearer ${otherToken}`), p({ id: a.id }))).status).toBe(404)
   expect((await listRuns(get(`/api/v1/automations/${a.id}/runs`, `Bearer ${otherToken}`), p({ id: a.id }))).status).toBe(404)
 })

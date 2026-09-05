@@ -14,7 +14,7 @@ const p = (params: Record<string, string>) => ({ params: Promise.resolve(params)
 
 beforeEach(async () => {
   await resetDatabase()
-  token = (await createApiKey((await createTestOrg()).org.id, 'test')).token
+  token = (await createApiKey((await createTestOrg()).org.id, 'test', ['read', 'write'])).token
 })
 
 test('create and list lists', async () => {
