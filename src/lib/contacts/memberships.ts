@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
+import { fireListSubscribed } from '@/lib/automations/triggers'
 
 export type Db = Prisma.TransactionClient | typeof prisma
 export type SubscribeOutcome = 'subscribed' | 'already_subscribed' | 'previously_unsubscribed'
@@ -12,6 +13,8 @@ export async function subscribeToList(organizationId: string, contactId: string,
   if (!contact || contact.status !== 'active') return 'previously_unsubscribed'
   try {
     await db.listMembership.create({ data: { organizationId, contactId, listId } })
+    // Inside a caller's transaction the membership is not visible yet, so triggers fire only from the default client.
+    if (db === prisma) await fireListSubscribed(organizationId, contactId, listId)
     return 'subscribed'
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return subscribeToList(organizationId, contactId, listId, db)
@@ -29,9 +32,10 @@ export async function unsubscribeFromList(organizationId: string, contactId: str
 
 // Dashboard-only: operators may re-subscribe someone who asked them to; the API never does.
 export async function resubscribeToList(organizationId: string, contactId: string, listId: string, db: Db = prisma): Promise<void> {
-  const [contact, list] = await Promise.all([
+  const [contact, list, existing] = await Promise.all([
     db.contact.findFirst({ where: { id: contactId, organizationId }, select: { id: true } }),
     db.list.findFirst({ where: { id: listId, organizationId }, select: { id: true } }),
+    db.listMembership.findUnique({ where: { contactId_listId: { contactId, listId } }, select: { status: true } }),
   ])
   if (!contact || !list) return
   await db.listMembership.upsert({
@@ -39,4 +43,5 @@ export async function resubscribeToList(organizationId: string, contactId: strin
     update: { status: 'subscribed', subscribedAt: new Date(), unsubscribedAt: null },
     create: { organizationId, contactId, listId },
   })
+  if (existing?.status !== 'subscribed' && db === prisma) await fireListSubscribed(organizationId, contactId, listId)
 }

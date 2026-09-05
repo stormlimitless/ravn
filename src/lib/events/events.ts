@@ -4,6 +4,8 @@ import { prisma } from '@/lib/db/prisma'
 import { cursorPage } from '@/lib/api/pagination'
 import { normalizeEmail } from '@/lib/email/suppression'
 import { upsertContact } from '@/lib/contacts/contacts'
+import type { Queue } from '@/lib/queue/queue'
+import { startRuns } from '@/lib/automations/triggers'
 
 export const EVENT_NAME = /^[a-z][a-z0-9_.]{0,63}$/
 export const MAX_PROPERTIES_BYTES = 16_384
@@ -25,7 +27,7 @@ async function replay(organizationId: string, idempotencyKey: string) {
   return prisma.event.findUnique({ where: { organizationId_idempotencyKey: { organizationId, idempotencyKey } } })
 }
 
-export async function recordEvent(organizationId: string, input: EventInput): Promise<{ event: Event; created: boolean }> {
+export async function recordEvent(organizationId: string, input: EventInput, deps: { queue: Queue }): Promise<{ event: Event; created: boolean }> {
   if (input.idempotencyKey) {
     const existing = await replay(organizationId, input.idempotencyKey)
     if (existing) return { event: existing, created: false }
@@ -42,6 +44,7 @@ export async function recordEvent(organizationId: string, input: EventInput): Pr
         occurredAt: input.occurredAt ?? new Date(),
       },
     })
+    await startRuns(organizationId, contact.id, { type: 'event', name: event.name, eventId: event.id }, deps.queue)
     return { event, created: true }
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002' && input.idempotencyKey) {
