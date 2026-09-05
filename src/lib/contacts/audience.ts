@@ -9,7 +9,7 @@ export type AudienceContact = { id: string; email: string; firstName: string | n
 function fromWhere(filter: AudienceFilter): Prisma.Sql {
   return Prisma.sql`
     FROM "Contact" c
-    JOIN "ListMembership" m ON m."contactId" = c.id AND m."listId" = ${filter.listId} AND m.status = 'subscribed'
+    JOIN "ListMembership" m ON m."contactId" = c.id AND m."listId" = ${filter.listId} AND m."organizationId" = ${filter.organizationId} AND m.status = 'subscribed'
     WHERE c."organizationId" = ${filter.organizationId}
       AND c.status = 'active'
       AND (${filter.tagFilter}::text IS NULL OR c.tags @> ARRAY[${filter.tagFilter}]::text[])
