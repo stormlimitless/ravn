@@ -3,6 +3,7 @@ import type { Queue } from '@/lib/queue/queue'
 import { resumeStalledRuns } from '@/lib/automations/runs'
 import { completeSendingCampaigns } from '@/lib/campaigns/expand'
 import { cleanupAbandonedImports } from '@/lib/contacts/csv-import'
+import { resumeStuckDeliveries } from '@/lib/webhooks/delivery'
 import { refreshAccount, refreshIdentity, type SetupDeps } from './setup'
 
 const STUCK_QUEUED_MS = 5 * 60_000
@@ -48,6 +49,7 @@ export async function syncOrganization(organizationId: string, deps: SetupDeps, 
   await completeSendingCampaigns(organizationId, queue)
   await cleanupAbandonedImports(organizationId)
   await resumeStalledRuns(organizationId, queue)
+  await resumeStuckDeliveries(organizationId, queue)
 }
 
 export async function syncAllOrganizations(deps: SetupDeps, queue: Queue) {
