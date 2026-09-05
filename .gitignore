@@ -54,3 +54,6 @@ GEMINI.md
 
 # env
 !.env.example
+
+# import uploads
+/data
