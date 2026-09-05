@@ -67,11 +67,14 @@ export async function createCampaign(organizationId: string, createdById: string
 }
 
 export async function updateCampaign(organizationId: string, id: string, input: CampaignInput): Promise<Campaign> {
-  const existing = await getCampaign(organizationId, id)
-  if (!existing) throw new CampaignError('not_found', 'Campaign not found.')
-  if (existing.state !== 'draft') throw new CampaignError('invalid_state', 'Only drafts can be edited.')
   await assertReferences(organizationId, input)
-  return prisma.campaign.update({ where: { id }, data: toData(input) })
+  const result = await prisma.campaign.updateMany({ where: { id, organizationId, state: 'draft' }, data: toData(input) })
+  if (result.count === 0) {
+    const existing = await getCampaign(organizationId, id)
+    if (!existing) throw new CampaignError('not_found', 'Campaign not found.')
+    throw new CampaignError('invalid_state', 'Only drafts can be edited.')
+  }
+  return prisma.campaign.findFirstOrThrow({ where: { id, organizationId } })
 }
 
 export async function getCampaign(organizationId: string, id: string): Promise<Campaign | null> {
@@ -127,27 +130,31 @@ export async function scheduleCampaign(organizationId: string, id: string, sched
   if (audience === 0) throw new CampaignError('empty_audience', 'No eligible recipients in the selected audience.')
 
   const claimed = await prisma.campaign.updateMany({
-    where: { id, organizationId, state: 'draft' },
+    where: { id, organizationId, state: 'draft', updatedAt: campaign.updatedAt },
     data: { state: 'scheduled', scheduledAt, html: content.html, text: content.text, templateVersionId: content.templateVersionId },
   })
   if (claimed.count === 0) throw new CampaignError('invalid_state', 'Only drafts can be scheduled.')
+  const singletonKey = `${id}:${scheduledAt.toISOString()}`
   try {
-    await deps.queue.enqueue('campaign.send', { campaignId: id }, { startAfter: scheduledAt, singletonKey: id })
+    await deps.queue.enqueue('campaign.send', { campaignId: id }, { startAfter: scheduledAt, singletonKey })
   } catch (err) {
-    await prisma.campaign.updateMany({ where: { id, state: 'scheduled' }, data: { state: 'draft', scheduledAt: null } })
+    await prisma.campaign.updateMany({
+      where: { id, organizationId, state: 'scheduled' },
+      data: { state: 'draft', scheduledAt: null, html: campaign.html, text: campaign.text, templateVersionId: campaign.templateVersionId },
+    })
     throw err
   }
-  return prisma.campaign.findUniqueOrThrow({ where: { id } })
+  return prisma.campaign.findFirstOrThrow({ where: { id, organizationId } })
 }
 
 export async function cancelCampaign(organizationId: string, id: string): Promise<Campaign> {
   const campaign = await getCampaign(organizationId, id)
   if (!campaign) throw new CampaignError('not_found', 'Campaign not found.')
-  if (campaign.state !== 'scheduled' && campaign.state !== 'sending') throw new CampaignError('invalid_state', 'Only scheduled or sending campaigns can be cancelled.')
   const now = new Date()
-  await prisma.$transaction([
-    prisma.campaign.updateMany({ where: { id, organizationId, state: { in: ['scheduled', 'sending'] } }, data: { state: 'cancelled', completedAt: now } }),
-    prisma.message.updateMany({ where: { organizationId, campaignId: id, state: 'queued' }, data: { state: 'failed', failedAt: now, error: 'campaign_cancelled' } }),
-  ])
-  return prisma.campaign.findUniqueOrThrow({ where: { id } })
+  await prisma.$transaction(async (tx) => {
+    const claimed = await tx.campaign.updateMany({ where: { id, organizationId, state: { in: ['scheduled', 'sending'] } }, data: { state: 'cancelled', completedAt: now } })
+    if (claimed.count === 0) throw new CampaignError('invalid_state', 'Only scheduled or sending campaigns can be cancelled.')
+    await tx.message.updateMany({ where: { organizationId, campaignId: id, state: 'queued' }, data: { state: 'failed', failedAt: now, error: 'campaign_cancelled' } })
+  })
+  return prisma.campaign.findFirstOrThrow({ where: { id, organizationId } })
 }
