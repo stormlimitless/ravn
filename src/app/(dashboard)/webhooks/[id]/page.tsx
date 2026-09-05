@@ -30,11 +30,16 @@ export default async function WebhookEndpointPage({
 
   const filter = STATES.includes(q.state as WebhookDeliveryState) ? (q.state as WebhookDeliveryState) : undefined
   const limit = 50
+  // Prisma resolves a cursor by a bare id lookup that ignores the where clause, so an id from another
+  // endpoint would silently anchor this page's window and an unknown one would throw. Check it first.
+  const cursor = q.cursor
+    ? (await prisma.webhookDelivery.findFirst({ where: { id: q.cursor, organizationId: org.id, endpointId: endpoint.id }, select: { id: true } }))?.id
+    : undefined
   const rows = await prisma.webhookDelivery.findMany({
     where: { organizationId: org.id, endpointId: endpoint.id, ...(filter ? { state: filter } : {}) },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: limit + 1,
-    ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     select: { id: true, eventType: true, state: true, attempts: true, responseStatus: true, error: true, createdAt: true },
   })
   const page = cursorPage(rows, limit)
