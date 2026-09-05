@@ -8,7 +8,7 @@ import { listRuns } from '@/lib/automations/runs'
 
 const STATES: RunState[] = ['running', 'completed', 'stopped', 'failed']
 
-export const GET = withApiKey(async (req, ctx, params) => {
+export const GET = withApiKey('read', async (req, ctx, params) => {
   const automation = await getAutomation(ctx.organizationId, params.id)
   if (!automation) return apiError(404, 'not_found', 'Automation not found.')
   const search = new URL(req.url).searchParams

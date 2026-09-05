@@ -17,7 +17,7 @@ beforeEach(async () => {
   setQueue(new MemoryQueue())
   const { org } = await createTestOrg()
   orgId = org.id
-  token = (await createApiKey(orgId, 'test')).token
+  token = (await createApiKey(orgId, 'test', ['read', 'write'])).token
 })
 afterEach(() => setQueue(null))
 
@@ -55,6 +55,6 @@ test('batch reports per-item results; list filters and paginates within the orga
   expect((await (await listEvents(req('GET', `/api/v1/events?limit=1&cursor=${page.nextCursor}`))).json()).data).toHaveLength(1)
   expect((await listEvents(req('GET', '/api/v1/events?since=not-a-date'))).status).toBe(400)
   const other = await createTestOrg({ slug: 'other', email: 'o@example.com' })
-  const otherToken = (await createApiKey(other.org.id, 'k')).token
+  const otherToken = (await createApiKey(other.org.id, 'k', ['read'])).token
   expect((await (await listEvents(req('GET', '/api/v1/events', undefined, `Bearer ${otherToken}`))).json()).data).toEqual([])
 })

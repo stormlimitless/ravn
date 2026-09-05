@@ -5,7 +5,7 @@ import { campaignView } from '@/lib/api/views'
 import { listCampaigns } from '@/lib/campaigns/campaigns'
 import { EMPTY_STATS, getCampaignStats } from '@/lib/campaigns/stats'
 
-export const GET = withApiKey(async (req, ctx) => {
+export const GET = withApiKey('read', async (req, ctx) => {
   const params = new URL(req.url).searchParams
   const page = await listCampaigns(ctx.organizationId, { limit: parseLimit(params), cursor: params.get('cursor') ?? undefined })
   const stats = await getCampaignStats(ctx.organizationId, page.items.map((c) => c.id))

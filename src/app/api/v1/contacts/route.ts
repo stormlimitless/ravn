@@ -7,7 +7,7 @@ import { ContactError, ContactInputSchema, getContact, listContacts, upsertConta
 
 const STATUSES: ContactStatus[] = ['active', 'unsubscribed', 'bounced', 'complained']
 
-export const POST = withApiKey(async (req, ctx) => {
+export const POST = withApiKey('write', async (req, ctx) => {
   const input = await parseBody(req, ContactInputSchema)
   try {
     const { contact, created } = await upsertContact(ctx.organizationId, input)
@@ -19,7 +19,7 @@ export const POST = withApiKey(async (req, ctx) => {
   }
 })
 
-export const GET = withApiKey(async (req, ctx) => {
+export const GET = withApiKey('read', async (req, ctx) => {
   const params = new URL(req.url).searchParams
   const status = params.get('status')
   const page = await listContacts(ctx.organizationId, {

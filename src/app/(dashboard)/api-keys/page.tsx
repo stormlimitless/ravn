@@ -17,12 +17,13 @@ export default async function ApiKeysPage() {
         <p className="text-sm text-muted-foreground">No API keys yet.</p>
       ) : (
         <Table>
-          <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Prefix</TableHead><TableHead>Last used</TableHead><TableHead>Created</TableHead><TableHead /></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Prefix</TableHead><TableHead>Scopes</TableHead><TableHead>Last used</TableHead><TableHead>Created</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>
             {keys.map((k) => (
               <TableRow key={k.id}>
                 <TableCell>{k.name}</TableCell>
                 <TableCell><code className="text-xs">{k.prefix}…</code></TableCell>
+                <TableCell>{k.scopes.length === 0 ? 'full access (legacy)' : k.scopes.join(', ')}</TableCell>
                 <TableCell>{k.lastUsedAt ? k.lastUsedAt.toLocaleString() : 'Never'}</TableCell>
                 <TableCell>{k.createdAt.toLocaleDateString()}</TableCell>
                 <TableCell className="text-right">

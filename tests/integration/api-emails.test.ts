@@ -24,7 +24,7 @@ beforeEach(async () => {
   queue.jobs = []
   const { org } = await createTestOrg()
   orgId = org.id
-  const key = await createApiKey(orgId, 'test')
+  const key = await createApiKey(orgId, 'test', ['read', 'send'])
   token = key.token
   apiKeyId = key.id
   await testPrisma.sendingIdentity.create({ data: { organizationId: orgId, type: 'domain', value: 'acme.io', status: 'verified', isDefault: true } })
@@ -92,7 +92,7 @@ test('other organizations cannot read the message', async () => {
   const res = await postEmail(post('/api/v1/emails', { to: 'a@x.io', subject: 's', html: 'h' }))
   const { id } = await res.json()
   const other = await createTestOrg({ slug: 'other', email: 'o@example.com' })
-  const otherKey = await createApiKey(other.org.id, 'k')
+  const otherKey = await createApiKey(other.org.id, 'k', ['read'])
   const detail = await getEmail(new Request(`http://localhost/api/v1/emails/${id}`, { headers: { authorization: `Bearer ${otherKey.token}` } }), { params: Promise.resolve({ id }) })
   expect(detail.status).toBe(404)
 })
@@ -137,7 +137,7 @@ test('lists messages with cursor pagination scoped to the organization', async (
   expect(seenIds.sort()).toEqual([...ids].sort())
 
   const other = await createTestOrg({ slug: 'other-cursor', email: 'oc@example.com' })
-  const otherKey = await createApiKey(other.org.id, 'k')
+  const otherKey = await createApiKey(other.org.id, 'k', ['send'])
   await testPrisma.sendingIdentity.create({ data: { organizationId: other.org.id, type: 'domain', value: 'other.io', status: 'verified', isDefault: true } })
   await testPrisma.organization.update({ where: { id: other.org.id }, data: { defaultFrom: 'hello@other.io' } })
   const otherRes = await postEmail(post('/api/v1/emails', { to: 'a@x.io', subject: 's', html: 'h' }, `Bearer ${otherKey.token}`))

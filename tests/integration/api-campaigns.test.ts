@@ -13,7 +13,7 @@ const get = (path: string) => new Request(`http://localhost${path}`, { headers: 
 beforeEach(async () => {
   await resetDatabase()
   f = await createCampaignFixture()
-  token = (await createApiKey(f.orgId, 'test')).token
+  token = (await createApiKey(f.orgId, 'test', ['read'])).token
 })
 
 test('lists and reads campaigns with stats and rates; filters emails by campaign', async () => {
@@ -42,7 +42,7 @@ test('lists and reads campaigns with stats and rates; filters emails by campaign
   expect((await (await listEmails(get('/api/v1/emails'))).json()).data).toHaveLength(3)
 
   const other = await createCampaignFixture({ slug: 'other' })
-  const otherToken = (await createApiKey(other.orgId, 'k')).token
+  const otherToken = (await createApiKey(other.orgId, 'k', ['read'])).token
   const foreign = await getCampaign(new Request(`http://localhost/api/v1/campaigns/${a.id}`, { headers: { authorization: `Bearer ${otherToken}` } }), { params: Promise.resolve({ id: a.id }) })
   expect(foreign.status).toBe(404)
 })

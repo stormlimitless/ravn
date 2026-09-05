@@ -6,7 +6,7 @@ import { addEmailToList } from '@/lib/contacts/contacts'
 
 const Schema = z.object({ email: z.email().max(320) })
 
-export const POST = withApiKey(async (req, ctx, params) => {
+export const POST = withApiKey('write', async (req, ctx, params) => {
   const { email } = await parseBody(req, Schema)
   const result = await addEmailToList(ctx.organizationId, params.slug, email)
   if (!result) return apiError(404, 'not_found', 'List not found.')

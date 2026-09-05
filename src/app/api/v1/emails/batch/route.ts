@@ -6,7 +6,7 @@ import { getQueue } from '@/lib/queue/queue'
 
 const BatchSchema = z.object({ messages: z.array(z.unknown()).min(1).max(100) })
 
-export const POST = withApiKey(async (req, ctx) => {
+export const POST = withApiKey('send', async (req, ctx) => {
   const { messages } = await parseBody(req, BatchSchema)
   const queue = await getQueue()
   const results = []

@@ -6,7 +6,7 @@ import { getContact, unsubscribeContact } from '@/lib/contacts/contacts'
 
 const Schema = z.object({ list: z.string().min(1).max(100).optional() })
 
-export const POST = withApiKey(async (req, ctx, params) => {
+export const POST = withApiKey('write', async (req, ctx, params) => {
   const { list } = await parseBody(req, Schema)
   const result = await unsubscribeContact(ctx.organizationId, params.id, { listSlug: list })
   if (result === 'not_found') return apiError(404, 'not_found', 'Contact not found.')

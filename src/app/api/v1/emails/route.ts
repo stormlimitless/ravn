@@ -9,13 +9,13 @@ import { getQueue } from '@/lib/queue/queue'
 
 const STATES: MessageState[] = ['queued', 'sending', 'sent', 'delivered', 'bounced', 'complained', 'failed']
 
-export const POST = withApiKey(async (req, ctx) => {
+export const POST = withApiKey('send', async (req, ctx) => {
   const input = await parseBody(req, SendInputSchema)
   const result = await createMessage(ctx.organizationId, input, { queue: await getQueue() })
   return json({ id: result.id, state: result.state }, result.replayed ? 200 : 202)
 })
 
-export const GET = withApiKey(async (req, ctx) => {
+export const GET = withApiKey('read', async (req, ctx) => {
   const params = new URL(req.url).searchParams
   const limit = parseLimit(params)
   const state = params.get('state')

@@ -14,7 +14,7 @@ const p = (slug: string) => ({ params: Promise.resolve({ slug }) })
 beforeEach(async () => {
   await resetDatabase()
   const { org } = await createTestOrg()
-  token = (await createApiKey(org.id, 'k')).token
+  token = (await createApiKey(org.id, 'k', ['read', 'write'])).token
 })
 
 test('template crud and render through the API', async () => {
