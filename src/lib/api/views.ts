@@ -87,6 +87,16 @@ export function automationView(a: Automation, counts: RunCounts, opts: { steps?:
   }
 }
 
+// An older schema version can leave a run's snapshot unparseable by the current StepSchema; the
+// run itself is still valid, so the view degrades to a step count of 0 rather than throwing.
+function stepCountOf(stepsSnapshot: unknown): number {
+  try {
+    return parseSteps(stepsSnapshot).length
+  } catch {
+    return 0
+  }
+}
+
 export function runView(r: AutomationRun & { contact: { id: string; email: string }; automation: { id: string; name: string } }) {
   return {
     id: r.id,
@@ -96,7 +106,7 @@ export function runView(r: AutomationRun & { contact: { id: string; email: strin
     email: r.contact.email,
     state: r.state,
     stepIndex: r.stepIndex,
-    stepCount: parseSteps(r.stepsSnapshot).length,
+    stepCount: stepCountOf(r.stepsSnapshot),
     nextAt: r.nextAt,
     startedAt: r.startedAt,
     finishedAt: r.finishedAt,

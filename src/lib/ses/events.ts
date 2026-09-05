@@ -96,14 +96,20 @@ export async function applySesEvent(organizationId: string, event: ParsedSesEven
       await tx.message.update({ where: { id: message.id }, data: { state: 'failed', failedAt: event.occurredAt, error: event.type } })
     }
   })
-  const summary = await prisma.message.findUnique({ where: { id: message.id }, select: MESSAGE_SUMMARY })
-  await emitMessageWebhook(organizationId, event.type, summary, event.occurredAt, event.payload)
+  await emitMessageWebhook(organizationId, message.id, event.type, event.occurredAt, event.payload)
   return 'applied'
 }
 
-async function emitMessageWebhook(organizationId: string, type: MessageEventType, message: unknown, occurredAt: Date, payload: unknown): Promise<void> {
+// The summary read is deferred into the thunk so it (and any failure it can throw) stays inside
+// this try: nothing here can escape and roll back the retry-idempotency the caller relies on.
+async function emitMessageWebhook(organizationId: string, messageId: string, type: MessageEventType, occurredAt: Date, payload: unknown): Promise<void> {
   try {
-    await recordWebhookEvent(organizationId, `message.${type}` as WebhookEventType, { message, occurredAt: occurredAt.toISOString(), payload }, { queue: await getQueue() })
+    await recordWebhookEvent(
+      organizationId,
+      `message.${type}` as WebhookEventType,
+      async () => ({ message: await prisma.message.findUnique({ where: { id: messageId }, select: MESSAGE_SUMMARY }), occurredAt: occurredAt.toISOString(), payload }),
+      { queue: await getQueue() },
+    )
   } catch (err) {
     console.error('Webhook emit failed', err)
   }
