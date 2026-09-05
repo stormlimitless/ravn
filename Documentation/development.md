@@ -44,12 +44,25 @@ Event publishing needs a public HTTPS URL for SNS to call back. For local
 testing use a tunnel and set `PUBLIC_URL` to the tunnel address before
 clicking "Set up event publishing".
 
+## Campaigns locally
+
+The seed creates a `newsletter` list with five contacts. Create a campaign on
+it and click "Send now"; the worker expands it within a few seconds. Without
+AWS credentials the messages stay `queued` with a `sender_unavailable` error,
+which is enough to see pacing (`scheduledFor` on each message) and the report.
+Unsubscribe links point at `PUBLIC_URL`, so they work at `http://localhost:3000/u/...`
+when clicked from the message detail page.
+
+The Playwright campaign spec runs `e2e/helpers/run-jobs.ts` in place of the
+worker, with an in-process fake SES sender.
+
 ## Layout
 
     src/app        Next.js routes (dashboard, api/v1, api/ses)
     src/lib        domain code shared by app and worker
     src/worker     pg-boss handlers
     prisma         schema and migrations
+    data           CSV uploads while an import runs (RAVN_DATA_DIR, ignored by git)
     tests          vitest unit and integration tests
     e2e            Playwright
     Documentation  this folder

@@ -1,0 +1,94 @@
+# Contacts and campaigns
+
+## Contacts and lists
+
+A contact belongs to one organization and is unique by lower-cased email. It
+carries optional first and last name, a flat `attributes` object (strings,
+numbers, booleans; at most 50 keys) and free-form tags. Lists group contacts;
+a contact can be subscribed to many lists and unsubscribe from one without
+leaving the others.
+
+`POST /api/v1/contacts` is an upsert: attributes are merged, tags are unioned,
+and the contact is subscribed to the given lists unless it unsubscribed from
+that list earlier. The API can never flip an unsubscribed membership back;
+only the dashboard can, on explicit request from the person.
+
+## Import
+
+The dashboard accepts a CSV of up to 20 MB. The file is stored under
+`RAVN_DATA_DIR/imports/<id>.csv` (outside the web root), the first rows are
+shown so columns can be mapped to email, names, tags and attributes, and a
+`contacts.import` job streams the file through the same upsert as the API.
+Rows without a valid email are skipped and listed with their line number; the
+file is deleted when the job finishes. Cell values are stored as text and are
+never evaluated, so a cell starting with `=` is just a string.
+
+## Campaign lifecycle
+
+A campaign is a draft until it is sent or scheduled. Scheduling validates the
+from address against verified identities, checks that the audience is not
+empty, renders the content once with a sample contact, snapshots the template
+content into the campaign row, and enqueues one `campaign.send` job with
+`startAfter` set to the send time.
+
+The worker claims the campaign (`scheduled -> sending`) and expands it page by
+page: 500 contacts at a time, ordered by id, resuming from `expansionCursor`.
+Each page is one transaction that reserves send slots, renders the content per
+contact, creates one `Message` per contact with `campaignId`, `contactId`, an
+idempotency key of `campaign:<campaignId>:<contactId>` and the List-Unsubscribe
+headers, and records a `CampaignRecipient`. Jobs are enqueued only after the
+transaction commits; a crash in between is covered by the stuck-message
+requeue in the sync job. A crash inside a page rolls it back and the page is
+redone on retry; the unique `(campaignId, contactId)` constraint and the
+idempotency key make that safe.
+
+The audience is every `active` contact with a `subscribed` membership on the
+campaign's list, optionally filtered by one tag, minus every email on the
+suppression list. Contacts that hard-bounced or complained are excluded
+because their status is no longer `active`.
+
+Cancel from `scheduled` simply marks the campaign cancelled; the job exits
+when it sees the state. Cancel from `sending` also fails every message still
+`queued` with `campaign_cancelled`; messages already handed to SES stay.
+
+The campaign becomes `sent` when expansion is done and no message is left in
+`queued` or `sending`. The five-minute `ses.sync` job performs that check.
+
+## Pacing
+
+Campaign sends must not exceed the SES account send rate, and transactional
+sends must never wait behind a campaign. Each organization has a
+`sendSlotCursor`: the next free send time. Reserving N slots advances the
+cursor by `N / rate` seconds in a single `UPDATE ... RETURNING`, so concurrent
+campaigns share the budget. Message `i` of a page is enqueued with
+`startAfter = start + i / rate`. The rate is 80% of the SES maximum send rate
+for production accounts and 1 per second in the sandbox or before the first
+account sync. Transactional sends bypass the cursor entirely.
+
+Messages with a slot in the future are `queued` on purpose, so the stuck-message
+requeue ignores them until the slot has passed.
+
+## Unsubscribe
+
+Every campaign message carries
+
+    List-Unsubscribe: <https://PUBLIC_URL/u/TOKEN>, <mailto:unsubscribe@FROM_DOMAIN?subject=TOKEN>
+    List-Unsubscribe-Post: List-Unsubscribe=One-Click
+
+and, when the template does not use `{{unsubscribeUrl}}`, a short footer with
+the link. The token is `base64url(contactId.listId.campaignId.hmac)` where the
+HMAC key is derived from `RAVN_ENCRYPTION_KEY` with HKDF (`ravn-unsubscribe`).
+Nothing is stored; verification recomputes the HMAC with a constant-time
+compare. `GET /u/TOKEN` shows the list name and two buttons, `POST /u/TOKEN`
+with `scope=list` (also what one-click POSTs resolve to) unsubscribes from the
+list and `scope=all` also sets the contact to `unsubscribed`. Both are
+idempotent and record an `unsubscribe` event on the originating message. The
+mailto address is not read by ravn in this version; it exists for clients that
+require it.
+
+## Bounces and complaints
+
+When a permanent bounce or a complaint arrives for a message that has a
+`contactId`, the contact's status becomes `bounced` or `complained` in the same
+transaction that writes the suppression. A contact that already unsubscribed
+keeps that status. Either way the contact drops out of every future audience.

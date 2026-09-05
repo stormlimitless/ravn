@@ -30,8 +30,11 @@ services:
       AWS_REGION: ${AWS_REGION:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      RAVN_DATA_DIR: /app/data
     ports:
       - "3000:3000"
+    volumes:
+      - ravn-data:/app/data
 
   worker:
     build: .
@@ -46,7 +49,11 @@ services:
       AWS_REGION: ${AWS_REGION:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      RAVN_DATA_DIR: /app/data
+    volumes:
+      - ravn-data:/app/data
     command: ["sh", "-c", "cd cli && node node_modules/tsx/dist/cli.mjs src/worker/index.ts"]
 
 volumes:
   ravn-db:
+  ravn-data:

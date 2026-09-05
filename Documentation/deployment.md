@@ -21,6 +21,7 @@ and cookies are marked Secure when `PUBLIC_URL` starts with https.
 | AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY | no | Fallback credentials when an organization has none stored |
 | RAVN_RATE_LIMIT_PER_MINUTE | no | API requests per key per minute, default 600 |
 | WORKER_SEND_CONCURRENCY | no | Parallel sends per worker process, default 5 |
+| RAVN_DATA_DIR | no | Directory for CSV uploads while an import runs. Default ./data; the compose file mounts a volume at /app/data |
 
 ## Scaling
 
@@ -28,6 +29,12 @@ Run more worker containers to send faster; pg-boss hands each job to one
 worker. Keep `WORKER_SEND_CONCURRENCY` times the number of workers below your
 SES maximum send rate or SES will throttle and the retries will slow everything
 down.
+
+## Data directory
+
+CSV imports are written to `RAVN_DATA_DIR` until the worker has processed
+them, then deleted. The app writes the file and the worker reads it, so both
+containers mount the same `ravn-data` volume. Nothing in it needs backing up.
 
 ## Backups
 

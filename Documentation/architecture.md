@@ -38,6 +38,14 @@ fallback. Permanent bounces and complaints insert into `Suppression`; a
 transient bounce only records the event. Raw rows that cannot be matched are
 kept with `error = unmatched` so they can be replayed after a fix.
 
+## Campaigns
+
+A campaign is expanded by the worker into ordinary messages, one per contact,
+in pages of 500 inside one transaction per page. The send path is unchanged
+apart from the List-Unsubscribe headers and a per-message `startAfter` computed
+from the organization's send-slot cursor. See `campaigns.md` for the
+lifecycle, pacing and unsubscribe details.
+
 ## Tenancy
 
 Every tenant table carries `organizationId`, and every function in `src/lib`
