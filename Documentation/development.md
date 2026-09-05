@@ -19,6 +19,17 @@ The seed creates `dev@ravn.local` / `password1234` with sample messages.
 
     npm run test         # unit + integration (needs the ravn_test database)
     npm run e2e:seed && npm run e2e
+    npm run e2e:reset    # empty ravn_e2e, then seed it again
+
+`e2e:seed` only upserts. It never deletes a row and never puts a contact back
+the way it found it, so whatever a spec leaves behind is still there on the
+next run: a webhook endpoint subscribed to `campaign.sent`, for instance,
+accumulates one copy per run, and every campaign any later spec sends then
+fans out to all of them. When a run starts failing on something no spec you
+changed touches, or gets slower with every repeat, `e2e:reset` is the way
+out. It empties every table in the e2e database and re-seeds from scratch,
+and it refuses to run against any database whose URL does not end in
+`ravn_e2e`.
 
 Stop any `npm run dev` process first: Playwright always starts its own
 server against the `ravn_e2e` database, so a dev server left running on
