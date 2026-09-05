@@ -50,7 +50,7 @@ export async function AutomationRuns({ organizationId, automation, state, cursor
               <TableRow key={r.id}>
                 <TableCell><Link className="underline" href={`/contacts/${r.contact.id}`}>{r.contact.email}</Link></TableCell>
                 <TableCell><StateBadge value={r.state} /></TableCell>
-                <TableCell className="text-xs">{Math.min(r.stepIndex + 1, stepCount)} of {stepCount}</TableCell>
+                <TableCell className="text-xs">{Math.min(r.stepIndex, stepCount)} of {stepCount}</TableCell>
                 <TableCell className="text-xs">{r.state === 'running' && r.nextAt ? r.nextAt.toLocaleString() : '—'}</TableCell>
                 <TableCell className="text-xs">{r.startedAt.toLocaleString()}</TableCell>
                 <TableCell className="text-xs">{r.finishedAt ? r.finishedAt.toLocaleString() : '—'}</TableCell>
