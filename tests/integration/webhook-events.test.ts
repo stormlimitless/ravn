@@ -1,11 +1,23 @@
-import { beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
 import { createCampaignFixture } from '../helpers/campaign'
 import { MemoryQueue } from '@/lib/queue/memory'
+import { getQueue, setQueue } from '@/lib/queue/queue'
 import { createEndpoint } from '@/lib/webhooks/endpoints'
 import { recordWebhookEvent } from '@/lib/webhooks/events'
 
-beforeEach(resetDatabase)
+// Spied rather than stubbed, so the assertion is that the emit path never reaches for the queue at all,
+// not merely that nothing was enqueued.
+vi.mock('@/lib/queue/queue', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/queue/queue')>()
+  return { ...actual, getQueue: vi.fn(actual.getQueue) }
+})
+
+beforeEach(async () => {
+  await resetDatabase()
+  vi.mocked(getQueue).mockClear()
+})
+afterEach(() => setQueue(null))
 
 test('fans out to subscribed active endpoints only and enqueues one job each', async () => {
   const f = await createCampaignFixture({ contacts: 0, slug: 'whe-a' })
@@ -107,6 +119,26 @@ test('data may be an async thunk, evaluated once a subscriber exists', async () 
   expect(calls).toBe(1)
   const row = await testPrisma.webhookDelivery.findUniqueOrThrow({ where: { id } })
   expect((row.payload as Record<string, unknown>).data).toEqual({ messageId: 'm2' })
+})
+
+test('an event nothing subscribes to never resolves the queue', async () => {
+  const f = await createCampaignFixture({ contacts: 0, slug: 'whe-lazy-a' })
+  const q = new MemoryQueue()
+  setQueue(q)
+  await createEndpoint(f.orgId, { url: 'https://a.test/h', description: null, events: ['message.open'] })
+  expect(await recordWebhookEvent(f.orgId, 'message.bounce', {}, {})).toEqual([])
+  expect(getQueue).not.toHaveBeenCalled()
+  expect(q.jobs).toHaveLength(0)
+})
+
+test('a caller that passes no queue gets the ambient one once an endpoint subscribes', async () => {
+  const f = await createCampaignFixture({ contacts: 0, slug: 'whe-lazy-b' })
+  const q = new MemoryQueue()
+  setQueue(q)
+  await createEndpoint(f.orgId, { url: 'https://a.test/h', description: null, events: ['message.bounce'] })
+  const [id] = await recordWebhookEvent(f.orgId, 'message.bounce', {}, {})
+  expect(getQueue).toHaveBeenCalledTimes(1)
+  expect(q.take('webhook.deliver')).toEqual([{ deliveryId: id }])
 })
 
 test('a thunk is never invoked when no endpoint subscribes', async () => {

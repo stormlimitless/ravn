@@ -1,7 +1,6 @@
 import type { MessageEventType, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import { addSuppression } from '@/lib/email/suppression'
-import { getQueue } from '@/lib/queue/queue'
 import { MESSAGE_SUMMARY } from '@/lib/api/views'
 import { recordWebhookEvent } from '@/lib/webhooks/events'
 import type { WebhookEventType } from '@/lib/webhooks/schemas'
@@ -108,7 +107,7 @@ async function emitMessageWebhook(organizationId: string, messageId: string, typ
       organizationId,
       `message.${type}` as WebhookEventType,
       async () => ({ message: await prisma.message.findUnique({ where: { id: messageId }, select: MESSAGE_SUMMARY }), occurredAt: occurredAt.toISOString(), payload }),
-      { queue: await getQueue() },
+      {},
     )
   } catch (err) {
     console.error('Webhook emit failed', err)

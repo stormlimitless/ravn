@@ -1,7 +1,6 @@
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto'
 import { prisma } from '@/lib/db/prisma'
 import { encryptionKey } from '@/lib/crypto/aes'
-import { getQueue } from '@/lib/queue/queue'
 import { MESSAGE_SUMMARY } from '@/lib/api/views'
 import { recordWebhookEvent } from '@/lib/webhooks/events'
 
@@ -81,7 +80,7 @@ export async function applyUnsubscribe(token: string, scope: 'list' | 'all'): Pr
   if (unsubscribedMessageId) {
     try {
       const summary = await prisma.message.findUnique({ where: { id: unsubscribedMessageId }, select: MESSAGE_SUMMARY })
-      await recordWebhookEvent(contact.organizationId, 'message.unsubscribe', { message: summary, list: { id: list.id, name: list.name, slug: list.slug }, scope }, { queue: await getQueue() })
+      await recordWebhookEvent(contact.organizationId, 'message.unsubscribe', { message: summary, list: { id: list.id, name: list.name, slug: list.slug }, scope }, {})
     } catch (err) {
       console.error('Webhook emit failed', err)
     }

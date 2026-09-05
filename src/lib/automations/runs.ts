@@ -1,6 +1,6 @@
 import type { Automation, AutomationRun, Contact, Event, RunState } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
-import { getQueue, type Queue } from '@/lib/queue/queue'
+import type { Queue } from '@/lib/queue/queue'
 import { cursorPage } from '@/lib/api/pagination'
 import { runView } from '@/lib/api/views'
 import { recordWebhookEvent } from '@/lib/webhooks/events'
@@ -41,7 +41,7 @@ async function emitRunWebhook(runId: string, type: 'automation.run.completed' | 
       include: { contact: { select: { id: true, email: true } }, automation: { select: { id: true, name: true } } },
     })
     if (!run) return
-    await recordWebhookEvent(run.organizationId, type, runView(run), { queue: await getQueue() })
+    await recordWebhookEvent(run.organizationId, type, runView(run), {})
   } catch (err) {
     console.error('Webhook emit failed', err)
   }

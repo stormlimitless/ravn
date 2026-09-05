@@ -1,6 +1,8 @@
-import { beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
 import { createCampaignFixture } from '../helpers/campaign'
+import { MemoryQueue } from '@/lib/queue/memory'
+import { setQueue } from '@/lib/queue/queue'
 import { applyUnsubscribe, signUnsubscribeToken } from '@/lib/campaigns/unsubscribe'
 import { GET, POST } from '@/app/u/[token]/route'
 
@@ -10,12 +12,14 @@ let token: string
 
 beforeEach(async () => {
   await resetDatabase()
+  setQueue(new MemoryQueue())
   f = await createCampaignFixture({ contacts: 2 })
   const campaign = await testPrisma.campaign.create({ data: { organizationId: f.orgId, name: 'C', subject: 'S', from: 'hello@acme.io', listId: f.listId, html: 'h', state: 'sending', createdById: f.userId } })
   campaignId = campaign.id
   await testPrisma.message.create({ data: { organizationId: f.orgId, to: ['c0@x.io'], from: 'hello@acme.io', subject: 'S', html: 'h', text: 't', state: 'sent', campaignId, contactId: f.contactIds[0] } })
   token = signUnsubscribeToken({ contactId: f.contactIds[0], listId: f.listId, campaignId })
 })
+afterEach(() => setQueue(null))
 
 const call = (method: 'GET' | 'POST', t: string, body?: string) => {
   const req = new Request(`http://localhost:3000/u/${t}`, { method, headers: body ? { 'content-type': 'application/x-www-form-urlencoded' } : {}, body })
