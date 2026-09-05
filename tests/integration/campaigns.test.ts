@@ -36,8 +36,9 @@ test('scheduling validates, snapshots template content and enqueues a delayed si
   const at = new Date(Date.now() + 3_600_000)
   const scheduled = await scheduleCampaign(f.orgId, c.id, at, { queue })
   expect(scheduled).toMatchObject({ state: 'scheduled', scheduledAt: at, html: '<p>Promo for {{contact.email}}</p>', text: 'Promo {{contact.email}}', templateVersionId: template.currentVersion.id })
-  expect(queue.jobs).toEqual([{ name: 'campaign.send', data: { campaignId: c.id }, options: { startAfter: at, singletonKey: c.id } }])
+  expect(queue.jobs).toEqual([{ name: 'campaign.send', data: { campaignId: c.id }, options: { startAfter: at, singletonKey: `${c.id}:${at.toISOString()}` } }])
   await expect(updateCampaign(f.orgId, c.id, base())).rejects.toMatchObject({ code: 'invalid_state' })
+  expect(await getCampaign(f.orgId, c.id)).toMatchObject({ html: scheduled.html, text: scheduled.text, templateVersionId: scheduled.templateVersionId })
   await expect(scheduleCampaign(f.orgId, c.id, at, { queue })).rejects.toMatchObject({ code: 'invalid_state' })
   expect(await resolveCampaignContent(f.orgId, scheduled)).toMatchObject({ html: '<p>Promo for {{contact.email}}</p>' })
 })
@@ -56,10 +57,11 @@ test('scheduling rejects bad from, render errors, empty audiences and past times
 })
 
 test('an enqueue failure puts the campaign back into draft', async () => {
-  const c = await createCampaign(f.orgId, f.userId, base())
+  const template = await createTemplate(f.orgId, { slug: 'promo2', name: 'Promo2', subject: 'ignored', html: '<p>Hi {{contact.email}}</p>', text: 'Hi {{contact.email}}' })
+  const c = await createCampaign(f.orgId, f.userId, { ...base(), html: null, templateId: template.id })
   const failing = { enqueue: async () => { throw new Error('boom') } }
   await expect(scheduleCampaign(f.orgId, c.id, new Date(), { queue: failing })).rejects.toThrow('boom')
-  expect((await getCampaign(f.orgId, c.id))?.state).toBe('draft')
+  expect(await getCampaign(f.orgId, c.id)).toMatchObject({ state: 'draft', html: null, text: null, templateVersionId: null })
 })
 
 test('cancel works from scheduled and sending, fails queued messages, rejects drafts', async () => {
@@ -77,4 +79,21 @@ test('cancel works from scheduled and sending, fails queued messages, rejects dr
   expect(await testPrisma.message.findUniqueOrThrow({ where: { id: queued.id } })).toMatchObject({ state: 'failed', error: 'campaign_cancelled' })
   expect((await testPrisma.message.findUniqueOrThrow({ where: { id: sent.id } })).state).toBe('sent')
   await expect(cancelCampaign(f.orgId, d.id)).rejects.toMatchObject({ code: 'invalid_state' })
+})
+
+test('cancel rejects a sent campaign and leaves its queued message untouched', async () => {
+  const c = await createCampaign(f.orgId, f.userId, base())
+  await scheduleCampaign(f.orgId, c.id, new Date(), { queue })
+  const queued = await testPrisma.message.create({ data: { organizationId: f.orgId, to: ['c0@x.io'], from: 'news@acme.io', subject: 's', html: 'h', text: 't', campaignId: c.id } })
+  await testPrisma.campaign.update({ where: { id: c.id }, data: { state: 'sent' } })
+  await expect(cancelCampaign(f.orgId, c.id)).rejects.toMatchObject({ code: 'invalid_state' })
+  expect((await testPrisma.message.findUniqueOrThrow({ where: { id: queued.id } })).state).toBe('queued')
+})
+
+test('cross-org access is rejected as not_found', async () => {
+  const c = await createCampaign(f.orgId, f.userId, base())
+  const other = await createCampaignFixture({ slug: 'other2' })
+  await expect(updateCampaign(other.orgId, c.id, { ...base(), listId: other.listId })).rejects.toMatchObject({ code: 'not_found' })
+  await expect(scheduleCampaign(other.orgId, c.id, new Date(), { queue })).rejects.toMatchObject({ code: 'not_found' })
+  await expect(cancelCampaign(other.orgId, c.id)).rejects.toMatchObject({ code: 'not_found' })
 })
