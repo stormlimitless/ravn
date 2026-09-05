@@ -1,6 +1,10 @@
 import type { MessageEventType, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import { addSuppression } from '@/lib/email/suppression'
+import { getQueue } from '@/lib/queue/queue'
+import { MESSAGE_SUMMARY } from '@/lib/api/views'
+import { recordWebhookEvent } from '@/lib/webhooks/events'
+import type { WebhookEventType } from '@/lib/webhooks/schemas'
 
 export type ParsedSesEvent = {
   type: MessageEventType
@@ -92,5 +96,15 @@ export async function applySesEvent(organizationId: string, event: ParsedSesEven
       await tx.message.update({ where: { id: message.id }, data: { state: 'failed', failedAt: event.occurredAt, error: event.type } })
     }
   })
+  const summary = await prisma.message.findUnique({ where: { id: message.id }, select: MESSAGE_SUMMARY })
+  await emitMessageWebhook(organizationId, event.type, summary, event.occurredAt, event.payload)
   return 'applied'
+}
+
+async function emitMessageWebhook(organizationId: string, type: MessageEventType, message: unknown, occurredAt: Date, payload: unknown): Promise<void> {
+  try {
+    await recordWebhookEvent(organizationId, `message.${type}` as WebhookEventType, { message, occurredAt: occurredAt.toISOString(), payload }, { queue: await getQueue() })
+  } catch (err) {
+    console.error('Webhook emit failed', err)
+  }
 }

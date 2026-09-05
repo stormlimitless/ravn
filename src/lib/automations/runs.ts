@@ -1,7 +1,9 @@
 import type { Automation, AutomationRun, Contact, Event, RunState } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
-import type { Queue } from '@/lib/queue/queue'
+import { getQueue, type Queue } from '@/lib/queue/queue'
 import { cursorPage } from '@/lib/api/pagination'
+import { runView } from '@/lib/api/views'
+import { recordWebhookEvent } from '@/lib/webhooks/events'
 import { createMessage, resolveFrom, SendError } from '@/lib/email/send'
 import { AutomationError, resolveStepContent, resumeKey } from './automations'
 import { runContext, stepSource } from './context'
@@ -23,11 +25,26 @@ export async function resumeStalledRuns(organizationId: string, queue: Queue): P
 }
 
 async function stopRun(runId: string, reason: StopReason): Promise<void> {
-  await prisma.automationRun.updateMany({ where: { id: runId, state: 'running' }, data: { state: 'stopped', stopReason: reason, finishedAt: new Date() } })
+  const result = await prisma.automationRun.updateMany({ where: { id: runId, state: 'running' }, data: { state: 'stopped', stopReason: reason, finishedAt: new Date() } })
+  if (result.count > 0) await emitRunWebhook(runId, 'automation.run.stopped')
 }
 
 async function failRun(runId: string, error: string): Promise<void> {
-  await prisma.automationRun.updateMany({ where: { id: runId, state: 'running' }, data: { state: 'failed', error: error.slice(0, 1000), finishedAt: new Date() } })
+  const result = await prisma.automationRun.updateMany({ where: { id: runId, state: 'running' }, data: { state: 'failed', error: error.slice(0, 1000), finishedAt: new Date() } })
+  if (result.count > 0) await emitRunWebhook(runId, 'automation.run.failed')
+}
+
+async function emitRunWebhook(runId: string, type: 'automation.run.completed' | 'automation.run.failed' | 'automation.run.stopped'): Promise<void> {
+  try {
+    const run = await prisma.automationRun.findUnique({
+      where: { id: runId },
+      include: { contact: { select: { id: true, email: true } }, automation: { select: { id: true, name: true } } },
+    })
+    if (!run) return
+    await recordWebhookEvent(run.organizationId, type, runView(run), { queue: await getQueue() })
+  } catch (err) {
+    console.error('Webhook emit failed', err)
+  }
 }
 
 // Only the invocation that still sees the expected stepIndex may advance the run, so a retried job cannot skip a step.
@@ -97,7 +114,8 @@ export async function executeRun(runId: string, deps: RunDeps): Promise<void> {
     if (!(await advance(run.id, stepIndex, new Date()))) return
     stepIndex++
   }
-  await prisma.automationRun.updateMany({ where: { id: run.id, state: 'running', stepIndex: steps.length }, data: { state: 'completed', finishedAt: new Date(), nextAt: null } })
+  const result = await prisma.automationRun.updateMany({ where: { id: run.id, state: 'running', stepIndex: steps.length }, data: { state: 'completed', finishedAt: new Date(), nextAt: null } })
+  if (result.count > 0) await emitRunWebhook(run.id, 'automation.run.completed')
 }
 
 export type RunFilter = { automationId?: string; contactId?: string; state?: RunState; cursor?: string; limit?: number }
