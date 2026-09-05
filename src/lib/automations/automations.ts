@@ -22,13 +22,25 @@ export function resumeKey(run: { id: string; stepIndex: number; nextAt: Date | n
   return `${run.id}:${run.stepIndex}:resume:${run.nextAt?.toISOString() ?? 'none'}`
 }
 
+export const RESUME_PAGE_SIZE = 500
+
 export async function resumeDueRuns(organizationId: string, automationId: string, queue: Queue): Promise<number> {
-  const due = await prisma.automationRun.findMany({
-    where: { organizationId, automationId, state: 'running', nextAt: { lte: new Date() } },
-    select: { id: true, stepIndex: true, nextAt: true },
-  })
-  for (const run of due) await queue.enqueue('automation.step', { runId: run.id }, { singletonKey: resumeKey(run) })
-  return due.length
+  let total = 0
+  let cursor: string | undefined
+  for (;;) {
+    const due = await prisma.automationRun.findMany({
+      where: { organizationId, automationId, state: 'running', nextAt: { lte: new Date() } },
+      select: { id: true, stepIndex: true, nextAt: true },
+      orderBy: { id: 'asc' },
+      take: RESUME_PAGE_SIZE,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    })
+    for (const run of due) await queue.enqueue('automation.step', { runId: run.id }, { singletonKey: resumeKey(run) })
+    total += due.length
+    if (due.length < RESUME_PAGE_SIZE) break
+    cursor = due[due.length - 1].id
+  }
+  return total
 }
 
 async function assertReferences(organizationId: string, input: AutomationInput) {
@@ -157,7 +169,13 @@ export async function archiveAutomation(organizationId: string, id: string): Pro
       if (!(await tx.automation.findFirst({ where: { id, organizationId }, select: { id: true } }))) throw new AutomationError('not_found', 'Automation not found.')
       throw new AutomationError('invalid_state', 'The automation is already archived.')
     }
-    await tx.automationRun.updateMany({ where: { organizationId, automationId: id, state: 'running' }, data: { state: 'stopped', stopReason: 'automation_archived', finishedAt: now } })
   })
+  // The automation is already archived above, so no new run can be picked up while this page-by-page sweep runs.
+  for (;;) {
+    const batch = await prisma.automationRun.findMany({ where: { organizationId, automationId: id, state: 'running' }, select: { id: true }, take: RESUME_PAGE_SIZE })
+    if (batch.length === 0) break
+    await prisma.automationRun.updateMany({ where: { id: { in: batch.map((r) => r.id) } }, data: { state: 'stopped', stopReason: 'automation_archived', finishedAt: now } })
+    if (batch.length < RESUME_PAGE_SIZE) break
+  }
   return prisma.automation.findFirstOrThrow({ where: { id, organizationId } })
 }

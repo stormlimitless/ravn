@@ -3,7 +3,7 @@ import { resetDatabase, testPrisma } from '../helpers/db'
 import { createAutomationFixture, sendStep, waitStep } from '../helpers/automation'
 import { MemoryQueue } from '@/lib/queue/memory'
 import { createTemplate } from '@/lib/email/templates'
-import { activateAutomation, archiveAutomation, createAutomation, getAutomation, getRunCounts, listAutomations, pauseAutomation, updateAutomation } from '@/lib/automations/automations'
+import { activateAutomation, archiveAutomation, createAutomation, getAutomation, getRunCounts, listAutomations, pauseAutomation, RESUME_PAGE_SIZE, updateAutomation } from '@/lib/automations/automations'
 
 let f: Awaited<ReturnType<typeof createAutomationFixture>>
 let queue: MemoryQueue
@@ -74,4 +74,27 @@ test('pause, resume (re-enqueues due runs only) and archive (stops running runs)
   await expect(archiveAutomation(f.orgId, a.id)).rejects.toMatchObject({ code: 'invalid_state' })
   await expect(updateAutomation(f.orgId, a.id, input())).rejects.toMatchObject({ code: 'invalid_state' })
   expect((await getRunCounts(f.orgId, [a.id])).get(a.id)).toEqual({ running: 0, completed: 0, stopped: 2, failed: 0 })
+})
+
+test('archiving stops a large number of running runs in bounded pages', async () => {
+  const a = await createAutomation(f.orgId, f.userId, input())
+  const total = RESUME_PAGE_SIZE + 5
+  await testPrisma.automationRun.createMany({
+    data: Array.from({ length: total }, (_, i) => ({
+      organizationId: f.orgId,
+      automationId: a.id,
+      contactId: f.contactIds[0],
+      stepsSnapshot: input().steps,
+      stepIndex: 0,
+      sequence: i,
+      state: 'running' as const,
+      nextAt: new Date(),
+    })),
+  })
+
+  const archived = await archiveAutomation(f.orgId, a.id)
+  expect(archived.state).toBe('archived')
+  const runs = await testPrisma.automationRun.findMany({ where: { automationId: a.id } })
+  expect(runs).toHaveLength(total)
+  expect(runs.every((r) => r.state === 'stopped' && r.stopReason === 'automation_archived' && r.finishedAt)).toBe(true)
 })
