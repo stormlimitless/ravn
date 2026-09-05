@@ -7,7 +7,7 @@ import type { WebhookEndpointInput } from './schemas'
 export const SECRET_PREFIX = 'whsec_'
 
 export class WebhookError extends Error {
-  constructor(readonly code: 'not_found' | 'endpoint_disabled', message: string) {
+  constructor(readonly code: 'not_found' | 'endpoint_disabled' | 'invalid_state', message: string) {
     super(message)
     this.name = 'WebhookError'
   }

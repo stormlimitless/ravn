@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import type { WebhookEndpointState } from '@prisma/client'
-import { requireOrg } from '@/lib/auth/current-user'
+import { requireAdmin } from '@/lib/auth/current-user'
 import { redeliver } from '@/lib/webhooks/delivery'
 import { createEndpoint, deleteEndpoint, rotateSecret, setEndpointState, updateEndpoint, WebhookError } from '@/lib/webhooks/endpoints'
 import { WebhookEndpointInputSchema } from '@/lib/webhooks/schemas'
@@ -11,8 +11,10 @@ import { getQueue } from '@/lib/queue/queue'
 
 export type FormState = { error?: string; secret?: string; ok?: boolean }
 
+const WEBHOOK_ENDPOINT_STATES = ['active', 'disabled'] as const satisfies readonly WebhookEndpointState[]
+
 export async function saveWebhookAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const { org } = await requireOrg()
+  const { org } = await requireAdmin()
   const id = String(formData.get('id') ?? '')
   const description = String(formData.get('description') ?? '').trim()
   const parsed = WebhookEndpointInputSchema.safeParse({
@@ -41,7 +43,7 @@ export async function saveWebhookAction(_prev: FormState, formData: FormData): P
 }
 
 export async function rotateSecretAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const { org } = await requireOrg()
+  const { org } = await requireAdmin()
   const id = String(formData.get('id') ?? '')
   let secret: string | undefined
   let error: string | undefined
@@ -58,7 +60,7 @@ export async function rotateSecretAction(_prev: FormState, formData: FormData): 
 }
 
 async function transition(formData: FormData, run: (organizationId: string, id: string) => Promise<unknown>) {
-  const { org } = await requireOrg()
+  const { org } = await requireAdmin()
   const id = String(formData.get('id'))
   let error: string | undefined
   try {
@@ -73,8 +75,12 @@ async function transition(formData: FormData, run: (organizationId: string, id: 
 }
 
 export async function setWebhookStateAction(formData: FormData): Promise<void> {
-  const state = String(formData.get('state') ?? '') as WebhookEndpointState
-  await transition(formData, (organizationId, id) => setEndpointState(organizationId, id, state))
+  // A crafted POST can carry any string here, and an unchecked one reaches Prisma as an invalid enum value.
+  const state = WEBHOOK_ENDPOINT_STATES.find((s) => s === String(formData.get('state') ?? ''))
+  await transition(formData, (organizationId, id) => {
+    if (!state) throw new WebhookError('invalid_state', 'Unknown endpoint state.')
+    return setEndpointState(organizationId, id, state)
+  })
 }
 
 export async function deleteWebhookAction(formData: FormData): Promise<void> {
@@ -83,7 +89,7 @@ export async function deleteWebhookAction(formData: FormData): Promise<void> {
 }
 
 export async function redeliverAction(formData: FormData): Promise<void> {
-  const { org } = await requireOrg()
+  const { org } = await requireAdmin()
   const deliveryId = String(formData.get('deliveryId') ?? '')
   const endpointId = String(formData.get('endpointId') ?? '')
   let error: string | undefined

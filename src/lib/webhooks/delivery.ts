@@ -90,6 +90,8 @@ export async function failDelivery(deliveryId: string, error: string): Promise<v
 export async function redeliver(organizationId: string, deliveryId: string, deps: { queue: Queue }): Promise<string> {
   const original = await prisma.webhookDelivery.findFirst({ where: { id: deliveryId, organizationId }, include: { endpoint: { select: { state: true } } } })
   if (!original) throw new WebhookError('not_found', 'Webhook delivery not found.')
+  // A pending row still has its own job lineage, so copying it now would put two deliveries of one event in flight.
+  if (original.state === 'pending') throw new WebhookError('invalid_state', 'This delivery has not finished yet.')
   if (original.endpoint.state !== 'active') throw new WebhookError('endpoint_disabled', 'Webhook endpoint is not active.')
   const created = await prisma.webhookDelivery.create({
     data: {

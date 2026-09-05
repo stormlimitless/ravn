@@ -7,15 +7,18 @@ import { listEndpoints } from '@/lib/webhooks/endpoints'
 import { WebhookForm } from './webhook-form'
 
 export default async function WebhooksPage() {
-  const { org } = await requireOrg()
+  const { org, role } = await requireOrg()
   const page = await listEndpoints(org.id, { limit: 50 })
+  const canManage = role !== 'member'
   return (
     <>
       <PageHeader title="Webhooks" description="Deliver event payloads to your own HTTP endpoints, signed with a per-endpoint secret." />
-      <div className="mb-8 max-w-xl space-y-2">
-        <h2 className="text-sm font-medium">New endpoint</h2>
-        <WebhookForm mode="create" initial={{ id: '', url: '', description: '', events: [] }} />
-      </div>
+      {canManage && (
+        <div className="mb-8 max-w-xl space-y-2">
+          <h2 className="text-sm font-medium">New endpoint</h2>
+          <WebhookForm mode="create" initial={{ id: '', url: '', description: '', events: [] }} />
+        </div>
+      )}
       {page.items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No webhook endpoints yet.</p>
       ) : (

@@ -24,9 +24,10 @@ export default async function WebhookEndpointPage({
 }) {
   const { id } = await params
   const q = await searchParams
-  const { org } = await requireOrg()
+  const { org, role } = await requireOrg()
   const endpoint = await getEndpoint(org.id, id)
   if (!endpoint) notFound()
+  const canManage = role !== 'member'
 
   const filter = STATES.includes(q.state as WebhookDeliveryState) ? (q.state as WebhookDeliveryState) : undefined
   const limit = 50
@@ -49,15 +50,19 @@ export default async function WebhookEndpointPage({
   const actions = (
     <div className="flex items-center gap-2">
       <StateBadge value={endpoint.state} />
-      <form action={setWebhookStateAction}>
-        <input type="hidden" name="id" value={endpoint.id} />
-        <input type="hidden" name="state" value={endpoint.state === 'disabled' ? 'active' : 'disabled'} />
-        <Button type="submit" size="sm" variant="outline">{endpoint.state === 'disabled' ? 'Enable' : 'Disable'}</Button>
-      </form>
-      <form action={deleteWebhookAction}>
-        <input type="hidden" name="id" value={endpoint.id} />
-        <Button type="submit" size="sm" variant="ghost" className="text-destructive">Delete</Button>
-      </form>
+      {canManage && (
+        <>
+          <form action={setWebhookStateAction}>
+            <input type="hidden" name="id" value={endpoint.id} />
+            <input type="hidden" name="state" value={endpoint.state === 'disabled' ? 'active' : 'disabled'} />
+            <Button type="submit" size="sm" variant="outline">{endpoint.state === 'disabled' ? 'Enable' : 'Disable'}</Button>
+          </form>
+          <form action={deleteWebhookAction}>
+            <input type="hidden" name="id" value={endpoint.id} />
+            <Button type="submit" size="sm" variant="ghost" className="text-destructive">Delete</Button>
+          </form>
+        </>
+      )}
     </div>
   )
   const errorAlert = q.error && (
@@ -71,12 +76,14 @@ export default async function WebhookEndpointPage({
     <>
       <PageHeader title={endpoint.url} description={endpoint.description ?? undefined} actions={actions} />
       {errorAlert}
-      <div className="mb-8 max-w-xl">
-        <WebhookForm
-          mode="edit"
-          initial={{ id: endpoint.id, url: endpoint.url, description: endpoint.description ?? '', events: endpoint.events, state: endpoint.state }}
-        />
-      </div>
+      {canManage && (
+        <div className="mb-8 max-w-xl">
+          <WebhookForm
+            mode="edit"
+            initial={{ id: endpoint.id, url: endpoint.url, description: endpoint.description ?? '', events: endpoint.events, state: endpoint.state }}
+          />
+        </div>
+      )}
 
       <h2 className="text-sm font-medium mb-2">Deliveries</h2>
       <form className="flex gap-2 mb-4">
@@ -113,11 +120,14 @@ export default async function WebhookEndpointPage({
                 <TableCell className="max-w-xs truncate text-xs text-muted-foreground">{delivery.error ?? ''}</TableCell>
                 <TableCell className="text-xs">{delivery.createdAt.toLocaleString()}</TableCell>
                 <TableCell>
-                  <form action={redeliverAction}>
-                    <input type="hidden" name="deliveryId" value={delivery.id} />
-                    <input type="hidden" name="endpointId" value={endpoint.id} />
-                    <Button type="submit" size="sm" variant="outline">Redeliver</Button>
-                  </form>
+                  {/* A pending row still has a live job of its own; redelivering it would put a second copy in flight. */}
+                  {canManage && delivery.state !== 'pending' && (
+                    <form action={redeliverAction}>
+                      <input type="hidden" name="deliveryId" value={delivery.id} />
+                      <input type="hidden" name="endpointId" value={endpoint.id} />
+                      <Button type="submit" size="sm" variant="outline">Redeliver</Button>
+                    </form>
+                  )}
                 </TableCell>
               </TableRow>
             ))}
