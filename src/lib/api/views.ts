@@ -1,8 +1,10 @@
 import { z } from 'zod'
-import type { Campaign, Contact, Event, List, ListMembership } from '@prisma/client'
+import type { Automation, AutomationRun, Campaign, Contact, Event, List, ListMembership } from '@prisma/client'
 import { SLUG_PATTERN, type TemplateWithVersion } from '@/lib/email/templates'
 import type { ListWithCounts } from '@/lib/contacts/lists'
 import { rateOf, type CampaignStats } from '@/lib/campaigns/stats'
+import type { RunCounts } from '@/lib/automations/automations'
+import { parseSteps, triggerOf } from '@/lib/automations/schemas'
 
 export const MESSAGE_SUMMARY = {
   id: true, to: true, cc: true, bcc: true, from: true, fromName: true, replyTo: true, subject: true, state: true,
@@ -66,4 +68,39 @@ export function campaignView(c: Campaign, stats: CampaignStats) {
 
 export function eventView(e: Event & { contact?: { email: string } }) {
   return { id: e.id, contactId: e.contactId, ...(e.contact ? { email: e.contact.email } : {}), name: e.name, properties: e.properties, occurredAt: e.occurredAt, createdAt: e.createdAt }
+}
+
+export function automationView(a: Automation, counts: RunCounts, opts: { steps?: boolean } = {}) {
+  const steps = parseSteps(a.steps)
+  return {
+    id: a.id,
+    name: a.name,
+    state: a.state,
+    trigger: triggerOf(a),
+    reentry: a.reentry,
+    stepCount: steps.length,
+    ...(opts.steps ? { steps } : {}),
+    activatedAt: a.activatedAt,
+    createdAt: a.createdAt,
+    updatedAt: a.updatedAt,
+    runs: counts,
+  }
+}
+
+export function runView(r: AutomationRun & { contact: { id: string; email: string }; automation: { id: string; name: string } }) {
+  return {
+    id: r.id,
+    automationId: r.automation.id,
+    automationName: r.automation.name,
+    contactId: r.contact.id,
+    email: r.contact.email,
+    state: r.state,
+    stepIndex: r.stepIndex,
+    stepCount: parseSteps(r.stepsSnapshot).length,
+    nextAt: r.nextAt,
+    startedAt: r.startedAt,
+    finishedAt: r.finishedAt,
+    stopReason: r.stopReason,
+    error: r.error,
+  }
 }
