@@ -45,6 +45,8 @@ export async function recordWebhookEvent(organizationId: string, type: WebhookEv
     })
     // Enqueued before the next endpoint so a crash strands one row rather than the whole fan-out, matching startRuns.
     await queue.enqueue('webhook.deliver', { deliveryId: row.id }, { retryLimit: DELIVERY_RETRY_LIMIT, retryDelaySeconds: 60, singletonKey: row.id })
+    // Stamped after the enqueue, not before: a crash in between leaves the row sweepable, so it is re-sent
+    // rather than silently dropped. At-least-once is the contract the receiver is told to expect.
     await prisma.webhookDelivery.update({ where: { id: row.id }, data: { enqueuedAt: new Date() } })
     ids.push(row.id)
   }

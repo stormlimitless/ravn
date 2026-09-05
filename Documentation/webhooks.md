@@ -135,14 +135,18 @@ deliveries through.
 
 Two sweeps recover deliveries the retry mechanism alone would not reach.
 One re-enqueues a delivery that was written to the database but never made
-it onto the queue, which can happen if the process crashes in between; the
-other marks a delivery that has outlived its whole retry budget as failed,
-since redelivering it at that point is more likely to surprise the receiver
-than help it.
+it onto the queue, which can happen if the process crashes in between. The
+other marks a delivery failed once both it and its place on the queue are
+older than the whole retry budget; that covers a queue job which vanished
+before the delivery recorded a single attempt as well as one that burned
+through its retries without the database seeing them. Redelivering at that
+age is more likely to surprise the receiver than help it.
 
 ## Redelivery
 
-The Webhooks page lets you redeliver a failed (or any past) delivery. This
+The Webhooks page lets you redeliver any delivery that has finished, whether
+it was delivered or failed. A delivery still pending is refused, since it has
+a queued attempt of its own and copying it would put two in flight. This
 creates a new delivery row with its own id, and that new id appears both in
 the `ravn-delivery` header and in the payload's `id` field of the redelivered
 request. A receiver deduplicating on that id will treat it as a new event,
