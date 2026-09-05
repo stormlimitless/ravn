@@ -269,24 +269,31 @@ test('recordWebhookEvent stamps enqueuedAt so its rows are never swept', async (
 test('a pending delivery that outlived its retry budget is failed rather than re-sent', async () => {
   const f = await createCampaignFixture({ contacts: 0, slug: 'whd-expire' })
   const { endpoint } = await createEndpoint(f.orgId, { url: 'https://hook.test/in', description: null, events: ['message.bounce'] })
-  const mk = (state: 'pending' | 'delivered', createdAt: Date, attempts: number) =>
+  const old = new Date(Date.now() - ABANDONED_DELIVERY_MS - 1000)
+  const mk = (state: 'pending' | 'delivered', createdAt: Date, attempts: number, enqueuedAt: Date | null) =>
     testPrisma.webhookDelivery.create({
-      data: { organizationId: f.orgId, endpointId: endpoint.id, eventType: 'message.bounce', payload: { data: {} }, state, createdAt, attempts },
+      data: { organizationId: f.orgId, endpointId: endpoint.id, eventType: 'message.bounce', payload: { data: {} }, state, createdAt, attempts, enqueuedAt },
     })
 
-  const abandoned = await mk('pending', new Date(Date.now() - ABANDONED_DELIVERY_MS - 1000), 3)
-  const stillRetrying = await mk('pending', new Date(Date.now() - STUCK_DELIVERY_MS - 1000), 3)
-  const neverAttempted = await mk('pending', new Date(Date.now() - ABANDONED_DELIVERY_MS - 1000), 0)
-  const alreadyDelivered = await mk('delivered', new Date(Date.now() - ABANDONED_DELIVERY_MS - 1000), 3)
+  const abandoned = await mk('pending', old, 3, old)
+  const stillRetrying = await mk('pending', new Date(Date.now() - STUCK_DELIVERY_MS - 1000), 3, new Date())
+  // The gap this sweep exists to close: enqueued, then the lineage died before recording a single attempt, so
+  // resumeStuckDeliveries skips it (enqueuedAt is set) and an attempts-based rule would skip it too.
+  const diedBeforeFirstAttempt = await mk('pending', old, 0, old)
+  const neverEnqueued = await mk('pending', old, 0, null)
+  const justResumed = await mk('pending', old, 0, new Date())
+  const alreadyDelivered = await mk('delivered', old, 3, old)
 
-  expect(await expireAbandonedDeliveries(f.orgId)).toBe(1)
+  expect(await expireAbandonedDeliveries(f.orgId)).toBe(3)
 
   const state = async (id: string) => (await testPrisma.webhookDelivery.findUniqueOrThrow({ where: { id } })).state
   expect(await state(abandoned.id)).toBe('failed')
+  expect(await state(diedBeforeFirstAttempt.id)).toBe('failed')
+  expect(await state(neverEnqueued.id)).toBe('failed')
   expect(await state(stillRetrying.id)).toBe('pending')
   expect(await state(alreadyDelivered.id)).toBe('delivered')
-  // Never attempted is the sweep's own population, so it must be left for re-enqueueing rather than failed.
-  expect(await state(neverAttempted.id)).toBe('pending')
+  // Re-enqueued by the stuck sweep moments ago: its retry envelope starts again, so this pass must leave it.
+  expect(await state(justResumed.id)).toBe('pending')
 
   const other = await createCampaignFixture({ contacts: 0, slug: 'whd-expire-other' })
   expect(await expireAbandonedDeliveries(other.orgId)).toBe(0)
