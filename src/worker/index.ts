@@ -9,6 +9,7 @@ import { handleContactsImport } from './handlers/contacts-import'
 import { handleEmailSend } from './handlers/email-send'
 import { handleSesEvent } from './handlers/ses-event'
 import { handleSesSync } from './handlers/ses-sync'
+import { handleWebhookDeliver } from './handlers/webhook-deliver'
 
 async function main() {
   const url = process.env.DATABASE_URL
@@ -44,6 +45,10 @@ async function main() {
 
   await boss.work<{ runId: string }>('automation.step', { batchSize: 5 }, async (jobs) => {
     await Promise.all(jobs.map((job) => handleAutomationStep(job.data, { queue })))
+  })
+
+  await boss.work<{ deliveryId: string }>('webhook.deliver', async (jobs) => {
+    for (const job of jobs) await handleWebhookDeliver(job.data)
   })
 
   console.log(`ravn worker started (pid ${process.pid})`)
