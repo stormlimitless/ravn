@@ -1,0 +1,46 @@
+'use client'
+
+import { useActionState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { startImportAction, type FormState } from './actions'
+
+export type Column = { header: string; role: 'skip' | 'email' | 'firstName' | 'lastName' | 'tags' | 'attribute'; attributeKey: string }
+const ROLE_LABELS: Record<Column['role'], string> = { skip: 'Skip', email: 'Email', firstName: 'First name', lastName: 'Last name', tags: 'Tags', attribute: 'Attribute' }
+
+export function ImportForm({ importId, columns, lists }: { importId: string; columns: Column[]; lists: Array<{ id: string; name: string }> }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(startImportAction, {})
+  return (
+    <form action={action} className="space-y-4">
+      <input type="hidden" name="importId" value={importId} />
+      <Table>
+        <TableHeader><TableRow><TableHead>CSV column</TableHead><TableHead>Import as</TableHead><TableHead>Attribute key</TableHead></TableRow></TableHeader>
+        <TableBody>
+          {columns.map((c) => (
+            <TableRow key={c.header}>
+              <TableCell><code className="text-xs">{c.header}</code></TableCell>
+              <TableCell>
+                <select name={`map:${c.header}`} defaultValue={c.role} className="h-9 rounded-md border bg-background px-2 text-sm" aria-label={`Import ${c.header} as`}>
+                  {(Object.keys(ROLE_LABELS) as Column['role'][]).map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+                </select>
+              </TableCell>
+              <TableCell><Input name={`attr:${c.header}`} defaultValue={c.attributeKey} className="w-48 font-mono text-xs" aria-label={`Attribute key for ${c.header}`} /></TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-sm space-y-1">
+          <span className="block text-muted-foreground">Add imported contacts to list</span>
+          <select name="listId" defaultValue="" className="h-9 rounded-md border bg-background px-2 text-sm" aria-label="Target list">
+            <option value="">No list</option>
+            {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </label>
+        <Button type="submit" disabled={pending}>Start import</Button>
+      </div>
+      {state.error && <p className="text-sm text-destructive">{state.error}</p>}
+    </form>
+  )
+}
