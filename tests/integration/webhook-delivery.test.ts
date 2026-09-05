@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
 import { createCampaignFixture } from '../helpers/campaign'
 import { MemoryQueue } from '@/lib/queue/memory'
@@ -15,8 +15,10 @@ import {
   STUCK_DELIVERY_MS,
 } from '@/lib/webhooks/delivery'
 import { verifySignature } from '@/lib/webhooks/signature'
+import { handleWebhookDeliver } from '@/worker/handlers/webhook-deliver'
 
 beforeEach(resetDatabase)
+afterEach(() => vi.unstubAllGlobals())
 
 type Call = { url: string; body: string; headers: Record<string, string> }
 
@@ -103,6 +105,24 @@ test('a delivery that is not pending, or whose endpoint is disabled, is skipped 
   const second = recorder(200)
   expect(await deliverWebhook(deliveryId, { fetch: second.fn })).toBe('skipped')
   expect(second.calls).toHaveLength(0)
+
+  // A delivery whose endpoint is disabled must reach a terminal state, not stay pending forever.
+  const row = await testPrisma.webhookDelivery.findUniqueOrThrow({ where: { id: deliveryId } })
+  expect(row.state).toBe('failed')
+  expect(row.error).toBe('endpoint_disabled')
+})
+
+test('a delivery finished by a concurrent attempt while this one was in flight is skipped, not resurrected', async () => {
+  const { deliveryId } = await seedDelivery('whd-race')
+  const http = (async () => {
+    // Simulate another job completing this same delivery while our HTTP call is still in flight.
+    await testPrisma.webhookDelivery.update({ where: { id: deliveryId }, data: { state: 'delivered', deliveredAt: new Date() } })
+    return new Response('ok', { status: 200 })
+  }) as unknown as typeof globalThis.fetch
+  expect(await deliverWebhook(deliveryId, { fetch: http })).toBe('skipped')
+  const row = await testPrisma.webhookDelivery.findUniqueOrThrow({ where: { id: deliveryId } })
+  expect(row.state).toBe('delivered')
+  expect(row.attempts).toBe(0)
 })
 
 test('exhausted retries fail the delivery, and enough failures disable the endpoint', async () => {
@@ -149,6 +169,9 @@ test('redelivery creates a new pending row with the same payload and leaves the 
   expect(copy.attempts).toBe(0)
   expect(copy.eventType).toBe(original.eventType)
   expect((copy.payload as Record<string, unknown>).data).toEqual((original.payload as Record<string, unknown>).data)
+  // The copy's body must carry its own id, not the original's, or a receiver deduping by id would drop it.
+  expect((copy.payload as Record<string, unknown>).id).toBe(newId)
+  expect((original.payload as Record<string, unknown>).id).toBe(deliveryId)
   expect(q.jobs.some((j) => j.name === 'webhook.deliver' && (j.data as { deliveryId: string }).deliveryId === newId)).toBe(true)
 })
 
@@ -156,6 +179,12 @@ test('redelivery refuses another organization', async () => {
   const { deliveryId } = await seedDelivery('whd-i')
   const other = await createCampaignFixture({ contacts: 0, slug: 'whd-j' })
   await expect(redeliver(other.orgId, deliveryId, { queue: new MemoryQueue() })).rejects.toThrow()
+})
+
+test('redelivery refuses a delivery whose endpoint is no longer active', async () => {
+  const { f, endpoint, deliveryId } = await seedDelivery('whd-disabled-redeliver')
+  await testPrisma.webhookEndpoint.update({ where: { id: endpoint.id }, data: { state: 'disabled' } })
+  await expect(redeliver(f.orgId, deliveryId, { queue: new MemoryQueue() })).rejects.toThrow()
 })
 
 test('resumeStuckDeliveries re-enqueues only pending deliveries past the threshold with an active endpoint', async () => {
@@ -167,15 +196,18 @@ test('resumeStuckDeliveries re-enqueues only pending deliveries past the thresho
   const old = new Date(Date.now() - STUCK_DELIVERY_MS - 1000)
   const recent = new Date(Date.now() - 1000)
 
-  const mk = (endpointId: string, state: 'pending' | 'delivered', createdAt: Date) =>
+  const mk = (endpointId: string, state: 'pending' | 'delivered', createdAt: Date, attempts = 0) =>
     testPrisma.webhookDelivery.create({
-      data: { organizationId: f.orgId, endpointId, eventType: 'message.bounce', payload: { data: {} }, state, createdAt },
+      data: { organizationId: f.orgId, endpointId, eventType: 'message.bounce', payload: { data: {} }, state, createdAt, attempts },
     })
 
   const stuck = await mk(activeEndpoint.id, 'pending', old)
   const fresh = await mk(activeEndpoint.id, 'pending', recent)
   const stuckButDisabled = await mk(disabledEndpoint.id, 'pending', old)
   const stuckButDelivered = await mk(activeEndpoint.id, 'delivered', old)
+  // Already attempted at least once: singletonKey does not dedupe under this queue's standard policy, so a
+  // job for this delivery may already be in flight. Resweeping it would run a second live attempt.
+  const stuckButAlreadyAttempted = await mk(activeEndpoint.id, 'pending', old, 1)
 
   const queue = new MemoryQueue()
   expect(await resumeStuckDeliveries(f.orgId, queue)).toBe(1)
@@ -189,4 +221,24 @@ test('resumeStuckDeliveries re-enqueues only pending deliveries past the thresho
   expect(enqueuedIds).not.toContain(fresh.id)
   expect(enqueuedIds).not.toContain(stuckButDisabled.id)
   expect(enqueuedIds).not.toContain(stuckButDelivered.id)
+  expect(enqueuedIds).not.toContain(stuckButAlreadyAttempted.id)
+})
+
+test('handleWebhookDeliver rethrows below the retry limit and fails the delivery once attempts reach it', async () => {
+  const { deliveryId } = await seedDelivery('whd-handler')
+  const http = recorder(500)
+  vi.stubGlobal('fetch', http.fn)
+
+  await expect(handleWebhookDeliver({ deliveryId })).rejects.toThrow()
+  let row = await testPrisma.webhookDelivery.findUniqueOrThrow({ where: { id: deliveryId } })
+  expect(row.state).toBe('pending')
+  expect(row.attempts).toBe(1)
+
+  // Put attempts one below the limit so this call's own increment lands exactly on it, catching a handler
+  // that used `>` instead of `>=` (which would rethrow here instead of resolving after failing the delivery).
+  await testPrisma.webhookDelivery.update({ where: { id: deliveryId }, data: { attempts: DELIVERY_RETRY_LIMIT - 1 } })
+  await expect(handleWebhookDeliver({ deliveryId })).resolves.toBeUndefined()
+  row = await testPrisma.webhookDelivery.findUniqueOrThrow({ where: { id: deliveryId } })
+  expect(row.state).toBe('failed')
+  expect(row.attempts).toBe(DELIVERY_RETRY_LIMIT)
 })

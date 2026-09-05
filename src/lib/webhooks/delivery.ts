@@ -15,7 +15,12 @@ export type DeliveryDeps = { fetch?: typeof globalThis.fetch }
 export async function deliverWebhook(deliveryId: string, deps: DeliveryDeps = {}): Promise<'delivered' | 'skipped'> {
   const delivery = await prisma.webhookDelivery.findUnique({ where: { id: deliveryId }, include: { endpoint: true } })
   if (!delivery || delivery.state !== 'pending') return 'skipped'
-  if (delivery.endpoint.state !== 'active') return 'skipped'
+  if (delivery.endpoint.state !== 'active') {
+    // A disabled endpoint will never take this delivery: fail it now rather than leaving it pending forever
+    // (which would also make it sweep-eligible again, and fire arbitrarily late, if the endpoint is re-enabled).
+    await prisma.webhookDelivery.updateMany({ where: { id: delivery.id, state: 'pending' }, data: { state: 'failed', error: 'endpoint_disabled' } })
+    return 'skipped'
+  }
 
   const body = JSON.stringify(delivery.payload)
   const signature = signPayload(delivery.endpoint.secret, body)
@@ -43,27 +48,33 @@ export async function deliverWebhook(deliveryId: string, deps: DeliveryDeps = {}
   }
 
   const ok = status !== null && status >= 200 && status < 300
-  await prisma.webhookDelivery.update({
-    where: { id: delivery.id },
+  // Guarded on state: 'pending' so a duplicate lineage (see resumeStuckDeliveries) can never resurrect a row
+  // another job already finished; if nothing matched, this attempt lost the race and is simply skipped.
+  const recorded = await prisma.webhookDelivery.updateMany({
+    where: { id: delivery.id, state: 'pending' },
     data: {
       attempts: { increment: 1 },
       responseStatus: status,
       responseBody: status === null ? null : text,
-      error: transportError,
+      error: ok ? null : transportError,
       ...(ok ? { state: 'delivered' as const, deliveredAt: new Date() } : {}),
     },
   })
+  if (recorded.count === 0) return 'skipped'
 
   if (!ok) throw new Error(`Webhook delivery failed: ${transportError ?? `status ${status}`}`)
 
-  await prisma.webhookEndpoint.update({ where: { id: delivery.endpointId }, data: { failureCount: 0, lastError: null } })
+  if (delivery.endpoint.failureCount !== 0 || delivery.endpoint.lastError !== null) {
+    await prisma.webhookEndpoint.update({ where: { id: delivery.endpointId }, data: { failureCount: 0, lastError: null } })
+  }
   return 'delivered'
 }
 
 export async function failDelivery(deliveryId: string, error: string): Promise<void> {
   const delivery = await prisma.webhookDelivery.findUnique({ where: { id: deliveryId }, select: { id: true, state: true, endpointId: true } })
   if (!delivery || delivery.state !== 'pending') return
-  await prisma.webhookDelivery.updateMany({ where: { id: delivery.id, state: 'pending' }, data: { state: 'failed', error: error.slice(0, 500) } })
+  const failed = await prisma.webhookDelivery.updateMany({ where: { id: delivery.id, state: 'pending' }, data: { state: 'failed', error: error.slice(0, 500) } })
+  if (failed.count === 0) return
   const endpoint = await prisma.webhookEndpoint.update({
     where: { id: delivery.endpointId },
     data: { failureCount: { increment: 1 }, lastError: error.slice(0, 500) },
@@ -75,8 +86,9 @@ export async function failDelivery(deliveryId: string, error: string): Promise<v
 }
 
 export async function redeliver(organizationId: string, deliveryId: string, deps: { queue: Queue }): Promise<string> {
-  const original = await prisma.webhookDelivery.findFirst({ where: { id: deliveryId, organizationId } })
+  const original = await prisma.webhookDelivery.findFirst({ where: { id: deliveryId, organizationId }, include: { endpoint: { select: { state: true } } } })
   if (!original) throw new WebhookError('not_found', 'Webhook delivery not found.')
+  if (original.endpoint.state !== 'active') throw new WebhookError('endpoint_disabled', 'Webhook endpoint is not active.')
   const created = await prisma.webhookDelivery.create({
     data: {
       organizationId,
@@ -86,18 +98,26 @@ export async function redeliver(organizationId: string, deliveryId: string, deps
     },
     select: { id: true },
   })
-  // The redelivered body keeps the original delivery id so a receiver that deduplicates still recognises it.
+  // The redelivered payload's id must match its own row, not the original's: a receiver that dedupes by id
+  // would otherwise silently drop every manual redelivery. A retry of one row keeps a stable id on purpose;
+  // a redelivery is a new delivery and its body should say so.
+  const payload = { ...(original.payload as Record<string, unknown>), id: created.id }
+  await prisma.webhookDelivery.update({ where: { id: created.id }, data: { payload: payload as Prisma.InputJsonValue } })
   await deps.queue.enqueue('webhook.deliver', { deliveryId: created.id }, { retryLimit: DELIVERY_RETRY_LIMIT, retryDelaySeconds: 60, singletonKey: created.id })
   return created.id
 }
 
 // A delivery row can exist with no queued job if the process dies between writing it and enqueueing it;
 // this re-enqueues those that are still pending, past the threshold, and whose endpoint is still active.
+// Restricted to attempts === 0: since singletonKey is inert under this queue's `standard` policy (no partial
+// index backs it — see createPgBoss/boss.createQueue with no options), a row with attempts > 0 already has a
+// job lineage in flight, and resweeping it would run a second live attempt against the same delivery.
 export async function resumeStuckDeliveries(organizationId: string, queue: Queue): Promise<number> {
   const stuck = await prisma.webhookDelivery.findMany({
     where: {
       organizationId,
       state: 'pending',
+      attempts: 0,
       createdAt: { lt: new Date(Date.now() - STUCK_DELIVERY_MS) },
       endpoint: { state: 'active' },
     },

@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import type { Queue } from '@/lib/queue/queue'
+import { DELIVERY_RETRY_LIMIT } from './delivery'
 import type { WebhookEventType } from './schemas'
 
 export type WebhookDeps = { queue: Queue }
@@ -27,7 +28,7 @@ export async function recordWebhookEvent(organizationId: string, type: WebhookEv
     const payload = deliveryPayload(row.id, type, data, createdAt)
     await prisma.webhookDelivery.update({ where: { id: row.id }, data: { payload: payload as Prisma.InputJsonValue } })
     // Enqueued before the next endpoint so a crash strands one row rather than the whole fan-out, matching startRuns.
-    await deps.queue.enqueue('webhook.deliver', { deliveryId: row.id }, { retryLimit: 6, retryDelaySeconds: 60, singletonKey: row.id })
+    await deps.queue.enqueue('webhook.deliver', { deliveryId: row.id }, { retryLimit: DELIVERY_RETRY_LIMIT, retryDelaySeconds: 60, singletonKey: row.id })
     ids.push(row.id)
   }
 
