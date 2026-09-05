@@ -85,7 +85,10 @@ export async function previewCsv(filePath: string, rows = 5): Promise<{ headers:
     const buffer = Buffer.alloc(64 * 1024)
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
     let text = buffer.subarray(0, bytesRead).toString('utf8')
-    if (bytesRead === buffer.length) text = text.slice(0, text.lastIndexOf('\n'))
+    if (bytesRead === buffer.length) {
+      const lastNewline = text.lastIndexOf('\n')
+      text = lastNewline === -1 ? '' : text.slice(0, lastNewline)
+    }
     const records = parseSync(text, { to_line: rows + 1, bom: true, relax_column_count: true, relax_quotes: true, skip_empty_lines: true, trim: true }) as string[][]
     return { headers: records[0] ?? [], rows: records.slice(1) }
   } finally {
@@ -106,9 +109,10 @@ export async function startImport(organizationId: string, importId: string, opts
     const list = await prisma.list.findFirst({ where: { id: opts.listId, organizationId }, select: { id: true } })
     if (!list) return null
   }
+  const mapping = ImportMappingSchema.parse(opts.mapping)
   const updated = await prisma.contactImport.updateMany({
     where: { id: importId, organizationId, state: 'uploaded' },
-    data: { state: 'processing', mapping: opts.mapping as Prisma.InputJsonValue, listId: opts.listId },
+    data: { state: 'processing', mapping: mapping as Prisma.InputJsonValue, listId: opts.listId },
   })
   if (updated.count === 0) return null
   await deps.queue.enqueue('contacts.import', { importId }, { singletonKey: importId })
@@ -118,7 +122,6 @@ export async function startImport(organizationId: string, importId: string, opts
 export async function runImport(importId: string): Promise<void> {
   const row = await prisma.contactImport.findUnique({ where: { id: importId } })
   if (!row || row.state !== 'processing') return
-  const mapping = ImportMappingSchema.parse(row.mapping)
   const filePath = importFilePath(importId)
   let total = 0
   let imported = 0
@@ -127,6 +130,7 @@ export async function runImport(importId: string): Promise<void> {
   const save = (data: { state?: 'done' | 'failed'; finishedAt?: Date } = {}) =>
     prisma.contactImport.update({ where: { id: importId }, data: { total, imported, skipped, errors: errors as unknown as Prisma.InputJsonValue, ...data } })
   try {
+    const mapping = ImportMappingSchema.parse(row.mapping)
     const source = createReadStream(filePath)
     const parser = source.pipe(parse({ columns: true, bom: true, skip_empty_lines: true, relax_column_count: true, trim: true }))
     // pipe() does not forward source errors, so a missing file needs an explicit destroy to fail the import instead of hanging.

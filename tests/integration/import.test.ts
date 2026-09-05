@@ -33,7 +33,8 @@ test('upload, preview, start and run an import with a mixed file', async () => {
 
   const queue = new MemoryQueue()
   const mapping = { email: 'email', firstName: 'First name', tags: 'tags', attributes: { plan: 'Plan' } }
-  expect(await startImport(f.orgId, row.id, { mapping, listId: 'foreign' }, { queue })).toBeNull()
+  const other = await createCampaignFixture({ slug: 'other' })
+  expect(await startImport(f.orgId, row.id, { mapping, listId: other.listId }, { queue })).toBeNull()
   const started = await startImport(f.orgId, row.id, { mapping, listId: f.listId }, { queue })
   expect(started?.state).toBe('processing')
   expect(queue.take('contacts.import')).toEqual([{ importId: row.id }])
@@ -63,6 +64,16 @@ test('a missing file marks the import failed', async () => {
   const failed = await testPrisma.contactImport.findUniqueOrThrow({ where: { id: row.id } })
   expect(failed.state).toBe('failed')
   expect((failed.errors as Array<{ row: number }>)[0].row).toBe(0)
+})
+
+test('an invalid stored mapping marks the import failed and removes the file', async () => {
+  const row = await createImport(f.orgId, f.userId, { name: 'x.csv', bytes: Buffer.from('email\na@x.io\n') })
+  await testPrisma.contactImport.update({ where: { id: row.id }, data: { state: 'processing', mapping: { bogus: true } } })
+  await runImport(row.id)
+  const failed = await testPrisma.contactImport.findUniqueOrThrow({ where: { id: row.id } })
+  expect(failed.state).toBe('failed')
+  expect((failed.errors as Array<{ row: number }>)[0].row).toBe(0)
+  expect(existsSync(importFilePath(row.id))).toBe(false)
 })
 
 test('rejects files over the limit', async () => {
