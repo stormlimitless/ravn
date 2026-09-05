@@ -641,6 +641,7 @@ model WebhookDelivery {
   responseStatus Int?
   responseBody   String?
   error          String?
+  enqueuedAt     DateTime?
   deliveredAt    DateTime?
   createdAt      DateTime             @default(now())
   organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
