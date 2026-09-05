@@ -207,9 +207,9 @@ test('resumeStuckDeliveries re-enqueues only pending deliveries past the thresho
   const old = new Date(Date.now() - STUCK_DELIVERY_MS - 1000)
   const recent = new Date(Date.now() - 1000)
 
-  const mk = (endpointId: string, state: 'pending' | 'delivered', createdAt: Date, attempts = 0) =>
+  const mk = (endpointId: string, state: 'pending' | 'delivered', createdAt: Date, extra: { attempts?: number; enqueuedAt?: Date } = {}) =>
     testPrisma.webhookDelivery.create({
-      data: { organizationId: f.orgId, endpointId, eventType: 'message.bounce', payload: { data: {} }, state, createdAt, attempts },
+      data: { organizationId: f.orgId, endpointId, eventType: 'message.bounce', payload: { data: {} }, state, createdAt, attempts: extra.attempts ?? 0, enqueuedAt: extra.enqueuedAt ?? null },
     })
 
   const stuck = await mk(activeEndpoint.id, 'pending', old)
@@ -218,7 +218,7 @@ test('resumeStuckDeliveries re-enqueues only pending deliveries past the thresho
   const stuckButDelivered = await mk(activeEndpoint.id, 'delivered', old)
   // Already attempted at least once: singletonKey does not dedupe under this queue's standard policy, so a
   // job for this delivery may already be in flight. Resweeping it would run a second live attempt.
-  const stuckButAlreadyAttempted = await mk(activeEndpoint.id, 'pending', old, 1)
+  const stuckButAlreadyAttempted = await mk(activeEndpoint.id, 'pending', old, { attempts: 1, enqueuedAt: old })
 
   const queue = new MemoryQueue()
   expect(await resumeStuckDeliveries(f.orgId, queue)).toBe(1)
@@ -227,12 +227,41 @@ test('resumeStuckDeliveries re-enqueues only pending deliveries past the thresho
   expect(jobs).toHaveLength(1)
   expect((jobs[0].data as { deliveryId: string }).deliveryId).toBe(stuck.id)
   expect(jobs[0].options).toMatchObject({ retryLimit: DELIVERY_RETRY_LIMIT, retryDelaySeconds: 60, singletonKey: stuck.id })
+  // Stamped on the way out, so a second sweep before the job runs does not enqueue it again.
+  expect((await testPrisma.webhookDelivery.findUniqueOrThrow({ where: { id: stuck.id } })).enqueuedAt).not.toBeNull()
+  expect(await resumeStuckDeliveries(f.orgId, queue)).toBe(0)
 
   const enqueuedIds = jobs.map((j) => (j.data as { deliveryId: string }).deliveryId)
   expect(enqueuedIds).not.toContain(fresh.id)
   expect(enqueuedIds).not.toContain(stuckButDisabled.id)
   expect(enqueuedIds).not.toContain(stuckButDelivered.id)
   expect(enqueuedIds).not.toContain(stuckButAlreadyAttempted.id)
+})
+
+// The point of enqueuedAt: a backlogged queue leaves a row old, pending and at zero attempts with a perfectly
+// live job of its own, and re-enqueueing it would POST the same event twice.
+test('a delivery that was enqueued is left alone even when it is old and unattempted', async () => {
+  const f = await createCampaignFixture({ contacts: 0, slug: 'whd-backlogged' })
+  const { endpoint } = await createEndpoint(f.orgId, { url: 'https://hook.test/in', description: null, events: ['message.bounce'] })
+  const old = new Date(Date.now() - STUCK_DELIVERY_MS - 1000)
+  const backlogged = await testPrisma.webhookDelivery.create({
+    data: { organizationId: f.orgId, endpointId: endpoint.id, eventType: 'message.bounce', payload: { data: {} }, state: 'pending', createdAt: old, attempts: 0, enqueuedAt: old },
+  })
+
+  const queue = new MemoryQueue()
+  expect(await resumeStuckDeliveries(f.orgId, queue)).toBe(0)
+  expect(queue.jobs).toHaveLength(0)
+  expect((await testPrisma.webhookDelivery.findUniqueOrThrow({ where: { id: backlogged.id } })).state).toBe('pending')
+})
+
+test('recordWebhookEvent stamps enqueuedAt so its rows are never swept', async () => {
+  const f = await createCampaignFixture({ contacts: 0, slug: 'whd-stamped' })
+  await createEndpoint(f.orgId, { url: 'https://hook.test/in', description: null, events: ['message.bounce'] })
+  const [id] = await recordWebhookEvent(f.orgId, 'message.bounce', {}, { queue: new MemoryQueue() })
+  const row = await testPrisma.webhookDelivery.findUniqueOrThrow({ where: { id } })
+  expect(row.enqueuedAt).not.toBeNull()
+  await testPrisma.webhookDelivery.update({ where: { id }, data: { createdAt: new Date(Date.now() - STUCK_DELIVERY_MS - 1000) } })
+  expect(await resumeStuckDeliveries(f.orgId, new MemoryQueue())).toBe(0)
 })
 
 // The row the sweep deliberately skips must still reach a terminal state, or an attempted delivery whose

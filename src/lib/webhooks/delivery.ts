@@ -58,7 +58,8 @@ export async function deliverWebhook(deliveryId: string, deps: DeliveryDeps = {}
       attempts: { increment: 1 },
       responseStatus: status,
       responseBody: status === null ? null : text,
-      error: ok ? null : transportError,
+      // A status failure has no transport error, and writing null would erase what a previous attempt recorded.
+      error: ok ? null : (transportError ?? `status ${status}`),
       ...(ok ? { state: 'delivered' as const, deliveredAt: new Date() } : {}),
     },
   })
@@ -93,36 +94,42 @@ export async function redeliver(organizationId: string, deliveryId: string, deps
   // A pending row still has its own job lineage, so copying it now would put two deliveries of one event in flight.
   if (original.state === 'pending') throw new WebhookError('invalid_state', 'This delivery has not finished yet.')
   if (original.endpoint.state !== 'active') throw new WebhookError('endpoint_disabled', 'Webhook endpoint is not active.')
-  const created = await prisma.webhookDelivery.create({
-    data: {
-      organizationId,
-      endpointId: original.endpointId,
-      eventType: original.eventType,
-      payload: original.payload as Prisma.InputJsonValue,
-    },
-    select: { id: true },
-  })
   // The redelivered payload's id must match its own row, not the original's: a receiver that dedupes by id
   // would otherwise silently drop every manual redelivery. A retry of one row keeps a stable id on purpose;
-  // a redelivery is a new delivery and its body should say so.
-  const payload = { ...(original.payload as Record<string, unknown>), id: created.id }
-  await prisma.webhookDelivery.update({ where: { id: created.id }, data: { payload: payload as Prisma.InputJsonValue } })
+  // a redelivery is a new delivery and its body should say so. Both writes commit together, or a crash
+  // between them leaves a pending row carrying the original's id.
+  const created = await prisma.$transaction(async (tx) => {
+    const row = await tx.webhookDelivery.create({
+      data: {
+        organizationId,
+        endpointId: original.endpointId,
+        eventType: original.eventType,
+        payload: original.payload as Prisma.InputJsonValue,
+      },
+      select: { id: true },
+    })
+    const payload = { ...(original.payload as Record<string, unknown>), id: row.id }
+    await tx.webhookDelivery.update({ where: { id: row.id }, data: { payload: payload as Prisma.InputJsonValue } })
+    return row
+  })
   await deps.queue.enqueue('webhook.deliver', { deliveryId: created.id }, { retryLimit: DELIVERY_RETRY_LIMIT, retryDelaySeconds: 60, singletonKey: created.id })
+  await prisma.webhookDelivery.update({ where: { id: created.id }, data: { enqueuedAt: new Date() } })
   return created.id
 }
 
 // A delivery row can exist with no queued job if the process dies between writing it and enqueueing it;
-// this re-enqueues those that are still pending, past the threshold, and whose endpoint is still active.
-// Restricted to attempts === 0: since singletonKey is inert under this queue's `standard` policy (no partial
-// index backs it — see createPgBoss/boss.createQueue with no options), re-enqueueing a row that already has a
-// job lineage would run a second live attempt against the same delivery. A row with attempts > 0 whose lineage
-// died anyway is terminalised by expireAbandonedDeliveries rather than re-sent, because resending is unsafe.
+// enqueuedAt is written straight after a successful enqueue, so a null there is the one reliable sign that
+// no job lineage was ever created. It has to be that rather than attempts === 0, because a row can also sit
+// pending at zero attempts simply because the queue is backed up, and singletonKey would not dedupe the
+// second job: it is inert under this queue's `standard` policy (no partial index backs it — see
+// createPgBoss/boss.createQueue with no options), so a redundant enqueue means a second live POST.
+// A row that was enqueued and whose lineage died anyway is terminalised by expireAbandonedDeliveries.
 export async function resumeStuckDeliveries(organizationId: string, queue: Queue): Promise<number> {
   const stuck = await prisma.webhookDelivery.findMany({
     where: {
       organizationId,
       state: 'pending',
-      attempts: 0,
+      enqueuedAt: null,
       createdAt: { lt: new Date(Date.now() - STUCK_DELIVERY_MS) },
       endpoint: { state: 'active' },
     },
@@ -131,6 +138,7 @@ export async function resumeStuckDeliveries(organizationId: string, queue: Queue
   })
   for (const delivery of stuck) {
     await queue.enqueue('webhook.deliver', { deliveryId: delivery.id }, { retryLimit: DELIVERY_RETRY_LIMIT, retryDelaySeconds: 60, singletonKey: delivery.id })
+    await prisma.webhookDelivery.update({ where: { id: delivery.id }, data: { enqueuedAt: new Date() } })
   }
   return stuck.length
 }
