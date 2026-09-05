@@ -57,6 +57,17 @@ jobs, scheduling waits with `startAfter` and creating messages through the
 same `createMessage` as everything else. See `automations.md` for the stop
 rules and crash handling.
 
+## Webhooks
+
+Domain code that already produces a `MessageEvent`, a sent campaign or a
+finished automation run also records a webhook event: a lookup for
+endpoints subscribed to that type, and one `WebhookDelivery` row per
+subscribed endpoint (the fan-out). The worker delivers each row as a
+`webhook.deliver` job, signs the body with the endpoint's secret, retries a
+failing attempt with backoff, and disables the endpoint after enough
+consecutive failures. See `webhooks.md` for the payload, signature and retry
+details.
+
 ## Tenancy
 
 Every tenant table carries `organizationId`, and every function in `src/lib`

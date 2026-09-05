@@ -2,14 +2,14 @@
 
 Self-hosted email platform on Amazon SES.
 
-Send transactional email from your application with one HTTP call,
-keep templates in one place, and see per message what SES did with
-it: delivered, bounced, complained, opened, clicked. Hard bounces and
-complaints go on a suppression list automatically so you stop sending
-to them. Import contacts, keep them in lists, and send paced campaigns
-with one-click unsubscribe from the same engine. Record events from your
-application and let automations send timed sequences from them or from
-list sign-ups.
+Send transactional email from your application with one HTTP call, keep
+templates in one place, and see per message what SES did with it: delivered,
+bounced, complained, opened, clicked. Hard bounces and complaints go on a
+suppression list automatically so you stop sending to them. Import contacts,
+keep them in lists, and send paced campaigns with one-click unsubscribe from
+the same engine. Record events from your application and let automations
+send timed sequences from them or from list sign-ups. Add a webhook endpoint
+and your application can be told what happened instead of polling the API.
 
 ## Quick start
 
@@ -58,6 +58,9 @@ All endpoints live under `/api/v1` and take the API key as a bearer token.
     GET    /automations             automations with run counts
     GET    /automations/{id}        one automation with its steps
     GET    /automations/{id}/runs   runs, filter by state
+    GET    /webhooks                webhook endpoints
+    GET    /webhooks/{id}           one webhook endpoint
+    GET    /webhooks/{id}/deliveries  an endpoint's deliveries, filter by state
 
 Errors are `{ "error": { "code": "...", "message": "..." } }`.
 
