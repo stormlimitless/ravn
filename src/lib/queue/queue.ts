@@ -1,18 +1,20 @@
-export type JobName = 'email.send' | 'ses.event' | 'ses.sync'
+export type JobName = 'email.send' | 'ses.event' | 'ses.sync' | 'campaign.send' | 'contacts.import'
 
 export type JobPayloads = {
   'email.send': { messageId: string }
   'ses.event': { rawId: string }
   'ses.sync': Record<string, never>
+  'campaign.send': { campaignId: string }
+  'contacts.import': { importId: string }
 }
 
-export type EnqueueOptions = { retryLimit?: number; retryDelaySeconds?: number; singletonKey?: string }
+export type EnqueueOptions = { retryLimit?: number; retryDelaySeconds?: number; singletonKey?: string; startAfter?: Date }
 
 export interface Queue {
   enqueue<N extends JobName>(name: N, data: JobPayloads[N], options?: EnqueueOptions): Promise<void>
 }
 
-export const QUEUE_NAMES: JobName[] = ['email.send', 'ses.event', 'ses.sync']
+export const QUEUE_NAMES: JobName[] = ['email.send', 'ses.event', 'ses.sync', 'campaign.send', 'contacts.import']
 
 let override: Queue | null = null
 let instance: Promise<Queue> | null = null

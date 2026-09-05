@@ -24,6 +24,7 @@ export class PgBossQueue implements Queue {
       retryDelay: options.retryDelaySeconds ?? 30,
       retryBackoff: true,
       singletonKey: options.singletonKey,
+      startAfter: options.startAfter,
     })
   }
 }

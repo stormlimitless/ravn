@@ -12,6 +12,7 @@ export type SesSendInput = {
   text: string
   configurationSetName: string | null
   tags: Record<string, string>
+  headers?: Record<string, string>
 }
 
 export interface SesSender {
@@ -37,6 +38,7 @@ export function createSesV2Sender(client: SESv2Client): SesSender {
             Simple: {
               Subject: { Data: input.subject, Charset: 'UTF-8' },
               Body: { Html: { Data: input.html, Charset: 'UTF-8' }, Text: { Data: input.text, Charset: 'UTF-8' } },
+              Headers: input.headers ? Object.entries(input.headers).map(([Name, Value]) => ({ Name, Value })) : undefined,
             },
           },
         }),
