@@ -108,7 +108,7 @@ concurrent updates return 409 `version_conflict`.
 
 ### Identities
 
-    GET    /identities               verified domains and addresses          read
+    GET    /identities               sending domains and addresses, status   read
 
 ### Contacts
 
