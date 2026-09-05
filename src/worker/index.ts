@@ -3,6 +3,7 @@ import { createPgBoss, PgBossQueue } from '@/lib/queue/pg-boss'
 import { setQueue } from '@/lib/queue/queue'
 import { defaultSetupDeps } from '@/lib/ses/setup'
 import { getSenderForOrganization } from '@/lib/ses/sender-for-org'
+import { handleCampaignSend } from './handlers/campaign-send'
 import { handleEmailSend } from './handlers/email-send'
 import { handleSesEvent } from './handlers/ses-event'
 import { handleSesSync } from './handlers/ses-sync'
@@ -28,6 +29,10 @@ async function main() {
     await handleSesSync(defaultSetupDeps, queue)
   })
   await boss.schedule('ses.sync', '*/5 * * * *')
+
+  await boss.work<{ campaignId: string }>('campaign.send', async (jobs) => {
+    for (const job of jobs) await handleCampaignSend(job.data, { queue })
+  })
 
   console.log(`ravn worker started (pid ${process.pid})`)
 
