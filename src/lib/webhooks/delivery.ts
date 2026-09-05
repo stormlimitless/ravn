@@ -134,6 +134,9 @@ export async function resumeStuckDeliveries(organizationId: string, queue: Queue
       endpoint: { state: 'active' },
     },
     select: { id: true },
+    // Oldest first: those are the rows closest to the abandonment cutoff, and the cap below means a large
+    // backlog would otherwise let them expire while newer rows were resumed ahead of them.
+    orderBy: { createdAt: 'asc' },
     take: 500,
   })
   for (const delivery of stuck) {
