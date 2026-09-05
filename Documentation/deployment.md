@@ -22,6 +22,7 @@ and cookies are marked Secure when `PUBLIC_URL` starts with https.
 | RAVN_RATE_LIMIT_PER_MINUTE | no | API requests per key per minute, default 600 |
 | WORKER_SEND_CONCURRENCY | no | Parallel sends per worker process, default 5 |
 | RAVN_DATA_DIR | no | Directory for CSV uploads while an import runs. Default ./data; the compose file mounts a volume at /app/data |
+| RAVN_ALLOW_PRIVATE_WEBHOOK_URLS | no | `true` lets a webhook endpoint point at a loopback or private address. Off by default; see `webhooks.md` |
 
 ## Scaling
 
