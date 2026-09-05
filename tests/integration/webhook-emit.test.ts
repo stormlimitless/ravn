@@ -134,7 +134,8 @@ test('a run failed by an unparseable steps snapshot still produces an automation
   const data = (rows[0].payload as { data: { id: string; error: string | null; stepCount: number } }).data
   expect(data.id).toBe(run.id)
   expect(data.error).toMatch(/^invalid_steps_snapshot:/)
-  expect(data.stepCount).toBe(0)
+  // An unparseable snapshot is still an array here, so the honest count is its length, not zero.
+  expect(data.stepCount).toBe(1)
 })
 
 test('re-running an already completed run does not emit a second delivery', async () => {
@@ -150,4 +151,26 @@ test('re-running an already completed run does not emit a second delivery', asyn
 
   await executeRun(run.id, { queue })
   expect(await testPrisma.webhookDelivery.count()).toBe(1)
+})
+
+// The test above only proves executeRun's early return, because the second call sees a completed run and
+// stops before the emit guards. Two callers that both load the run while it is still running is what the
+// `result.count > 0` guards exist for, and deleting them makes this case emit twice.
+test('two workers racing the same run emit one delivery, not two', async () => {
+  const f = await createAutomationFixture({ contacts: 1, slug: 'emit-h' })
+  await createEndpoint(f.orgId, { url: 'https://hook.test/in', description: null, events: ['automation.run.stopped'] })
+  const automation = await createAutomation(f.orgId, f.userId, { name: 'Series', trigger: { type: 'event', name: 'order.created' }, steps: [sendStep()], reentry: 'once' })
+  await activateAutomation(f.orgId, automation.id, { queue })
+  // A bounced contact makes executeRun stop the run, which is a conditional update both callers reach.
+  await testPrisma.contact.update({ where: { id: f.contactIds[0] }, data: { status: 'bounced' } })
+  const run = await testPrisma.automationRun.create({
+    data: { organizationId: f.orgId, automationId: automation.id, contactId: f.contactIds[0], stepsSnapshot: [sendStep()], state: 'running' },
+  })
+
+  await Promise.all([executeRun(run.id, { queue }), executeRun(run.id, { queue })])
+
+  expect((await testPrisma.automationRun.findUniqueOrThrow({ where: { id: run.id } })).stopReason).toBe('contact_undeliverable')
+  const rows = await testPrisma.webhookDelivery.findMany({ where: { organizationId: f.orgId } })
+  expect(rows).toHaveLength(1)
+  expect(rows[0].eventType).toBe('automation.run.stopped')
 })
