@@ -11,6 +11,7 @@ const LINKS = [
   { href: '/lists', label: 'Lists' },
   { href: '/campaigns', label: 'Campaigns' },
   { href: '/automations', label: 'Automations' },
+  { href: '/webhooks', label: 'Webhooks' },
   { href: '/events', label: 'Events' },
   { href: '/messages', label: 'Messages' },
   { href: '/suppressions', label: 'Suppressions' },
