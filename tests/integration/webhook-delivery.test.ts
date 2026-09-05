@@ -160,6 +160,7 @@ test('redelivery creates a new pending row with the same payload and leaves the 
   const { f, deliveryId } = await seedDelivery('whd-h')
   const http = recorder(500)
   await expect(deliverWebhook(deliveryId, { fetch: http.fn })).rejects.toThrow()
+  await failDelivery(deliveryId, 'exhausted')
   const q = new MemoryQueue()
   const newId = await redeliver(f.orgId, deliveryId, { queue: q })
   expect(newId).not.toBe(deliveryId)
@@ -183,8 +184,16 @@ test('redelivery refuses another organization', async () => {
   await expect(redeliver(other.orgId, deliveryId, { queue: new MemoryQueue() })).rejects.toThrow()
 })
 
+// The button is hidden for a pending row, so this covers the forged-form case.
+test('redelivery refuses a delivery that is still pending', async () => {
+  const { f, deliveryId } = await seedDelivery('whd-pending-redeliver')
+  await expect(redeliver(f.orgId, deliveryId, { queue: new MemoryQueue() })).rejects.toThrow()
+  expect(await testPrisma.webhookDelivery.count({ where: { organizationId: f.orgId } })).toBe(1)
+})
+
 test('redelivery refuses a delivery whose endpoint is no longer active', async () => {
   const { f, endpoint, deliveryId } = await seedDelivery('whd-disabled-redeliver')
+  await testPrisma.webhookDelivery.update({ where: { id: deliveryId }, data: { state: 'failed' } })
   await testPrisma.webhookEndpoint.update({ where: { id: endpoint.id }, data: { state: 'disabled' } })
   await expect(redeliver(f.orgId, deliveryId, { queue: new MemoryQueue() })).rejects.toThrow()
 })
