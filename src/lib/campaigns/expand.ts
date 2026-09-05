@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/db/prisma'
-import { getQueue, type Queue } from '@/lib/queue/queue'
+import type { Queue } from '@/lib/queue/queue'
 import { createMessage, resolveFrom, SendError } from '@/lib/email/send'
 import { audiencePage } from '@/lib/contacts/audience'
 import { campaignView } from '@/lib/api/views'
@@ -145,7 +145,7 @@ export async function completeCampaignIfDone(campaignId: string): Promise<boolea
   try {
     const sent = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })
     const stats = await getCampaignStats(sent.organizationId, [sent.id])
-    await recordWebhookEvent(sent.organizationId, 'campaign.sent', campaignView(sent, stats.get(sent.id) ?? EMPTY_STATS), { queue: await getQueue() })
+    await recordWebhookEvent(sent.organizationId, 'campaign.sent', campaignView(sent, stats.get(sent.id) ?? EMPTY_STATS), {})
   } catch (err) {
     console.error('Webhook emit failed', err)
   }

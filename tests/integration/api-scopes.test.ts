@@ -1,12 +1,18 @@
-import { beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
 import { createCampaignFixture } from '../helpers/campaign'
 import { createApiKey } from '@/lib/auth/api-keys'
 import { hasScope } from '@/lib/auth/scopes'
+import { MemoryQueue } from '@/lib/queue/memory'
+import { setQueue } from '@/lib/queue/queue'
 import { GET as listEmails, POST as sendEmail } from '@/app/api/v1/emails/route'
 import { GET as listContacts, POST as createContact } from '@/app/api/v1/contacts/route'
 
-beforeEach(resetDatabase)
+beforeEach(async () => {
+  await resetDatabase()
+  setQueue(new MemoryQueue())
+})
+afterEach(() => setQueue(null))
 
 function req(token: string, method: 'GET' | 'POST', url: string, body?: unknown) {
   return new Request(url, {

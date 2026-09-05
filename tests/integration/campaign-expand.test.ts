@@ -1,8 +1,9 @@
-import { beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
 import { createCampaignFixture } from '../helpers/campaign'
 import { FakeSesSender } from '../helpers/fake-ses'
 import { MemoryQueue } from '@/lib/queue/memory'
+import { setQueue } from '@/lib/queue/queue'
 import { cancelCampaign, createCampaign, scheduleCampaign } from '@/lib/campaigns/campaigns'
 import { completeCampaignIfDone, expandCampaign } from '@/lib/campaigns/expand'
 import { handleCampaignSend } from '@/worker/handlers/campaign-send'
@@ -21,7 +22,11 @@ async function scheduled(contacts: number) {
   return c.id
 }
 
-beforeEach(resetDatabase)
+beforeEach(async () => {
+  await resetDatabase()
+  setQueue(new MemoryQueue())
+})
+afterEach(() => setQueue(null))
 
 test('expands into one paced, personalised message per contact and completes after sending', async () => {
   const id = await scheduled(3)
