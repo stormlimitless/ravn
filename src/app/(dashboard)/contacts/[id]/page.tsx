@@ -13,7 +13,7 @@ import { getContact } from '@/lib/contacts/contacts'
 import { listLists } from '@/lib/contacts/lists'
 import { listContactEvents } from '@/lib/events/events'
 import { listRuns } from '@/lib/automations/runs'
-import { parseSteps } from '@/lib/automations/schemas'
+import { stepCountOf } from '@/lib/api/views'
 import { formErrorMessage } from '@/lib/form-errors'
 import { addTagAction, deleteContactAction, removeTagAction, setMembershipAction, unsubscribeAllAction } from '../actions'
 
@@ -131,7 +131,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
                       <TableRow key={r.id}>
                         <TableCell><Link className="underline" href={`/automations/${r.automationId}`}>{r.automation.name}</Link></TableCell>
                         <TableCell><StateBadge value={r.state} /></TableCell>
-                        <TableCell className="text-xs">{Math.min(r.stepIndex, parseSteps(r.stepsSnapshot).length)} of {parseSteps(r.stepsSnapshot).length}</TableCell>
+                        <TableCell className="text-xs">{Math.min(r.stepIndex, stepCountOf(r.stepsSnapshot))} of {stepCountOf(r.stepsSnapshot)}</TableCell>
                         <TableCell className="text-xs">{r.state === 'running' && r.nextAt ? r.nextAt.toLocaleString() : '—'}</TableCell>
                         <TableCell className="text-xs text-muted-foreground">{r.stopReason ?? r.error ?? ''}</TableCell>
                       </TableRow>

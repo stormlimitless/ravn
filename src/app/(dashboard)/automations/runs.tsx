@@ -6,7 +6,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/ca
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EMPTY_RUN_COUNTS, getRunCounts } from '@/lib/automations/automations'
 import { listRuns } from '@/lib/automations/runs'
-import { parseSteps } from '@/lib/automations/schemas'
+import { stepCountOf } from '@/lib/api/views'
 
 const STATES: RunState[] = ['running', 'completed', 'stopped', 'failed']
 
@@ -46,7 +46,7 @@ export async function AutomationRuns({ organizationId, automation, state, cursor
           <TableHeader><TableRow><TableHead>Contact</TableHead><TableHead>State</TableHead><TableHead>Step</TableHead><TableHead>Next</TableHead><TableHead>Started</TableHead><TableHead>Finished</TableHead><TableHead>Reason</TableHead></TableRow></TableHeader>
           <TableBody>
             {page.items.map((r) => {
-              const stepCount = parseSteps(r.stepsSnapshot).length
+              const stepCount = stepCountOf(r.stepsSnapshot)
               return (
               <TableRow key={r.id}>
                 <TableCell><Link className="underline" href={`/contacts/${r.contact.id}`}>{r.contact.email}</Link></TableCell>
