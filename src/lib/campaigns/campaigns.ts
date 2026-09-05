@@ -8,6 +8,7 @@ import { resolveFrom, SendError } from '@/lib/email/send'
 import { normalizeEmail } from '@/lib/email/suppression'
 import { countAudience } from '@/lib/contacts/audience'
 import { campaignContext, ensureUnsubscribeLink } from './content'
+import { CAMPAIGN_SEND_EXPIRY_SECONDS } from './expand'
 import { SAMPLE_CONTACT } from './sample'
 
 export const CampaignInputSchema = z
@@ -136,7 +137,7 @@ export async function scheduleCampaign(organizationId: string, id: string, sched
   if (claimed.count === 0) throw new CampaignError('invalid_state', 'Only drafts can be scheduled.')
   const singletonKey = `${id}:${scheduledAt.toISOString()}`
   try {
-    await deps.queue.enqueue('campaign.send', { campaignId: id }, { startAfter: scheduledAt, singletonKey })
+    await deps.queue.enqueue('campaign.send', { campaignId: id }, { startAfter: scheduledAt, singletonKey, expireInSeconds: CAMPAIGN_SEND_EXPIRY_SECONDS })
   } catch (err) {
     await prisma.campaign.updateMany({
       where: { id, organizationId, state: 'scheduled' },

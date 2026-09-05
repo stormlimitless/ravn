@@ -36,7 +36,7 @@ test('scheduling validates, snapshots template content and enqueues a delayed si
   const at = new Date(Date.now() + 3_600_000)
   const scheduled = await scheduleCampaign(f.orgId, c.id, at, { queue })
   expect(scheduled).toMatchObject({ state: 'scheduled', scheduledAt: at, html: '<p>Promo for {{contact.email}}</p>', text: 'Promo {{contact.email}}', templateVersionId: template.currentVersion.id })
-  expect(queue.jobs).toEqual([{ name: 'campaign.send', data: { campaignId: c.id }, options: { startAfter: at, singletonKey: `${c.id}:${at.toISOString()}` } }])
+  expect(queue.jobs).toEqual([{ name: 'campaign.send', data: { campaignId: c.id }, options: { startAfter: at, singletonKey: `${c.id}:${at.toISOString()}`, expireInSeconds: 6 * 3600 } }])
   await expect(updateCampaign(f.orgId, c.id, base())).rejects.toMatchObject({ code: 'invalid_state' })
   expect(await getCampaign(f.orgId, c.id)).toMatchObject({ html: scheduled.html, text: scheduled.text, templateVersionId: scheduled.templateVersionId })
   await expect(scheduleCampaign(f.orgId, c.id, at, { queue })).rejects.toMatchObject({ code: 'invalid_state' })
