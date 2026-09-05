@@ -33,6 +33,36 @@ test('accepts a public URL and rejects loopback, link-local and private literals
   }
 })
 
+// Each of these spells a loopback, link-local or unspecified address in a form the first version of the
+// guard let through: a trailing dot skipped the name comparison, and an IPv4-mapped or compressed literal
+// skipped the IPv6 branch entirely.
+test('rejects the alternative spellings of a private address', () => {
+  for (const url of [
+    'http://localhost./hook',
+    'http://127.0.0.1./hook',
+    'http://LOCALHOST/hook',
+    'http://[::ffff:127.0.0.1]/',
+    'http://[::ffff:169.254.169.254]/',
+    'http://[::ffff:7f00:1]/',
+    'http://[::]/',
+    'http://[0:0:0:0:0:0:0:1]/',
+    'http://[fe80::1]/',
+    'http://[fd00::1]/',
+    'http://user@127.0.0.1/hook',
+    'http://0.0.0.0/',
+  ]) {
+    expect(parseUrl(url).success, url).toBe(false)
+  }
+})
+
+// The guard has to stay off legitimate targets: a public IPv6 host and an address that merely starts with
+// digits close to a private range are both fine.
+test('accepts public literals that sit near the private ranges', () => {
+  for (const url of ['http://[2001:db8::1]/', 'http://172.32.0.1/', 'http://11.0.0.1/', 'http://192.169.1.1/', 'https://localhost.example.test/hook']) {
+    expect(parseUrl(url).success, url).toBe(true)
+  }
+})
+
 test('names the escape hatch in the message', () => {
   const parsed = parseUrl('http://127.0.0.1/hook')
   expect(parsed.success).toBe(false)
