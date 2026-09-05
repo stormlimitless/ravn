@@ -27,8 +27,14 @@ The `message.*` types mirror the SES events described under "Events" in
 a rendering failure, one for each entry in a message's event timeline, plus
 `message.unsubscribe` for a click on the unsubscribe link. `campaign.sent`
 fires once, when a campaign finishes sending. The three `automation.run.*`
-types fire when a run stops, whether it completed its steps, failed, or was
-stopped for one of the reasons described in `automations.md`.
+types fire when a run stops on its own: it completed its steps, it failed, or
+it was stopped because the contact became undeliverable or unsubscribed.
+Archiving an automation is the exception. It stops every running run at once,
+as a bulk operation, and raises no `automation.run.stopped` for them: an
+automation with a thousand runs in flight would otherwise turn one click into
+a thousand deliveries per subscribed endpoint. If you archive automations and
+care about their runs, read the run state through
+`GET /api/v1/automations/{id}/runs` instead.
 
 ## Payload
 
@@ -109,9 +115,12 @@ and the error text reach the dashboard and the API; reading the body itself
 means querying the database. Each failure is also counted against the
 endpoint; after twenty consecutive failures the endpoint is disabled
 automatically and stops receiving new deliveries until you re-enable it
-from the dashboard. A delivery already in flight when the endpoint reaches
-that count still finishes; only new deliveries are held back once the
-endpoint is disabled.
+from the dashboard. A delivery whose HTTP request had already started when
+the endpoint crossed that count finishes normally, but one still waiting on
+the queue is not: when a worker picks it up it finds the endpoint disabled
+and marks the delivery failed with `endpoint_disabled` rather than sending
+it. Re-enabling the endpoint does not resend those; it only lets new
+deliveries through.
 
 Two sweeps recover deliveries the retry mechanism alone would not reach.
 One re-enqueues a delivery that was written to the database but never made

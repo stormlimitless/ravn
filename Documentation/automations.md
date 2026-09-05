@@ -70,7 +70,9 @@ footer.
 
 Pausing an automation freezes its runs where they are; resuming re-enqueues
 the ones whose wait has ended. Archiving stops every running run with
-`automation_archived`. Deleting a contact deletes its events and runs.
+`automation_archived`; that stop is a bulk operation and raises no
+`automation.run.stopped` webhook, unlike every other way a run ends. Deleting
+a contact deletes its events and runs.
 
 ## Crash safety
 
