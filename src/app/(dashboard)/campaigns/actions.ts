@@ -1,0 +1,111 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { z } from 'zod'
+import { requireOrg } from '@/lib/auth/current-user'
+import { CampaignError, CampaignInputSchema, cancelCampaign, createCampaign, getCampaign, resolveCampaignContent, scheduleCampaign, updateCampaign } from '@/lib/campaigns/campaigns'
+import { campaignContext, ensureUnsubscribeLink } from '@/lib/campaigns/content'
+import { SAMPLE_CONTACT } from '@/lib/campaigns/sample'
+import { countAudience } from '@/lib/contacts/audience'
+import { getListById } from '@/lib/contacts/lists'
+import { createMessage, SendError } from '@/lib/email/send'
+import { getQueue } from '@/lib/queue/queue'
+
+export type FormState = { error?: string; ok?: boolean }
+
+const Fields = z.object({
+  id: z.string().optional(),
+  name: z.string().min(1, 'Enter a name').max(200),
+  subject: z.string().min(1, 'Enter a subject').max(998),
+  from: z.email('Enter a valid from address'),
+  fromName: z.string().max(100).optional(),
+  replyTo: z.union([z.email('Enter a valid reply-to address'), z.literal('')]).optional(),
+  listId: z.string().min(1, 'Choose a list'),
+  tagFilter: z.string().max(64).optional(),
+  contentMode: z.enum(['html', 'template']),
+  templateId: z.string().optional(),
+  html: z.string().optional(),
+  text: z.string().optional(),
+  intent: z.enum(['save', 'send', 'schedule']),
+  scheduledAtIso: z.string().optional(),
+})
+
+export async function saveCampaignAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { org, user } = await requireOrg()
+  const parsed = Fields.safeParse(Object.fromEntries(formData))
+  if (!parsed.success) return { error: parsed.error.issues[0].message }
+  const v = parsed.data
+  const input = CampaignInputSchema.safeParse({
+    name: v.name,
+    subject: v.subject,
+    from: v.from,
+    fromName: v.fromName?.trim() || null,
+    replyTo: v.replyTo || null,
+    listId: v.listId,
+    tagFilter: v.tagFilter?.trim() || null,
+    templateId: v.contentMode === 'template' ? v.templateId || null : null,
+    html: v.contentMode === 'html' ? v.html || null : null,
+    text: v.contentMode === 'html' ? v.text || null : null,
+  })
+  if (!input.success) return { error: input.error.issues[0].message }
+
+  let id = v.id ?? ''
+  let error: string | undefined
+  try {
+    id = id ? (await updateCampaign(org.id, id, input.data)).id : (await createCampaign(org.id, user.id, input.data)).id
+    if (v.intent !== 'save') {
+      const at = v.intent === 'send' ? new Date() : new Date(v.scheduledAtIso ?? '')
+      if (Number.isNaN(at.getTime())) throw new CampaignError('invalid_schedule', 'Choose a date and time to schedule.')
+      await scheduleCampaign(org.id, id, at, { queue: await getQueue() })
+    }
+  } catch (err) {
+    if (!(err instanceof CampaignError)) throw err
+    error = err.message
+  }
+  revalidatePath('/campaigns')
+  if (id) revalidatePath(`/campaigns/${id}`)
+  if (error && !v.id && id) redirect(`/campaigns/${id}?error=${encodeURIComponent(error)}`)
+  if (error) return { error }
+  if (v.intent !== 'save' || !v.id) redirect(`/campaigns/${id}`)
+  return { ok: true }
+}
+
+export async function sendCampaignTestAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { org } = await requireOrg()
+  const to = z.email().safeParse(String(formData.get('to') ?? '').trim())
+  if (!to.success) return { error: 'Enter a valid email address.' }
+  const campaign = await getCampaign(org.id, String(formData.get('id')))
+  if (!campaign) return { error: 'Campaign not found.' }
+  try {
+    const source = ensureUnsubscribeLink(await resolveCampaignContent(org.id, campaign))
+    await createMessage(
+      org.id,
+      { to: [to.data], from: campaign.from, fromName: campaign.fromName ?? undefined, replyTo: campaign.replyTo ?? undefined, subject: source.subject, html: source.html, text: source.text ?? undefined, data: campaignContext(SAMPLE_CONTACT, campaign).data, tags: ['campaign-test', campaign.id] },
+      { queue: await getQueue() },
+    )
+  } catch (err) {
+    if (err instanceof SendError || err instanceof CampaignError) return { error: err.message }
+    throw err
+  }
+  return { ok: true }
+}
+
+export async function audienceCountAction(listId: string, tagFilter: string): Promise<number | null> {
+  const { org } = await requireOrg()
+  const list = await getListById(org.id, listId)
+  if (!list) return null
+  return countAudience({ organizationId: org.id, listId: list.id, tagFilter: tagFilter.trim() || null })
+}
+
+export async function cancelCampaignAction(formData: FormData) {
+  const { org } = await requireOrg()
+  const id = String(formData.get('id'))
+  try {
+    await cancelCampaign(org.id, id)
+  } catch (err) {
+    if (!(err instanceof CampaignError)) throw err
+  }
+  revalidatePath('/campaigns')
+  revalidatePath(`/campaigns/${id}`)
+}

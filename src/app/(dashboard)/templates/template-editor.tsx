@@ -1,48 +1,32 @@
 'use client'
 
-import { useActionState, useEffect, useState } from 'react'
+import { useActionState, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { LivePreview } from '@/components/live-preview'
 import { createTemplateAction, deleteTemplateAction, sendTestAction, updateTemplateAction, type FormState } from './actions'
 
 type Initial = { slug: string; name: string; subject: string; html: string; text: string; sampleData: string }
 type Version = { version: number; subject: string; createdAt: string }
-type Preview = { subject: string; html: string; text: string; warnings: string[] } | { error: string } | null
+
+function parseSample(raw: string): Record<string, unknown> | null {
+  if (!raw.trim()) return {}
+  try {
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
 
 export function TemplateEditor({ mode, initial, versions = [] }: { mode: 'create' | 'edit'; initial: Initial; versions?: Version[] }) {
   const [form, setForm] = useState(initial)
-  const [preview, setPreview] = useState<Preview>(null)
   const [state, action, pending] = useActionState<FormState, FormData>(mode === 'create' ? createTemplateAction : updateTemplateAction, {})
   const [testState, testAction, testPending] = useActionState<FormState, FormData>(sendTestAction, {})
-
-  useEffect(() => {
-    const controller = new AbortController()
-    const handle = setTimeout(async () => {
-      let data: unknown = {}
-      try {
-        data = form.sampleData.trim() ? JSON.parse(form.sampleData) : {}
-      } catch {
-        if (!controller.signal.aborted) setPreview({ error: 'Sample data is not valid JSON.' })
-        return
-      }
-      try {
-        const res = await fetch('/api/internal/templates/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subject: form.subject, html: form.html, text: form.text || null, data }), signal: controller.signal })
-        const body = await res.json()
-        if (!controller.signal.aborted) setPreview(body)
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') return
-        if (!controller.signal.aborted) setPreview({ error: 'Preview request failed.' })
-      }
-    }, 400)
-    return () => {
-      clearTimeout(handle)
-      controller.abort()
-    }
-  }, [form.subject, form.html, form.text, form.sampleData])
+  const sample = useMemo(() => parseSample(form.sampleData), [form.sampleData])
 
   const field = (key: keyof Initial) => ({ value: form[key], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [key]: e.target.value }) })
 
@@ -65,23 +49,7 @@ export function TemplateEditor({ mode, initial, versions = [] }: { mode: 'create
       </form>
 
       <div className="space-y-4">
-        <Tabs defaultValue="html">
-          <TabsList><TabsTrigger value="html">Preview</TabsTrigger><TabsTrigger value="text">Text</TabsTrigger></TabsList>
-          <TabsContent value="html">
-            {preview && 'error' in preview ? (
-              <p className="text-sm text-destructive">{preview.error}</p>
-            ) : (
-              <>
-                <p className="text-sm mb-2"><span className="text-muted-foreground">Subject:</span> {preview?.subject}</p>
-                <iframe title="preview" sandbox="" srcDoc={preview?.html ?? ''} className="w-full h-[520px] rounded border bg-white" />
-              </>
-            )}
-          </TabsContent>
-          <TabsContent value="text"><pre className="text-xs whitespace-pre-wrap rounded border p-3 h-[560px] overflow-auto">{preview && 'text' in preview ? preview.text : ''}</pre></TabsContent>
-        </Tabs>
-        {preview && 'warnings' in preview && preview.warnings.length > 0 && (
-          <ul className="text-xs text-amber-700 list-disc pl-4">{preview.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
-        )}
+        {sample ? <LivePreview subject={form.subject} html={form.html} text={form.text || null} data={sample} /> : <p className="text-sm text-destructive">Sample data is not valid JSON.</p>}
 
         {mode === 'edit' && (
           <div className="space-y-4 border-t pt-4">
