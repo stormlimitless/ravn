@@ -5,8 +5,7 @@ Self-hosted email platform on Amazon SES.
 Send transactional email from your application with one HTTP call, keep
 templates in one place, and see per message what SES did with it: delivered,
 bounced, complained, opened, clicked. Hard bounces and complaints go on a
-suppression list automatically so you stop sending to them. Marketing
-campaigns and automations are planned on top of the same engine.
+suppression list automatically so you stop sending to them. Import contacts, keep them in lists, and send paced campaigns with one-click unsubscribe from the same engine. Automations are planned next.
 
 ## Quick start
 
@@ -27,7 +26,7 @@ All endpoints live under `/api/v1` and take the API key as a bearer token.
 
     POST   /emails                  send one email (template or raw html)
     POST   /emails/batch            send up to 100
-    GET    /emails                  list, filter by state, recipient, tag, date
+    GET    /emails                  list, filter by state, recipient, tag, campaign, date
     GET    /emails/{id}             message with its event timeline
     GET    /templates               list templates
     POST   /templates               create
@@ -38,6 +37,17 @@ All endpoints live under `/api/v1` and take the API key as a bearer token.
     POST   /suppressions            add
     DELETE /suppressions/{email}    remove
     GET    /identities              verified domains and addresses
+    POST   /contacts                upsert a contact by email (attributes, tags, lists)
+    GET    /contacts                list, filter by email, tag, list, status
+    GET    /contacts/{id}           contact with list memberships
+    DELETE /contacts/{id}           delete
+    POST   /contacts/{id}/unsubscribe  from one list or from everything
+    GET    /lists                   lists with subscriber counts
+    POST   /lists                   create
+    POST   /lists/{slug}/contacts   subscribe an email (creates the contact)
+    DELETE /lists/{slug}/contacts/{contactId}  unsubscribe
+    GET    /campaigns               campaigns with delivery, open, click and bounce stats
+    GET    /campaigns/{id}          one campaign
 
 Errors are `{ "error": { "code": "...", "message": "..." } }`.
 
