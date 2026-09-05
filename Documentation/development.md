@@ -56,6 +56,20 @@ when clicked from the message detail page.
 The Playwright campaign spec runs `e2e/helpers/run-jobs.ts` in place of the
 worker, with an in-process fake SES sender.
 
+## Automations locally
+
+Record an event with an API key:
+
+    curl -X POST http://localhost:3000/api/v1/events \
+      -H "Authorization: Bearer ravn_live_..." \
+      -H "Content-Type: application/json" \
+      -d '{"email":"contact0@example.com","name":"order.created","properties":{"total":42}}'
+
+The worker executes runs as they come due. The Playwright helper
+`e2e/helpers/run-jobs.ts` runs due automation steps in place of the worker;
+pass `--skip-waits` to move every waiting run to "due now" so a wait step
+can be walked without waiting for it.
+
 ## Layout
 
     src/app        Next.js routes (dashboard, api/v1, api/ses)

@@ -46,6 +46,17 @@ apart from the List-Unsubscribe headers and a per-message `startAfter` computed
 from the organization's send-slot cursor. See `campaigns.md` for the
 lifecycle, pacing and unsubscribe details.
 
+## Automations
+
+This is a different kind of event from the SES delivery events above:
+`Event` rows are application events, recorded through `POST /api/v1/events`
+about what a contact did, not what SES did with a message. An automation's
+trigger (an event name or a list subscription) creates a run per contact
+with a snapshot of the steps; the worker executes runs as `automation.step`
+jobs, scheduling waits with `startAfter` and creating messages through the
+same `createMessage` as everything else. See `automations.md` for the stop
+rules and crash handling.
+
 ## Tenancy
 
 Every tenant table carries `organizationId`, and every function in `src/lib`
