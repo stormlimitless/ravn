@@ -10,6 +10,8 @@ const LINKS = [
   { href: '/contacts', label: 'Contacts' },
   { href: '/lists', label: 'Lists' },
   { href: '/campaigns', label: 'Campaigns' },
+  { href: '/automations', label: 'Automations' },
+  { href: '/events', label: 'Events' },
   { href: '/messages', label: 'Messages' },
   { href: '/suppressions', label: 'Suppressions' },
   { href: '/api-keys', label: 'API keys' },
