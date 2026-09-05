@@ -38,10 +38,14 @@ test('GET shows the list name and never the email; invalid token is 404', async 
 })
 
 test('POST list scope unsubscribes the membership only and records one event', async () => {
+  const secondList = await testPrisma.list.create({ data: { organizationId: f.orgId, name: 'VIP', slug: 'vip' } })
+  await testPrisma.listMembership.create({ data: { organizationId: f.orgId, contactId: f.contactIds[0], listId: secondList.id } })
   const res = await call('POST', token, 'List-Unsubscribe=One-Click')
   expect(res.status).toBe(200)
   const membership = await testPrisma.listMembership.findUniqueOrThrow({ where: { contactId_listId: { contactId: f.contactIds[0], listId: f.listId } } })
   expect(membership.status).toBe('unsubscribed')
+  const otherMembership = await testPrisma.listMembership.findUniqueOrThrow({ where: { contactId_listId: { contactId: f.contactIds[0], listId: secondList.id } } })
+  expect(otherMembership.status).toBe('subscribed')
   expect((await testPrisma.contact.findUniqueOrThrow({ where: { id: f.contactIds[0] } })).status).toBe('active')
   expect(await testPrisma.messageEvent.count({ where: { type: 'unsubscribe' } })).toBe(1)
   expect((await call('POST', token, 'scope=list')).status).toBe(200)
@@ -49,8 +53,13 @@ test('POST list scope unsubscribes the membership only and records one event', a
 })
 
 test('POST all scope also marks the contact unsubscribed and works without a message', async () => {
+  const secondList = await testPrisma.list.create({ data: { organizationId: f.orgId, name: 'VIP', slug: 'vip' } })
+  await testPrisma.listMembership.create({ data: { organizationId: f.orgId, contactId: f.contactIds[0], listId: secondList.id } })
   expect((await call('POST', token, 'scope=all')).status).toBe(200)
   expect((await testPrisma.contact.findUniqueOrThrow({ where: { id: f.contactIds[0] } })).status).toBe('unsubscribed')
+  const memberships = await testPrisma.listMembership.findMany({ where: { contactId: f.contactIds[0] } })
+  expect(memberships).toHaveLength(2)
+  expect(memberships.every((m) => m.status === 'unsubscribed')).toBe(true)
   const noMessage = signUnsubscribeToken({ contactId: f.contactIds[1], listId: f.listId, campaignId })
   expect(await applyUnsubscribe(noMessage, 'all')).toEqual({ ok: true, listName: 'News' })
   expect((await testPrisma.contact.findUniqueOrThrow({ where: { id: f.contactIds[1] } })).status).toBe('unsubscribed')

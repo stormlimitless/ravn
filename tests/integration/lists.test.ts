@@ -69,3 +69,11 @@ test('resubscribeToList flips an unsubscribed membership back', async () => {
   expect(m.status).toBe('subscribed')
   expect(m.unsubscribedAt).toBeNull()
 })
+
+test('resubscribeToList refuses a contact from another organization', async () => {
+  const list = await createList(orgId, { name: 'News' })
+  const other = await createTestOrg({ slug: 'other', email: 'o@example.com' })
+  const contact = await testPrisma.contact.create({ data: { organizationId: other.org.id, email: 'a@x.io' } })
+  await resubscribeToList(orgId, contact.id, list.id)
+  expect(await testPrisma.listMembership.findUnique({ where: { contactId_listId: { contactId: contact.id, listId: list.id } } })).toBeNull()
+})

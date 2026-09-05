@@ -34,8 +34,12 @@ test('upsert never flips an unsubscribed membership back', async () => {
   const detail = await getContact(orgId, contact.id)
   expect(detail?.memberships[0].status).toBe('unsubscribed')
   expect(await unsubscribeContact(orgId, contact.id, { listSlug: 'nope' })).toBe('list_not_found')
+  await upsertContact(orgId, { email: 'a@x.io', lists: ['vip'] })
   expect(await unsubscribeContact(orgId, contact.id)).toBe('ok')
   expect((await getContact(orgId, contact.id))?.status).toBe('unsubscribed')
+  const memberships = (await getContact(orgId, contact.id))?.memberships ?? []
+  expect(memberships).toHaveLength(2)
+  expect(memberships.every((m) => m.status === 'unsubscribed')).toBe(true)
   expect(await unsubscribeContact(orgId, 'missing')).toBe('not_found')
 })
 
