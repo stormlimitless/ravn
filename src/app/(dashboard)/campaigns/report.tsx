@@ -1,0 +1,94 @@
+import Link from 'next/link'
+import type { Campaign } from '@prisma/client'
+import { StateBadge } from '@/components/state-badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { prisma } from '@/lib/db/prisma'
+import { cursorPage } from '@/lib/api/pagination'
+import { EMPTY_STATS, getCampaignStats, percent } from '@/lib/campaigns/stats'
+import { getListById } from '@/lib/contacts/lists'
+import { cancelCampaignAction } from './actions'
+
+const PAGE = 50
+
+function Stat({ label, value, sub }: { label: string; value: number | string; sub?: string }) {
+  return <Card><CardHeader className="pb-2"><CardDescription>{label}</CardDescription><CardTitle className="text-3xl tabular-nums">{value}</CardTitle></CardHeader>{sub && <CardContent className="text-xs text-muted-foreground">{sub}</CardContent>}</Card>
+}
+
+export async function CampaignReport({ organizationId, campaign, cursor }: { organizationId: string; campaign: Campaign; cursor?: string }) {
+  const [statsMap, list] = await Promise.all([getCampaignStats(organizationId, [campaign.id]), getListById(organizationId, campaign.listId)])
+  const s = statsMap.get(campaign.id) ?? EMPTY_STATS
+  let cursorValid = true
+  if (cursor) cursorValid = !!(await prisma.campaignRecipient.findFirst({ where: { id: cursor, campaignId: campaign.id, organizationId }, select: { id: true } }))
+  const rows = !cursorValid
+    ? []
+    : await prisma.campaignRecipient.findMany({
+        where: { campaignId: campaign.id, organizationId },
+        include: { contact: { select: { id: true, email: true } }, message: { select: { id: true, state: true, error: true } } },
+        orderBy: { id: 'asc' },
+        take: PAGE + 1,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      })
+  const page = cursorPage(rows, PAGE)
+  const canCancel = campaign.state === 'scheduled' || campaign.state === 'sending'
+
+  return (
+    <div className="space-y-8">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Stat label="Recipients" value={campaign.recipientCount} sub={campaign.skippedCount > 0 ? `${campaign.skippedCount} skipped` : undefined} />
+        <Stat label="Sent" value={s.sent} sub={s.queued > 0 ? `${s.queued} queued` : undefined} />
+        <Stat label="Delivered" value={s.delivered} sub={percent(s.delivered, s.sent)} />
+        <Stat label="Opened" value={s.opened} sub={percent(s.opened, s.sent)} />
+        <Stat label="Clicked" value={s.clicked} sub={percent(s.clicked, s.sent)} />
+        <Stat label="Bounced" value={s.bounced} sub={percent(s.bounced, s.sent)} />
+        <Stat label="Complaints" value={s.complained} sub={percent(s.complained, s.sent)} />
+        <Stat label="Unsubscribed" value={s.unsubscribed} sub={percent(s.unsubscribed, s.sent)} />
+      </div>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Details</CardTitle></CardHeader>
+        <CardContent className="text-sm grid grid-cols-[120px_1fr] gap-y-1">
+          <span className="text-muted-foreground">Subject</span><span>{campaign.subject}</span>
+          <span className="text-muted-foreground">From</span><span>{campaign.fromName ? `${campaign.fromName} <${campaign.from}>` : campaign.from}</span>
+          <span className="text-muted-foreground">List</span><span>{list ? <Link className="underline" href={`/lists/${list.slug}`}>{list.name}</Link> : '—'}{campaign.tagFilter && <span className="text-muted-foreground"> · tag {campaign.tagFilter}</span>}</span>
+          {campaign.scheduledAt && <><span className="text-muted-foreground">Scheduled</span><span>{campaign.scheduledAt.toLocaleString()}</span></>}
+          {campaign.startedAt && <><span className="text-muted-foreground">Started</span><span>{campaign.startedAt.toLocaleString()}</span></>}
+          {campaign.completedAt && <><span className="text-muted-foreground">{campaign.state === 'cancelled' ? 'Cancelled' : 'Completed'}</span><span>{campaign.completedAt.toLocaleString()}</span></>}
+          {s.failed > 0 && <><span className="text-muted-foreground">Failed</span><span><Link className="underline" href={`/messages?campaign=${campaign.id}&state=failed`}>{s.failed} messages</Link></span></>}
+        </CardContent>
+      </Card>
+
+      {canCancel && (
+        <form action={cancelCampaignAction}>
+          <input type="hidden" name="id" value={campaign.id} />
+          <Button type="submit" variant="outline" className="text-destructive">{campaign.state === 'sending' ? 'Cancel remaining sends' : 'Cancel campaign'}</Button>
+        </form>
+      )}
+
+      <div>
+        <h2 className="text-sm font-medium text-muted-foreground mb-2">Recipients</h2>
+        {page.items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{campaign.state === 'scheduled' ? 'Recipients are resolved when sending starts.' : 'No recipients.'}</p>
+        ) : (
+          <Table>
+            <TableHeader><TableRow><TableHead>Contact</TableHead><TableHead>State</TableHead><TableHead>Detail</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {page.items.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell><Link className="underline" href={`/contacts/${r.contact.id}`}>{r.contact.email}</Link></TableCell>
+                  <TableCell>{r.message ? <StateBadge value={r.message.state} /> : <StateBadge value="failed" />}</TableCell>
+                  <TableCell className="text-xs">
+                    {r.message ? <Link className="underline" href={`/messages/${r.message.id}`}>message</Link> : <span className="text-destructive">{r.error ?? 'skipped'}</span>}
+                    {r.message?.error && <span className="ml-2 text-destructive">{r.message.error}</span>}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        {page.nextCursor && <div className="mt-4"><Link href={`/campaigns/${campaign.id}?cursor=${page.nextCursor}`}><Button variant="outline">Next page</Button></Link></div>}
+      </div>
+    </div>
+  )
+}

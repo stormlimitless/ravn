@@ -24,7 +24,7 @@ function parseDayEnd(value: string | undefined): Date | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date
 }
 
-export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ state?: string; to?: string; tag?: string; since?: string; until?: string; cursor?: string }> }) {
+export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ state?: string; to?: string; tag?: string; since?: string; until?: string; cursor?: string; campaign?: string }> }) {
   const { org } = await requireOrg()
   const q = await searchParams
   const since = parseDayStart(q.since)
@@ -35,6 +35,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     ...(q.to ? { to: { has: q.to.toLowerCase() } } : {}),
     ...(q.tag ? { tags: { has: q.tag } } : {}),
     ...(since || until ? { createdAt: { ...(since ? { gte: since } : {}), ...(until ? { lte: until } : {}) } } : {}),
+    ...(q.campaign ? { campaignId: q.campaign } : {}),
   }
   let cursorValid = true
   if (q.cursor) {
@@ -52,13 +53,14 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       })
   const page = cursorPage(rows, PAGE)
   const items = page.items
-  const carry = { ...(q.state ? { state: q.state } : {}), ...(q.to ? { to: q.to } : {}), ...(q.tag ? { tag: q.tag } : {}), ...(q.since ? { since: q.since } : {}), ...(q.until ? { until: q.until } : {}) }
+  const carry = { ...(q.state ? { state: q.state } : {}), ...(q.to ? { to: q.to } : {}), ...(q.tag ? { tag: q.tag } : {}), ...(q.since ? { since: q.since } : {}), ...(q.until ? { until: q.until } : {}), ...(q.campaign ? { campaign: q.campaign } : {}) }
   const nextHref = page.nextCursor ? `/messages?${new URLSearchParams({ ...carry, cursor: page.nextCursor })}` : null
 
   return (
     <>
       <PageHeader title="Messages" />
       <form className="flex flex-wrap gap-2 mb-4">
+        {q.campaign && <input type="hidden" name="campaign" value={q.campaign} />}
         <select name="state" defaultValue={q.state ?? ''} className="h-9 rounded-md border bg-background px-2 text-sm">
           <option value="">Any state</option>
           {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
