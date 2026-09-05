@@ -30,8 +30,11 @@ test('GET shows the list name and never the email; invalid token is 404', async 
   expect(html).toContain('News')
   expect(html).not.toContain('c0@x.io')
   expect((await call('GET', 'nope')).status).toBe(404)
-  const foreign = signUnsubscribeToken({ contactId: f.contactIds[0], listId: 'other-list', campaignId })
+  const other = await createCampaignFixture({ slug: 'other' })
+  const foreign = signUnsubscribeToken({ contactId: f.contactIds[0], listId: other.listId, campaignId })
   expect((await call('GET', foreign)).status).toBe(404)
+  expect((await call('POST', foreign, 'scope=all')).status).toBe(404)
+  expect((await testPrisma.contact.findUniqueOrThrow({ where: { id: f.contactIds[0] } })).status).toBe('active')
 })
 
 test('POST list scope unsubscribes the membership only and records one event', async () => {
