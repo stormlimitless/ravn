@@ -28,11 +28,18 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const available = lists.filter((l) => !memberOf.has(l.id))
   const attributes = Object.entries(contact.attributes as Record<string, unknown>)
   const name = [contact.firstName, contact.lastName].filter(Boolean).join(' ')
+  const active = contact.status === 'active'
 
   return (
     <>
       <PageHeader title={contact.email} description={name || 'No name'} actions={<StateBadge value={contact.status} />} />
       {q.error && <Alert variant="destructive" className="mb-4"><AlertTitle>Error</AlertTitle><AlertDescription>{formErrorMessage(q.error)}</AlertDescription></Alert>}
+      {!active && (
+        <Alert className="mb-4">
+          <AlertTitle>Excluded from campaigns</AlertTitle>
+          <AlertDescription>This contact is {contact.status}. Unsubscribed, bounced and complained contacts never receive campaigns, so they cannot be added to a list.</AlertDescription>
+        </Alert>
+      )}
       <div className="grid xl:grid-cols-[1fr_360px] gap-6">
         <div className="space-y-6">
           <Card>
@@ -48,19 +55,21 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
                         <TableCell><StateBadge value={m.status} /></TableCell>
                         <TableCell className="text-xs">{(m.status === 'subscribed' ? m.subscribedAt : m.unsubscribedAt ?? m.subscribedAt).toLocaleDateString()}</TableCell>
                         <TableCell className="text-right">
-                          <form action={setMembershipAction}>
-                            <input type="hidden" name="id" value={contact.id} />
-                            <input type="hidden" name="listId" value={m.listId} />
-                            <input type="hidden" name="action" value={m.status === 'subscribed' ? 'unsubscribe' : 'subscribe'} />
-                            <Button size="sm" variant="ghost" type="submit">{m.status === 'subscribed' ? 'Unsubscribe' : 'Subscribe'}</Button>
-                          </form>
+                          {(m.status === 'subscribed' || active) && (
+                            <form action={setMembershipAction}>
+                              <input type="hidden" name="id" value={contact.id} />
+                              <input type="hidden" name="listId" value={m.listId} />
+                              <input type="hidden" name="action" value={m.status === 'subscribed' ? 'unsubscribe' : 'subscribe'} />
+                              <Button size="sm" variant="ghost" type="submit">{m.status === 'subscribed' ? 'Unsubscribe' : 'Subscribe'}</Button>
+                            </form>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               )}
-              {available.length > 0 && (
+              {active && available.length > 0 && (
                 <form action={setMembershipAction} className="flex gap-2">
                   <input type="hidden" name="id" value={contact.id} />
                   <input type="hidden" name="action" value="subscribe" />
@@ -140,7 +149,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
           <Card>
             <CardHeader><CardTitle className="text-base">Actions</CardTitle></CardHeader>
             <CardContent className="space-y-2">
-              {contact.status === 'active' && (
+              {active && (
                 <form action={unsubscribeAllAction}><input type="hidden" name="id" value={contact.id} /><Button type="submit" variant="outline" size="sm" className="w-full">Unsubscribe from everything</Button></form>
               )}
               <form action={deleteContactAction}><input type="hidden" name="id" value={contact.id} /><Button type="submit" variant="ghost" size="sm" className="w-full text-destructive">Delete contact</Button></form>

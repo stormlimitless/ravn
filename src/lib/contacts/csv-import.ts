@@ -145,6 +145,24 @@ export async function startImport(organizationId: string, importId: string, opts
   return prisma.contactImport.findUniqueOrThrow({ where: { id: importId } })
 }
 
+// An upload whose mapping step was never finished keeps a CSV of contact data on disk forever, so it is dropped and the row closed.
+export async function cleanupAbandonedImports(organizationId: string, olderThan = 24 * 3600_000): Promise<number> {
+  const rows = await prisma.contactImport.findMany({
+    where: { organizationId, state: 'uploaded', createdAt: { lt: new Date(Date.now() - olderThan) } },
+    select: { id: true },
+  })
+  let cleaned = 0
+  for (const row of rows) {
+    await rm(importFilePath(row.id), { force: true })
+    const updated = await prisma.contactImport.updateMany({
+      where: { id: row.id, state: 'uploaded' },
+      data: { state: 'failed', finishedAt: new Date(), errors: [{ row: 0, reason: 'abandoned before start' }] as unknown as Prisma.InputJsonValue },
+    })
+    cleaned += updated.count
+  }
+  return cleaned
+}
+
 export async function runImport(importId: string): Promise<void> {
   const row = await prisma.contactImport.findUnique({ where: { id: importId } })
   if (!row || row.state !== 'processing') return
