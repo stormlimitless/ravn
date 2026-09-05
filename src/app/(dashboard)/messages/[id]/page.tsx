@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation'
+import Link from 'next/link'
 import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -31,6 +32,9 @@ export default async function MessagePage({ params }: { params: Promise<{ id: st
               {m.bcc.length > 0 && <><span className="text-muted-foreground">Bcc</span><span>{m.bcc.join(', ')}</span></>}
               {m.replyTo && <><span className="text-muted-foreground">Reply-To</span><span>{m.replyTo}</span></>}
               {m.templateVersion && <><span className="text-muted-foreground">Template</span><span>{m.templateVersion.template.slug} v{m.templateVersion.version}</span></>}
+              {m.campaignId && <><span className="text-muted-foreground">Campaign</span><span><Link className="underline" href={`/campaigns/${m.campaignId}`}>{m.campaignId}</Link></span></>}
+              {m.contactId && <><span className="text-muted-foreground">Contact</span><span><Link className="underline" href={`/contacts/${m.contactId}`}>{m.contactId}</Link></span></>}
+              {m.scheduledFor && <><span className="text-muted-foreground">Slot</span><span>{m.scheduledFor.toLocaleString()}</span></>}
               {m.sesMessageId && <><span className="text-muted-foreground">SES id</span><code className="text-xs break-all">{m.sesMessageId}</code></>}
               {m.tags.length > 0 && <><span className="text-muted-foreground">Tags</span><span>{m.tags.join(', ')}</span></>}
               {m.metadata && <><span className="text-muted-foreground">Metadata</span><pre className="text-xs">{JSON.stringify(m.metadata, null, 2)}</pre></>}
