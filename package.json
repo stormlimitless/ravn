@@ -28,6 +28,7 @@
     "@prisma/client": "^6.19.3",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.2.5",
+    "csv-parse": "^7.0.2",
     "date-fns": "^4.4.0",
     "handlebars": "^4.7.9",
     "html-to-text": "^9.0.5",

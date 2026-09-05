@@ -4,6 +4,7 @@ import { setQueue } from '@/lib/queue/queue'
 import { defaultSetupDeps } from '@/lib/ses/setup'
 import { getSenderForOrganization } from '@/lib/ses/sender-for-org'
 import { handleCampaignSend } from './handlers/campaign-send'
+import { handleContactsImport } from './handlers/contacts-import'
 import { handleEmailSend } from './handlers/email-send'
 import { handleSesEvent } from './handlers/ses-event'
 import { handleSesSync } from './handlers/ses-sync'
@@ -32,6 +33,10 @@ async function main() {
 
   await boss.work<{ campaignId: string }>('campaign.send', async (jobs) => {
     for (const job of jobs) await handleCampaignSend(job.data, { queue })
+  })
+
+  await boss.work<{ importId: string }>('contacts.import', async (jobs) => {
+    for (const job of jobs) await handleContactsImport(job.data)
   })
 
   console.log(`ravn worker started (pid ${process.pid})`)

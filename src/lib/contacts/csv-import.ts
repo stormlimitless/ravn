@@ -1,0 +1,154 @@
+import { createReadStream } from 'node:fs'
+import { mkdir, open, rm, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { z } from 'zod'
+import { parse } from 'csv-parse'
+import { parse as parseSync } from 'csv-parse/sync'
+import type { ContactImport, Prisma } from '@prisma/client'
+import { prisma } from '@/lib/db/prisma'
+import type { Queue } from '@/lib/queue/queue'
+import { ATTRIBUTE_KEY, ContactInputSchema, upsertContact, type ContactInput } from './contacts'
+import { subscribeToList } from './memberships'
+
+export const MAX_IMPORT_BYTES = 20 * 1024 * 1024
+const BATCH = 500
+const MAX_ERRORS = 100
+
+export const ImportMappingSchema = z.object({
+  email: z.string().min(1),
+  firstName: z.string().min(1).optional(),
+  lastName: z.string().min(1).optional(),
+  tags: z.string().min(1).optional(),
+  attributes: z.record(z.string().regex(ATTRIBUTE_KEY), z.string().min(1)).default({}),
+})
+
+export type ImportMapping = z.infer<typeof ImportMappingSchema>
+export type ImportRowError = { row: number; reason: string }
+
+export function importsDir(): string {
+  return path.join(process.env.RAVN_DATA_DIR ?? './data', 'imports')
+}
+
+export function importFilePath(importId: string): string {
+  return path.join(importsDir(), `${importId}.csv`)
+}
+
+export function attributeKeyFor(header: string): string {
+  const cleaned = header.trim().replace(/[^a-zA-Z0-9_]/g, '_')
+  return (/^[a-zA-Z]/.test(cleaned) ? cleaned : `a_${cleaned}`).slice(0, 64)
+}
+
+export function guessMapping(headers: string[]): ImportMapping {
+  const find = (re: RegExp) => headers.find((h) => re.test(h.trim()))
+  return {
+    email: find(/^e-?mail( ?address)?$/i) ?? headers[0] ?? '',
+    firstName: find(/^(first[ _-]?name|given[ _-]?name|fornavn)$/i),
+    lastName: find(/^(last[ _-]?name|surname|family[ _-]?name|etternavn)$/i),
+    tags: find(/^tags?$/i),
+    attributes: {},
+  }
+}
+
+function cell(row: Record<string, string>, column: string | undefined): string | undefined {
+  if (!column) return undefined
+  const value = row[column]?.trim()
+  return value ? value : undefined
+}
+
+export function mapRow(row: Record<string, string>, mapping: ImportMapping): { ok: true; input: ContactInput } | { ok: false; reason: string } {
+  const email = cell(row, mapping.email)
+  if (!email) return { ok: false, reason: 'missing email' }
+  const attributes: Record<string, string> = {}
+  for (const [key, column] of Object.entries(mapping.attributes)) {
+    const value = cell(row, column)
+    if (value !== undefined) attributes[key] = value
+  }
+  const tags = cell(row, mapping.tags)
+  const parsed = ContactInputSchema.safeParse({
+    email,
+    firstName: cell(row, mapping.firstName),
+    lastName: cell(row, mapping.lastName),
+    attributes,
+    tags: tags ? tags.split(/[;,]/).map((t) => t.trim()).filter(Boolean) : undefined,
+    source: 'import',
+  })
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    return { ok: false, reason: `${issue.path.join('.') || 'row'}: ${issue.message}` }
+  }
+  return { ok: true, input: parsed.data }
+}
+
+export async function previewCsv(filePath: string, rows = 5): Promise<{ headers: string[]; rows: string[][] }> {
+  const handle = await open(filePath, 'r')
+  try {
+    const buffer = Buffer.alloc(64 * 1024)
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+    let text = buffer.subarray(0, bytesRead).toString('utf8')
+    if (bytesRead === buffer.length) text = text.slice(0, text.lastIndexOf('\n'))
+    const records = parseSync(text, { to_line: rows + 1, bom: true, relax_column_count: true, relax_quotes: true, skip_empty_lines: true, trim: true }) as string[][]
+    return { headers: records[0] ?? [], rows: records.slice(1) }
+  } finally {
+    await handle.close()
+  }
+}
+
+export async function createImport(organizationId: string, createdById: string, file: { name: string; bytes: Buffer }): Promise<ContactImport> {
+  if (file.bytes.length > MAX_IMPORT_BYTES) throw new Error('file_too_large')
+  const row = await prisma.contactImport.create({ data: { organizationId, createdById, fileName: file.name.slice(0, 200) } })
+  await mkdir(importsDir(), { recursive: true })
+  await writeFile(importFilePath(row.id), file.bytes)
+  return row
+}
+
+export async function startImport(organizationId: string, importId: string, opts: { mapping: ImportMapping; listId: string | null }, deps: { queue: Queue }): Promise<ContactImport | null> {
+  if (opts.listId) {
+    const list = await prisma.list.findFirst({ where: { id: opts.listId, organizationId }, select: { id: true } })
+    if (!list) return null
+  }
+  const updated = await prisma.contactImport.updateMany({
+    where: { id: importId, organizationId, state: 'uploaded' },
+    data: { state: 'processing', mapping: opts.mapping as Prisma.InputJsonValue, listId: opts.listId },
+  })
+  if (updated.count === 0) return null
+  await deps.queue.enqueue('contacts.import', { importId }, { singletonKey: importId })
+  return prisma.contactImport.findUniqueOrThrow({ where: { id: importId } })
+}
+
+export async function runImport(importId: string): Promise<void> {
+  const row = await prisma.contactImport.findUnique({ where: { id: importId } })
+  if (!row || row.state !== 'processing') return
+  const mapping = ImportMappingSchema.parse(row.mapping)
+  const filePath = importFilePath(importId)
+  let total = 0
+  let imported = 0
+  let skipped = 0
+  const errors: ImportRowError[] = []
+  const save = (data: { state?: 'done' | 'failed'; finishedAt?: Date } = {}) =>
+    prisma.contactImport.update({ where: { id: importId }, data: { total, imported, skipped, errors: errors as unknown as Prisma.InputJsonValue, ...data } })
+  try {
+    const source = createReadStream(filePath)
+    const parser = source.pipe(parse({ columns: true, bom: true, skip_empty_lines: true, relax_column_count: true, trim: true }))
+    // pipe() does not forward source errors, so a missing file needs an explicit destroy to fail the import instead of hanging.
+    source.on('error', (err) => parser.destroy(err))
+    for await (const record of parser as AsyncIterable<Record<string, string>>) {
+      total++
+      const mapped = mapRow(record, mapping)
+      if (!mapped.ok) {
+        skipped++
+        if (errors.length < MAX_ERRORS) errors.push({ row: total + 1, reason: mapped.reason })
+      } else {
+        const { contact } = await upsertContact(row.organizationId, mapped.input)
+        if (row.listId) await subscribeToList(row.organizationId, contact.id, row.listId)
+        imported++
+      }
+      if (total % BATCH === 0) await save()
+    }
+    await save({ state: 'done', finishedAt: new Date() })
+  } catch (err) {
+    errors.unshift({ row: 0, reason: (err instanceof Error ? err.message : String(err)).slice(0, 500) })
+    await save({ state: 'failed', finishedAt: new Date() })
+  } finally {
+    await rm(filePath, { force: true })
+  }
+}
