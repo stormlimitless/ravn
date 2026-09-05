@@ -35,8 +35,9 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
 
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Stat label="Recipients" value={campaign.recipientCount} sub={campaign.skippedCount > 0 ? `${campaign.skippedCount} skipped` : undefined} />
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+        <Stat label="Recipients" value={campaign.recipientCount} />
+        <Stat label="Skipped" value={campaign.skippedCount} sub={percent(campaign.skippedCount, campaign.recipientCount + campaign.skippedCount)} />
         <Stat label="Sent" value={s.sent} sub={s.queued > 0 ? `${s.queued} queued` : undefined} />
         <Stat label="Delivered" value={s.delivered} sub={percent(s.delivered, s.sent)} />
         <Stat label="Opened" value={s.opened} sub={percent(s.opened, s.sent)} />
@@ -77,7 +78,7 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
               {page.items.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell><Link className="underline" href={`/contacts/${r.contact.id}`}>{r.contact.email}</Link></TableCell>
-                  <TableCell>{r.message ? <StateBadge value={r.message.state} /> : <StateBadge value="failed" />}</TableCell>
+                  <TableCell>{r.message ? <StateBadge value={r.message.state} /> : <StateBadge value="skipped" />}</TableCell>
                   <TableCell className="text-xs">
                     {r.message ? <Link className="underline" href={`/messages/${r.message.id}`}>message</Link> : <span className="text-destructive">{r.error ?? 'skipped'}</span>}
                     {r.message?.error && <span className="ml-2 text-destructive">{r.message.error}</span>}
