@@ -20,3 +20,14 @@ test('requires exactly one email column and valid attribute keys', () => {
   expect(mappingFromForm([['map:A', 'email'], ['map:B', 'attribute'], ['attr:B', '1bad']])).toMatchObject({ ok: false })
   expect(mappingFromForm([['map:A', 'email'], ['map:B', 'attribute'], ['attr:B', '']])).toMatchObject({ ok: false })
 })
+
+test('rejects two attribute columns sharing the same key', () => {
+  const result = mappingFromForm([
+    ['map:A', 'email'],
+    ['map:B', 'attribute'],
+    ['attr:B', 'plan'],
+    ['map:C', 'attribute'],
+    ['attr:C', 'plan'],
+  ])
+  expect(result).toEqual({ ok: false, error: 'Attribute key "plan" is used by more than one column.' })
+})

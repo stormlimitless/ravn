@@ -30,12 +30,15 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
       role: guess.email === header ? 'email' : guess.firstName === header ? 'firstName' : guess.lastName === header ? 'lastName' : guess.tags === header ? 'tags' : 'skip',
       attributeKey: attributeKeyFor(header),
     }))
+    const invalidHeaders = preview.headers.some((h) => !h.trim()) || new Set(preview.headers).size !== preview.headers.length
     const lists = await listLists(org.id)
     return (
       <>
         <PageHeader title={row.fileName} description="Map the columns, pick a list, and start the import." actions={<StateBadge value={row.state} />} />
         {preview.headers.length === 0 ? (
           <p className="text-sm text-destructive">The file could not be read as CSV. <Link className="underline" href="/contacts/import">Upload another file.</Link></p>
+        ) : invalidHeaders ? (
+          <p className="text-sm text-destructive">Column headers must be unique and not empty. <Link className="underline" href="/contacts/import">Upload another file.</Link></p>
         ) : (
           <div className="space-y-8">
             <div>

@@ -56,6 +56,7 @@ export function mappingFromForm(entries: Array<[string, string]>): { ok: true; m
     if (role !== 'attribute') continue
     const key = keys.get(header) ?? ''
     if (!ATTRIBUTE_KEY.test(key)) return { ok: false, error: `Attribute key for column "${header}" must start with a letter and contain only letters, digits and underscores.` }
+    if (key in attributes) return { ok: false, error: `Attribute key "${key}" is used by more than one column.` }
     attributes[key] = header
   }
   const parsed = ImportMappingSchema.safeParse({ email: emails[0], firstName: single('firstName'), lastName: single('lastName'), tags: single('tags'), attributes })
