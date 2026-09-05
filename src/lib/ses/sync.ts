@@ -54,7 +54,12 @@ export async function syncOrganization(organizationId: string, deps: SetupDeps, 
 }
 
 export async function syncAllOrganizations(deps: SetupDeps, queue: Queue) {
-  const orgs = await prisma.organization.findMany({ where: { OR: [{ awsCredential: { isNot: null } }, { identities: { some: {} } }] }, select: { id: true } })
+  // A webhook endpoint is enough on its own: an organization with no SES setup still emits automation.run.*
+  // events, and their deliveries need the sweeps this pass runs.
+  const orgs = await prisma.organization.findMany({
+    where: { OR: [{ awsCredential: { isNot: null } }, { identities: { some: {} } }, { webhookEndpoints: { some: {} } }] },
+    select: { id: true },
+  })
   for (const org of orgs) {
     try {
       await syncOrganization(org.id, deps, queue)

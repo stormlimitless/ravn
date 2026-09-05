@@ -27,6 +27,8 @@ async function main() {
   await boss.work<{ messageId: string }>('email.send', { batchSize: sendConcurrency }, async (jobs) => {
     await Promise.all(jobs.map((job) => handleEmailSend(job.data, sendDeps)))
   })
+  // One throw fails and re-runs the whole batch, which is deliberate: handleSesEvent is idempotent, so a
+  // re-run costs nothing, while resolving would mark the failed job complete and discard its retries.
   await boss.work<{ rawId: string }>('ses.event', { batchSize: 10 }, async (jobs) => {
     for (const job of jobs) await handleSesEvent(job.data)
   })
