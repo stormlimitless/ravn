@@ -27,10 +27,20 @@ async function replay(organizationId: string, idempotencyKey: string) {
   return prisma.event.findUnique({ where: { organizationId_idempotencyKey: { organizationId, idempotencyKey } } })
 }
 
+// A prior attempt may have committed the event but failed to dispatch (queue error, crash). Re-fire on replay
+// unless a run already references this event, so an `always` automation does not open a second sequence.
+async function refireIfUnstarted(organizationId: string, event: Event, queue: Queue): Promise<void> {
+  const started = await prisma.automationRun.count({ where: { eventId: event.id } })
+  if (started === 0) await startRuns(organizationId, event.contactId, { type: 'event', name: event.name, eventId: event.id }, queue)
+}
+
 export async function recordEvent(organizationId: string, input: EventInput, deps: { queue: Queue }): Promise<{ event: Event; created: boolean }> {
   if (input.idempotencyKey) {
     const existing = await replay(organizationId, input.idempotencyKey)
-    if (existing) return { event: existing, created: false }
+    if (existing) {
+      await refireIfUnstarted(organizationId, existing, deps.queue)
+      return { event: existing, created: false }
+    }
   }
   const { contact } = await upsertContact(organizationId, { email: normalizeEmail(input.email), source: 'api' })
   try {
@@ -49,7 +59,10 @@ export async function recordEvent(organizationId: string, input: EventInput, dep
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002' && input.idempotencyKey) {
       const existing = await replay(organizationId, input.idempotencyKey)
-      if (existing) return { event: existing, created: false }
+      if (existing) {
+        await refireIfUnstarted(organizationId, existing, deps.queue)
+        return { event: existing, created: false }
+      }
     }
     throw err
   }

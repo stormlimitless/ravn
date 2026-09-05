@@ -17,8 +17,13 @@ export const POST = withApiKey(async (req, ctx) => {
       results.push({ error: { code: 'validation_error', message: 'Event is invalid.', details: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) } })
       continue
     }
-    const { event } = await recordEvent(ctx.organizationId, parsed.data, { queue })
-    results.push(eventView(event))
+    try {
+      const { event } = await recordEvent(ctx.organizationId, parsed.data, { queue })
+      results.push(eventView(event))
+    } catch (err) {
+      console.error('Unhandled error recording batched event', err)
+      results.push({ error: { code: 'internal_error', message: 'Internal server error.' } })
+    }
   }
   return json({ results })
 })

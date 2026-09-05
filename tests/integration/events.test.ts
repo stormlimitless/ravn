@@ -1,9 +1,11 @@
 import { beforeEach, expect, test } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
 import { createTestOrg } from '../helpers/org'
+import { createAutomationFixture, sendStep } from '../helpers/automation'
 import { upsertContact } from '@/lib/contacts/contacts'
 import { listContactEvents, listEvents, recordEvent } from '@/lib/events/events'
 import { MemoryQueue } from '@/lib/queue/memory'
+import { activateAutomation, createAutomation } from '@/lib/automations/automations'
 
 let orgId: string
 beforeEach(async () => {
@@ -21,6 +23,27 @@ test('records an event, creating the contact when missing, and replays on idempo
   expect(again.created).toBe(false)
   expect(again.event.id).toBe(first.event.id)
   expect(await testPrisma.event.count()).toBe(1)
+})
+
+test('a replay whose first attempt started no run fires the trigger; a replay that already started one does not fire again', async () => {
+  const af = await createAutomationFixture({ contacts: 1, slug: 'replay' })
+  const q = new MemoryQueue()
+  const automation = await createAutomation(af.orgId, af.userId, { name: 'Receipt', trigger: { type: 'event', name: 'order.created' }, steps: [sendStep()], reentry: 'once' })
+  await activateAutomation(af.orgId, automation.id, { queue: q })
+  const contact = await testPrisma.contact.findUniqueOrThrow({ where: { id: af.contactIds[0] } })
+
+  // Simulates a prior attempt that committed the event but crashed (or a queue error) before dispatching triggers.
+  const event = await testPrisma.event.create({ data: { organizationId: af.orgId, contactId: contact.id, name: 'order.created', properties: {}, idempotencyKey: 'ord-1', occurredAt: new Date() } })
+  expect(await testPrisma.automationRun.count({ where: { eventId: event.id } })).toBe(0)
+
+  const replay1 = await recordEvent(af.orgId, { email: contact.email, name: 'order.created', properties: {}, idempotencyKey: 'ord-1' }, { queue: q })
+  expect(replay1.created).toBe(false)
+  expect(replay1.event.id).toBe(event.id)
+  expect(await testPrisma.automationRun.count({ where: { eventId: event.id } })).toBe(1)
+
+  const replay2 = await recordEvent(af.orgId, { email: contact.email, name: 'order.created', properties: {}, idempotencyKey: 'ord-1' }, { queue: q })
+  expect(replay2.created).toBe(false)
+  expect(await testPrisma.automationRun.count({ where: { eventId: event.id } })).toBe(1)
 })
 
 test('does not alter an existing contact and honours occurredAt', async () => {

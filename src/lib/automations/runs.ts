@@ -5,7 +5,7 @@ import { cursorPage } from '@/lib/api/pagination'
 import { createMessage, resolveFrom, SendError } from '@/lib/email/send'
 import { AutomationError, resolveStepContent, resumeKey } from './automations'
 import { runContext, stepSource } from './context'
-import { parseSteps, type SendStep } from './schemas'
+import { parseSteps, type SendStep, type Step } from './schemas'
 
 export const STALLED_RUN_MS = 5 * 60_000
 export type RunDeps = { queue: Queue }
@@ -73,7 +73,12 @@ export async function executeRun(runId: string, deps: RunDeps): Promise<void> {
     if (contact.status === 'unsubscribed' || membership?.status !== 'subscribed') return stopRun(run.id, 'unsubscribed')
   }
 
-  const steps = parseSteps(run.stepsSnapshot)
+  let steps: Step[]
+  try {
+    steps = parseSteps(run.stepsSnapshot)
+  } catch {
+    return failRun(run.id, 'invalid_steps_snapshot: the run\'s stored steps do not parse')
+  }
   let stepIndex = run.stepIndex
   while (stepIndex < steps.length) {
     const step = steps[stepIndex]
@@ -89,7 +94,7 @@ export async function executeRun(runId: string, deps: RunDeps): Promise<void> {
       if (err instanceof SendError || err instanceof AutomationError) return failRun(run.id, `${err.code}: ${err.message}`)
       throw err
     }
-    if (!(await advance(run.id, stepIndex, null))) return
+    if (!(await advance(run.id, stepIndex, new Date()))) return
     stepIndex++
   }
   await prisma.automationRun.updateMany({ where: { id: run.id, state: 'running', stepIndex: steps.length }, data: { state: 'completed', finishedAt: new Date() } })

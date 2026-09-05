@@ -66,6 +66,7 @@ export async function applyUnsubscribe(token: string, scope: 'list' | 'all'): Pr
     if (!changed) return
     const message = await tx.message.findFirst({
       where: { organizationId: contact.organizationId, contactId: contact.id, OR: [{ campaignId: claims.campaignId }, { automationRunId: claims.campaignId }] },
+      orderBy: { createdAt: 'desc' },
       select: { id: true },
     })
     if (message) await tx.messageEvent.create({ data: { messageId: message.id, type: 'unsubscribe', payload: { scope, listId: list.id }, occurredAt: new Date() } })
