@@ -7,6 +7,9 @@ export type SubscribeOutcome = 'subscribed' | 'already_subscribed' | 'previously
 export async function subscribeToList(organizationId: string, contactId: string, listId: string, db: Db = prisma): Promise<SubscribeOutcome> {
   const existing = await db.listMembership.findUnique({ where: { contactId_listId: { contactId, listId } } })
   if (existing) return existing.status === 'subscribed' ? 'already_subscribed' : 'previously_unsubscribed'
+  // A globally unsubscribed, bounced or complained contact must not be pulled onto a new list by an API call or an import.
+  const contact = await db.contact.findFirst({ where: { id: contactId, organizationId }, select: { status: true } })
+  if (!contact || contact.status !== 'active') return 'previously_unsubscribed'
   try {
     await db.listMembership.create({ data: { organizationId, contactId, listId } })
     return 'subscribed'
