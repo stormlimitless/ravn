@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
 import { createCampaignFixture } from '../helpers/campaign'
 import { MemoryQueue } from '@/lib/queue/memory'
-import { createImport, importFilePath, previewCsv, runImport, startImport } from '@/lib/contacts/csv-import'
+import { cleanupAbandonedImports, createImport, importFilePath, previewCsv, runImport, startImport } from '@/lib/contacts/csv-import'
 import { handleContactsImport } from '@/worker/handlers/contacts-import'
 
 let dir: string
@@ -78,4 +78,18 @@ test('an invalid stored mapping marks the import failed and removes the file', a
 
 test('rejects files over the limit', async () => {
   await expect(createImport(f.orgId, f.userId, { name: 'big.csv', bytes: Buffer.alloc(20 * 1024 * 1024 + 1) })).rejects.toThrow('file_too_large')
+})
+
+test('abandoned uploads are failed and their files removed', async () => {
+  const old = await createImport(f.orgId, f.userId, { name: 'old.csv', bytes: Buffer.from('email\na@x.io\n') })
+  await testPrisma.contactImport.update({ where: { id: old.id }, data: { createdAt: new Date(Date.now() - 2 * 24 * 3600_000) } })
+  const recent = await createImport(f.orgId, f.userId, { name: 'new.csv', bytes: Buffer.from('email\nb@x.io\n') })
+  expect(await cleanupAbandonedImports(f.orgId)).toBe(1)
+  const failed = await testPrisma.contactImport.findUniqueOrThrow({ where: { id: old.id } })
+  expect(failed.state).toBe('failed')
+  expect(failed.errors).toEqual([{ row: 0, reason: 'abandoned before start' }])
+  expect(failed.finishedAt).not.toBeNull()
+  expect(existsSync(importFilePath(old.id))).toBe(false)
+  expect((await testPrisma.contactImport.findUniqueOrThrow({ where: { id: recent.id } })).state).toBe('uploaded')
+  expect(existsSync(importFilePath(recent.id))).toBe(true)
 })
