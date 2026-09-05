@@ -1,0 +1,81 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import type { WebhookEndpointState } from '@prisma/client'
+import { requireOrg } from '@/lib/auth/current-user'
+import { createEndpoint, deleteEndpoint, rotateSecret, setEndpointState, updateEndpoint, WebhookError } from '@/lib/webhooks/endpoints'
+import { WebhookEndpointInputSchema } from '@/lib/webhooks/schemas'
+
+export type FormState = { error?: string; secret?: string; ok?: boolean }
+
+export async function saveWebhookAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { org } = await requireOrg()
+  const id = String(formData.get('id') ?? '')
+  const description = String(formData.get('description') ?? '').trim()
+  const parsed = WebhookEndpointInputSchema.safeParse({
+    url: String(formData.get('url') ?? ''),
+    description: description ? description : null,
+    events: formData.getAll('events').map(String),
+  })
+  if (!parsed.success) return { error: parsed.error.issues[0].message }
+
+  let secret: string | undefined
+  let error: string | undefined
+  try {
+    if (id) {
+      await updateEndpoint(org.id, id, parsed.data)
+    } else {
+      secret = (await createEndpoint(org.id, parsed.data)).secret
+    }
+  } catch (err) {
+    if (!(err instanceof WebhookError)) throw err
+    error = err.message
+  }
+  revalidatePath('/webhooks')
+  if (id) revalidatePath(`/webhooks/${id}`)
+  if (error) return { error }
+  return secret ? { secret } : { ok: true }
+}
+
+export async function rotateSecretAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { org } = await requireOrg()
+  const id = String(formData.get('id') ?? '')
+  let secret: string | undefined
+  let error: string | undefined
+  try {
+    secret = await rotateSecret(org.id, id)
+  } catch (err) {
+    if (!(err instanceof WebhookError)) throw err
+    error = err.message
+  }
+  revalidatePath('/webhooks')
+  revalidatePath(`/webhooks/${id}`)
+  if (error) return { error }
+  return { secret }
+}
+
+async function transition(formData: FormData, run: (organizationId: string, id: string) => Promise<unknown>) {
+  const { org } = await requireOrg()
+  const id = String(formData.get('id'))
+  let error: string | undefined
+  try {
+    await run(org.id, id)
+  } catch (err) {
+    if (!(err instanceof WebhookError)) throw err
+    error = err.message
+  }
+  revalidatePath('/webhooks')
+  revalidatePath(`/webhooks/${id}`)
+  if (error) redirect(`/webhooks/${id}?error=${encodeURIComponent(error)}`)
+}
+
+export async function setWebhookStateAction(formData: FormData): Promise<void> {
+  const state = String(formData.get('state') ?? '') as WebhookEndpointState
+  await transition(formData, (organizationId, id) => setEndpointState(organizationId, id, state))
+}
+
+export async function deleteWebhookAction(formData: FormData): Promise<void> {
+  await transition(formData, deleteEndpoint)
+  redirect('/webhooks')
+}
