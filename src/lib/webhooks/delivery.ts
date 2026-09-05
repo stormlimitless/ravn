@@ -9,7 +9,7 @@ export const MAX_RESPONSE_BODY = 2048
 export const REQUEST_TIMEOUT_MS = 10_000
 export const DELIVERY_RETRY_LIMIT = 6
 export const STUCK_DELIVERY_MS = 5 * 60_000
-// Six retries with a 60 second backoff base span roughly an hour; six hours leaves generous room for a slow queue.
+// Six attempts off a 60 second backoff base span an hour at the outside; six hours leaves generous room for a slow queue.
 export const ABANDONED_DELIVERY_MS = 6 * 60 * 60_000
 
 export type DeliveryDeps = { fetch?: typeof globalThis.fetch }

@@ -45,7 +45,7 @@ Every delivery POSTs a JSON body of the same shape:
 `createdAt` is when ravn recorded the event, not when it was delivered.
 `data` depends on the family. For a `message.*` type other than
 `message.unsubscribe` it is `{ message, occurredAt, payload }`: `message` is
-the same summary shape returned by `GET /api/v1/emails/{id}`, `occurredAt` is
+the same summary shape a message has in `GET /api/v1/emails`, `occurredAt` is
 when SES reported the event, and `payload` is the raw event payload SES sent.
 For `message.unsubscribe` it is `{ message, list, scope }`, where `list` is
 `{ id, name, slug }` and `scope` is `list` or `all`. For `campaign.sent` it is
@@ -101,14 +101,17 @@ processed.
 ## Retries and disabling
 
 A delivery that does not get back a 2xx response, or that times out after
-ten seconds, is retried up to six times with an exponentially rising delay
-off a 60 second base, so the six retries span roughly an hour. The response
-body is kept for inspection but truncated to 2048 bytes. Each failure is
-also counted against the endpoint; after twenty consecutive failures the
-endpoint is disabled automatically and stops receiving new deliveries until
-you re-enable it from the dashboard. A delivery already in flight when the
-endpoint reaches that count still finishes; only new deliveries are held
-back once the endpoint is disabled.
+ten seconds, gets six attempts in total: the first one and five retries,
+each after an exponentially rising delay off a 60 second base, so the
+retries are spread over the next half hour to hour. The response body of
+every attempt is stored, truncated to 2048 bytes, but only the status code
+and the error text reach the dashboard and the API; reading the body itself
+means querying the database. Each failure is also counted against the
+endpoint; after twenty consecutive failures the endpoint is disabled
+automatically and stops receiving new deliveries until you re-enable it
+from the dashboard. A delivery already in flight when the endpoint reaches
+that count still finishes; only new deliveries are held back once the
+endpoint is disabled.
 
 Two sweeps recover deliveries the retry mechanism alone would not reach.
 One re-enqueues a delivery that was written to the database but never made
