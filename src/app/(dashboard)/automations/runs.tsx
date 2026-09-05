@@ -21,7 +21,6 @@ export async function AutomationRuns({ organizationId, automation, state, cursor
     listRuns(organizationId, { automationId: automation.id, state: filter, cursor, limit: 50 }),
   ])
   const c = counts.get(automation.id) ?? EMPTY_RUN_COUNTS
-  const stepCount = parseSteps(automation.steps).length
   const carry: Record<string, string> = filter ? { state: filter } : {}
   const nextHref = page.nextCursor ? `/automations/${automation.id}?${new URLSearchParams({ ...carry, cursor: page.nextCursor })}` : null
   return (
@@ -46,7 +45,9 @@ export async function AutomationRuns({ organizationId, automation, state, cursor
         <Table>
           <TableHeader><TableRow><TableHead>Contact</TableHead><TableHead>State</TableHead><TableHead>Step</TableHead><TableHead>Next</TableHead><TableHead>Started</TableHead><TableHead>Finished</TableHead><TableHead>Reason</TableHead></TableRow></TableHeader>
           <TableBody>
-            {page.items.map((r) => (
+            {page.items.map((r) => {
+              const stepCount = parseSteps(r.stepsSnapshot).length
+              return (
               <TableRow key={r.id}>
                 <TableCell><Link className="underline" href={`/contacts/${r.contact.id}`}>{r.contact.email}</Link></TableCell>
                 <TableCell><StateBadge value={r.state} /></TableCell>
@@ -56,7 +57,8 @@ export async function AutomationRuns({ organizationId, automation, state, cursor
                 <TableCell className="text-xs">{r.finishedAt ? r.finishedAt.toLocaleString() : '—'}</TableCell>
                 <TableCell className="text-xs text-muted-foreground">{r.stopReason ?? r.error ?? ''}</TableCell>
               </TableRow>
-            ))}
+              )
+            })}
           </TableBody>
         </Table>
       )}

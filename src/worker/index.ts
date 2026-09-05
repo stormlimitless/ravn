@@ -22,7 +22,8 @@ async function main() {
   const sendDeps = { getSender: getSenderForOrganization }
 
   await boss.work<{ messageId: string }>('email.send', { batchSize: sendConcurrency }, async (jobs) => {
-    await Promise.all(jobs.map((job) => handleEmailSend(job.data, sendDeps)))
+    const results = await Promise.allSettled(jobs.map((job) => handleEmailSend(job.data, sendDeps)))
+    if (results.every((r) => r.status === 'rejected')) throw (results[0] as PromiseRejectedResult).reason
   })
   await boss.work<{ rawId: string }>('ses.event', { batchSize: 10 }, async (jobs) => {
     for (const job of jobs) await handleSesEvent(job.data)
@@ -41,7 +42,8 @@ async function main() {
   })
 
   await boss.work<{ runId: string }>('automation.step', { batchSize: 5 }, async (jobs) => {
-    await Promise.all(jobs.map((job) => handleAutomationStep(job.data, { queue })))
+    const results = await Promise.allSettled(jobs.map((job) => handleAutomationStep(job.data, { queue })))
+    if (results.every((r) => r.status === 'rejected')) throw (results[0] as PromiseRejectedResult).reason
   })
 
   console.log(`ravn worker started (pid ${process.pid})`)
