@@ -14,6 +14,8 @@ const TABLES = [
   'CampaignRecipient',
   'Message',
   'AutomationRun',
+  'WebhookDelivery',
+  'WebhookEndpoint',
   'Event',
   'Automation',
   'Campaign',
