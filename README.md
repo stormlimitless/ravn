@@ -36,6 +36,7 @@ All endpoints live under `/api/v1` and take the API key as a bearer token.
     POST   /templates               create
     GET    /templates/{slug}        read
     PUT    /templates/{slug}        update (creates a new version)
+    DELETE /templates/{slug}        delete, with every version
     POST   /templates/{slug}/render preview with data, returns warnings
     GET    /suppressions            list
     POST   /suppressions            add
@@ -66,8 +67,9 @@ Errors are `{ "error": { "code": "...", "message": "..." } }`.
 
 ## Documentation
 
-See `Documentation/` for architecture, local development, deployment and the
-Amazon SES setup guide.
+`Documentation/` has the full REST reference in `api.md` and the webhook
+guide, signing included, in `webhooks.md`, plus architecture, local
+development, deployment and the Amazon SES setup guide.
 
 ## License
 
