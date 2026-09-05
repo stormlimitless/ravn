@@ -18,6 +18,7 @@ const TONES: Record<string, string> = {
   pending: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
   scheduled: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
   processing: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
+  skipped: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
   bounced: 'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200',
   complained: 'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200',
   failed: 'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200',
