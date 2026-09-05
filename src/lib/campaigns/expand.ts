@@ -1,0 +1,103 @@
+import { prisma } from '@/lib/db/prisma'
+import type { Queue } from '@/lib/queue/queue'
+import { createMessage, SendError } from '@/lib/email/send'
+import { audiencePage } from '@/lib/contacts/audience'
+import { campaignContext, ensureUnsubscribeLink, listUnsubscribeHeaders } from './content'
+import { effectiveRate, reserveSendSlots, slotTimes } from './pacing'
+
+export const EXPANSION_PAGE_SIZE = 500
+export type ExpandDeps = { queue: Queue; pageSize?: number; afterPage?: () => Promise<void> }
+
+export async function claimCampaign(campaignId: string): Promise<boolean> {
+  const result = await prisma.campaign.updateMany({ where: { id: campaignId, state: 'scheduled' }, data: { state: 'sending', startedAt: new Date() } })
+  return result.count > 0
+}
+
+// One transaction per page: slot reservation, messages and recipient rows commit
+// together, and the email.send jobs are enqueued only after the commit so a
+// worker can never pick up a message that does not exist yet.
+export async function expandCampaign(campaignId: string, deps: ExpandDeps): Promise<void> {
+  const pageSize = deps.pageSize ?? EXPANSION_PAGE_SIZE
+  for (;;) {
+    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } })
+    if (!campaign || campaign.state !== 'sending' || campaign.expansionDone) return
+    if (campaign.html === null) throw new Error(`Campaign ${campaignId} has no content snapshot`)
+    const html = campaign.html
+    const config = await prisma.sesConfiguration.findUnique({ where: { organizationId: campaign.organizationId }, select: { sandbox: true, maxSendRate: true } })
+    const rate = effectiveRate(config)
+    const contacts = await audiencePage({ organizationId: campaign.organizationId, listId: campaign.listId, tagFilter: campaign.tagFilter }, { after: campaign.expansionCursor, limit: pageSize })
+    if (contacts.length === 0) {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { expansionDone: true } })
+      return
+    }
+    const source = ensureUnsubscribeLink({ subject: campaign.subject, html, text: campaign.text })
+
+    const created = await prisma.$transaction(
+      async (tx) => {
+        const start = await reserveSendSlots(campaign.organizationId, contacts.length, rate, tx)
+        const slots = slotTimes(start, contacts.length, rate)
+        const existing = new Set((await tx.campaignRecipient.findMany({ where: { campaignId, contactId: { in: contacts.map((c) => c.id) } }, select: { contactId: true } })).map((r) => r.contactId))
+        const created: Array<{ messageId: string; startAfter: Date }> = []
+        let skipped = 0
+        for (const [i, contact] of contacts.entries()) {
+          if (existing.has(contact.id)) continue
+          const { data, token } = campaignContext(contact, campaign)
+          try {
+            const result = await createMessage(
+              campaign.organizationId,
+              {
+                to: [contact.email],
+                from: campaign.from,
+                fromName: campaign.fromName ?? undefined,
+                replyTo: campaign.replyTo ?? undefined,
+                subject: source.subject,
+                html: source.html,
+                text: source.text ?? undefined,
+                data,
+                tags: ['campaign', campaignId],
+                idempotencyKey: `campaign:${campaignId}:${contact.id}`,
+              },
+              { queue: null, db: tx },
+              { campaignId, contactId: contact.id, headers: listUnsubscribeHeaders(token, campaign.from), scheduledFor: slots[i] },
+            )
+            await tx.campaignRecipient.create({ data: { organizationId: campaign.organizationId, campaignId, contactId: contact.id, messageId: result.id } })
+            created.push({ messageId: result.id, startAfter: slots[i] })
+          } catch (err) {
+            if (!(err instanceof SendError)) throw err
+            await tx.campaignRecipient.create({ data: { organizationId: campaign.organizationId, campaignId, contactId: contact.id, error: `${err.code}: ${err.message}`.slice(0, 1000) } })
+            skipped++
+          }
+        }
+        await tx.campaign.update({
+          where: { id: campaignId },
+          data: {
+            expansionCursor: contacts[contacts.length - 1].id,
+            recipientCount: { increment: created.length },
+            skippedCount: { increment: skipped },
+            ...(contacts.length < pageSize ? { expansionDone: true } : {}),
+          },
+        })
+        return created
+      },
+      { timeout: 120_000, maxWait: 10_000 },
+    )
+
+    for (const c of created) await deps.queue.enqueue('email.send', { messageId: c.messageId }, { startAfter: c.startAfter, singletonKey: c.messageId })
+    if (deps.afterPage) await deps.afterPage()
+    if (contacts.length < pageSize) return
+  }
+}
+
+export async function completeCampaignIfDone(campaignId: string): Promise<boolean> {
+  const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, state: 'sending', expansionDone: true }, select: { id: true } })
+  if (!campaign) return false
+  const pending = await prisma.message.count({ where: { campaignId, state: { in: ['queued', 'sending'] } } })
+  if (pending > 0) return false
+  const result = await prisma.campaign.updateMany({ where: { id: campaignId, state: 'sending' }, data: { state: 'sent', completedAt: new Date() } })
+  return result.count > 0
+}
+
+export async function completeSendingCampaigns(organizationId: string): Promise<void> {
+  const campaigns = await prisma.campaign.findMany({ where: { organizationId, state: 'sending', expansionDone: true }, select: { id: true } })
+  for (const c of campaigns) await completeCampaignIfDone(c.id)
+}

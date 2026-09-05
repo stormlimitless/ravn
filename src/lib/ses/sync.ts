@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/db/prisma'
 import type { Queue } from '@/lib/queue/queue'
+import { completeSendingCampaigns } from '@/lib/campaigns/expand'
 import { refreshAccount, refreshIdentity, type SetupDeps } from './setup'
 
 const STUCK_QUEUED_MS = 5 * 60_000
@@ -14,7 +15,7 @@ export async function requeueStuckMessages(organizationId: string, queue: Queue)
     where: {
       organizationId,
       OR: [
-        { state: 'queued', updatedAt: { lt: new Date(now - STUCK_QUEUED_MS) } },
+        { state: 'queued', updatedAt: { lt: new Date(now - STUCK_QUEUED_MS) }, OR: [{ scheduledFor: null }, { scheduledFor: { lt: new Date(now - STUCK_QUEUED_MS) } }] },
         { state: 'sending', updatedAt: { lt: new Date(now - STUCK_SENDING_MS) } },
       ],
     },
@@ -42,6 +43,7 @@ export async function syncOrganization(organizationId: string, deps: SetupDeps, 
     }
   }
   await requeueStuckMessages(organizationId, queue)
+  await completeSendingCampaigns(organizationId)
 }
 
 export async function syncAllOrganizations(deps: SetupDeps, queue: Queue) {

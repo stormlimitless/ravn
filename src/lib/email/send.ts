@@ -46,6 +46,10 @@ export class SendError extends Error {
   }
 }
 
+export type MessageDb = Prisma.TransactionClient | typeof prisma
+export type CreateMessageDeps = { queue: Queue | null; db?: MessageDb }
+export type CampaignLink = { campaignId: string; contactId: string; headers: Record<string, string>; scheduledFor: Date }
+
 export async function resolveFrom(organizationId: string, from?: string): Promise<{ from: string; fromName: string | null }> {
   const [identities, org] = await Promise.all([
     prisma.sendingIdentity.findMany({ where: { organizationId, status: 'verified' }, select: { type: true, value: true } }),
@@ -60,9 +64,10 @@ export async function resolveFrom(organizationId: string, from?: string): Promis
   return { from: candidate, fromName: from ? null : org.defaultFromName }
 }
 
-export async function createMessage(organizationId: string, input: SendInput, deps: { queue: Queue }) {
+export async function createMessage(organizationId: string, input: SendInput, deps: CreateMessageDeps, campaign?: CampaignLink) {
+  const db = deps.db ?? prisma
   if (input.idempotencyKey) {
-    const existing = await prisma.message.findUnique({
+    const existing = await db.message.findUnique({
       where: { organizationId_idempotencyKey: { organizationId, idempotencyKey: input.idempotencyKey } },
       select: { id: true, state: true },
     })
@@ -99,7 +104,7 @@ export async function createMessage(organizationId: string, input: SendInput, de
 
   let message: { id: string; state: MessageState }
   try {
-    message = await prisma.message.create({
+    message = await db.message.create({
       data: {
         organizationId,
         templateVersionId,
@@ -115,12 +120,16 @@ export async function createMessage(organizationId: string, input: SendInput, de
         text: rendered.text,
         metadata: (input.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
         tags: input.tags ?? [],
+        campaignId: campaign?.campaignId ?? null,
+        contactId: campaign?.contactId ?? null,
+        headers: (campaign?.headers ?? undefined) as Prisma.InputJsonValue | undefined,
+        scheduledFor: campaign?.scheduledFor ?? null,
       },
       select: { id: true, state: true },
     })
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002' && input.idempotencyKey) {
-      const existing = await prisma.message.findUniqueOrThrow({
+      const existing = await db.message.findUniqueOrThrow({
         where: { organizationId_idempotencyKey: { organizationId, idempotencyKey: input.idempotencyKey } },
         select: { id: true, state: true },
       })
@@ -129,11 +138,13 @@ export async function createMessage(organizationId: string, input: SendInput, de
     throw e
   }
 
-  try {
-    await deps.queue.enqueue('email.send', { messageId: message.id })
-  } catch (e) {
-    await prisma.message.update({ where: { id: message.id }, data: { state: 'failed', failedAt: new Date(), error: `enqueue_failed: ${e instanceof Error ? e.message : String(e)}` } })
-    throw e
+  if (deps.queue) {
+    try {
+      await deps.queue.enqueue('email.send', { messageId: message.id })
+    } catch (e) {
+      await db.message.update({ where: { id: message.id }, data: { state: 'failed', failedAt: new Date(), error: `enqueue_failed: ${e instanceof Error ? e.message : String(e)}` } })
+      throw e
+    }
   }
 
   return { id: message.id, state: message.state as MessageState, replayed: false }
