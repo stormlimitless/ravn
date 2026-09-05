@@ -45,6 +45,18 @@ async function main() {
       }
     }
   }
+  const list = await prisma.list.upsert({
+    where: { organizationId_slug: { organizationId: org.id, slug: 'newsletter' } },
+    update: {},
+    create: { organizationId: org.id, name: 'Newsletter', slug: 'newsletter', description: 'Monthly product news' },
+  })
+  if ((await prisma.contact.count({ where: { organizationId: org.id } })) === 0) {
+    const names = ['Ola', 'Kari', 'Per', 'Anne', 'Lars']
+    for (let i = 0; i < names.length; i++) {
+      const contact = await prisma.contact.create({ data: { organizationId: org.id, email: `contact${i}@example.com`, firstName: names[i], tags: i < 2 ? ['vip'] : [], attributes: { plan: i % 2 ? 'pro' : 'free' }, source: 'manual' } })
+      await prisma.listMembership.create({ data: { organizationId: org.id, contactId: contact.id, listId: list.id } })
+    }
+  }
   console.log('Seeded dev@ravn.local / password1234')
 }
 
