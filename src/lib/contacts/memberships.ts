@@ -1,0 +1,25 @@
+import { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/db/prisma'
+
+export type Db = Prisma.TransactionClient | typeof prisma
+export type SubscribeOutcome = 'subscribed' | 'already_subscribed' | 'previously_unsubscribed'
+
+export async function subscribeToList(organizationId: string, contactId: string, listId: string, db: Db = prisma): Promise<SubscribeOutcome> {
+  const existing = await db.listMembership.findUnique({ where: { contactId_listId: { contactId, listId } } })
+  if (existing) return existing.status === 'subscribed' ? 'already_subscribed' : 'previously_unsubscribed'
+  try {
+    await db.listMembership.create({ data: { organizationId, contactId, listId } })
+    return 'subscribed'
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return subscribeToList(organizationId, contactId, listId, db)
+    throw err
+  }
+}
+
+export async function unsubscribeFromList(organizationId: string, contactId: string, listId: string, db: Db = prisma): Promise<boolean> {
+  const result = await db.listMembership.updateMany({
+    where: { organizationId, contactId, listId, status: 'subscribed' },
+    data: { status: 'unsubscribed', unsubscribedAt: new Date() },
+  })
+  return result.count > 0
+}
