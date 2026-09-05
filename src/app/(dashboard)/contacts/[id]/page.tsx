@@ -131,7 +131,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
                       <TableRow key={r.id}>
                         <TableCell><Link className="underline" href={`/automations/${r.automationId}`}>{r.automation.name}</Link></TableCell>
                         <TableCell><StateBadge value={r.state} /></TableCell>
-                        <TableCell className="text-xs">{Math.min(r.stepIndex + 1, parseSteps(r.stepsSnapshot).length)} of {parseSteps(r.stepsSnapshot).length}</TableCell>
+                        <TableCell className="text-xs">{Math.min(r.stepIndex, parseSteps(r.stepsSnapshot).length)} of {parseSteps(r.stepsSnapshot).length}</TableCell>
                         <TableCell className="text-xs">{r.state === 'running' && r.nextAt ? r.nextAt.toLocaleString() : '—'}</TableCell>
                         <TableCell className="text-xs text-muted-foreground">{r.stopReason ?? r.error ?? ''}</TableCell>
                       </TableRow>
