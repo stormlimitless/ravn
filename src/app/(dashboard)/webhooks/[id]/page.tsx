@@ -1,0 +1,129 @@
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import type { WebhookDeliveryState } from '@prisma/client'
+import { PageHeader } from '@/components/page-header'
+import { StateBadge } from '@/components/state-badge'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { cursorPage } from '@/lib/api/pagination'
+import { requireOrg } from '@/lib/auth/current-user'
+import { prisma } from '@/lib/db/prisma'
+import { getEndpoint } from '@/lib/webhooks/endpoints'
+import { deleteWebhookAction, redeliverAction, setWebhookStateAction } from '../actions'
+import { WebhookForm } from '../webhook-form'
+
+const STATES: WebhookDeliveryState[] = ['pending', 'delivered', 'failed']
+
+export default async function WebhookEndpointPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ state?: string; cursor?: string; error?: string }>
+}) {
+  const { id } = await params
+  const q = await searchParams
+  const { org } = await requireOrg()
+  const endpoint = await getEndpoint(org.id, id)
+  if (!endpoint) notFound()
+
+  const filter = STATES.includes(q.state as WebhookDeliveryState) ? (q.state as WebhookDeliveryState) : undefined
+  const limit = 50
+  const rows = await prisma.webhookDelivery.findMany({
+    where: { organizationId: org.id, endpointId: endpoint.id, ...(filter ? { state: filter } : {}) },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: limit + 1,
+    ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+    select: { id: true, eventType: true, state: true, attempts: true, responseStatus: true, error: true, createdAt: true },
+  })
+  const page = cursorPage(rows, limit)
+  const carry: Record<string, string> = filter ? { state: filter } : {}
+  const nextHref = page.nextCursor ? `/webhooks/${endpoint.id}?${new URLSearchParams({ ...carry, cursor: page.nextCursor })}` : null
+
+  const actions = (
+    <div className="flex items-center gap-2">
+      <StateBadge value={endpoint.state} />
+      <form action={setWebhookStateAction}>
+        <input type="hidden" name="id" value={endpoint.id} />
+        <input type="hidden" name="state" value={endpoint.state === 'disabled' ? 'active' : 'disabled'} />
+        <Button type="submit" size="sm" variant="outline">{endpoint.state === 'disabled' ? 'Enable' : 'Disable'}</Button>
+      </form>
+      <form action={deleteWebhookAction}>
+        <input type="hidden" name="id" value={endpoint.id} />
+        <Button type="submit" size="sm" variant="ghost" className="text-destructive">Delete</Button>
+      </form>
+    </div>
+  )
+  const errorAlert = q.error && (
+    <Alert variant="destructive" className="mb-4">
+      <AlertTitle>Could not apply</AlertTitle>
+      <AlertDescription>{q.error}</AlertDescription>
+    </Alert>
+  )
+
+  return (
+    <>
+      <PageHeader title={endpoint.url} description={endpoint.description ?? undefined} actions={actions} />
+      {errorAlert}
+      <div className="mb-8 max-w-xl">
+        <WebhookForm
+          mode="edit"
+          initial={{ id: endpoint.id, url: endpoint.url, description: endpoint.description ?? '', events: endpoint.events, state: endpoint.state }}
+        />
+      </div>
+
+      <h2 className="text-sm font-medium mb-2">Deliveries</h2>
+      <form className="flex gap-2 mb-4">
+        <select name="state" defaultValue={filter ?? ''} className="h-9 rounded-md border bg-background px-2 text-sm" aria-label="Delivery state">
+          <option value="">Any state</option>
+          {STATES.map((s) => (
+            <option key={s} value={s}>{s}</option>
+          ))}
+        </select>
+        <Button type="submit" variant="outline">Filter</Button>
+      </form>
+      {page.items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No deliveries yet.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Event</TableHead>
+              <TableHead>State</TableHead>
+              <TableHead>Attempts</TableHead>
+              <TableHead>Response</TableHead>
+              <TableHead>Error</TableHead>
+              <TableHead>Created</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((delivery) => (
+              <TableRow key={delivery.id}>
+                <TableCell className="text-xs">{delivery.eventType}</TableCell>
+                <TableCell><StateBadge value={delivery.state} /></TableCell>
+                <TableCell className="tabular-nums">{delivery.attempts}</TableCell>
+                <TableCell className="tabular-nums">{delivery.responseStatus ?? '—'}</TableCell>
+                <TableCell className="max-w-xs truncate text-xs text-muted-foreground">{delivery.error ?? ''}</TableCell>
+                <TableCell className="text-xs">{delivery.createdAt.toLocaleString()}</TableCell>
+                <TableCell>
+                  <form action={redeliverAction}>
+                    <input type="hidden" name="deliveryId" value={delivery.id} />
+                    <input type="hidden" name="endpointId" value={endpoint.id} />
+                    <Button type="submit" size="sm" variant="outline">Redeliver</Button>
+                  </form>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {nextHref && (
+        <div className="mt-4">
+          <Link href={nextHref}><Button variant="outline">Next page</Button></Link>
+        </div>
+      )}
+    </>
+  )
+}

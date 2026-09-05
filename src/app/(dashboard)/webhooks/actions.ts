@@ -4,8 +4,10 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import type { WebhookEndpointState } from '@prisma/client'
 import { requireOrg } from '@/lib/auth/current-user'
+import { redeliver } from '@/lib/webhooks/delivery'
 import { createEndpoint, deleteEndpoint, rotateSecret, setEndpointState, updateEndpoint, WebhookError } from '@/lib/webhooks/endpoints'
 import { WebhookEndpointInputSchema } from '@/lib/webhooks/schemas'
+import { getQueue } from '@/lib/queue/queue'
 
 export type FormState = { error?: string; secret?: string; ok?: boolean }
 
@@ -78,4 +80,19 @@ export async function setWebhookStateAction(formData: FormData): Promise<void> {
 export async function deleteWebhookAction(formData: FormData): Promise<void> {
   await transition(formData, deleteEndpoint)
   redirect('/webhooks')
+}
+
+export async function redeliverAction(formData: FormData): Promise<void> {
+  const { org } = await requireOrg()
+  const deliveryId = String(formData.get('deliveryId') ?? '')
+  const endpointId = String(formData.get('endpointId') ?? '')
+  let error: string | undefined
+  try {
+    await redeliver(org.id, deliveryId, { queue: await getQueue() })
+  } catch (err) {
+    if (!(err instanceof WebhookError)) throw err
+    error = err.message
+  }
+  revalidatePath(`/webhooks/${endpointId}`)
+  if (error) redirect(`/webhooks/${endpointId}?error=${encodeURIComponent(error)}`)
 }
