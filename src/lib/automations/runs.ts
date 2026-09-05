@@ -97,7 +97,7 @@ export async function executeRun(runId: string, deps: RunDeps): Promise<void> {
     if (!(await advance(run.id, stepIndex, new Date()))) return
     stepIndex++
   }
-  await prisma.automationRun.updateMany({ where: { id: run.id, state: 'running', stepIndex: steps.length }, data: { state: 'completed', finishedAt: new Date() } })
+  await prisma.automationRun.updateMany({ where: { id: run.id, state: 'running', stepIndex: steps.length }, data: { state: 'completed', finishedAt: new Date(), nextAt: null } })
 }
 
 export type RunFilter = { automationId?: string; contactId?: string; state?: RunState; cursor?: string; limit?: number }

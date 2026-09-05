@@ -42,18 +42,20 @@ test('build a welcome series, add a contact to its list and follow the run to co
   await page.getByRole('link', { name: 'contact0@example.com' }).click()
   await page.getByLabel('Add to list').selectOption({ label: listName })
   await page.getByRole('button', { name: 'Add to list' }).click()
-  await expect(page.getByRole('link', { name: `Series ${stamp}` })).toBeVisible()
-  await expect(page.getByText('running', { exact: true })).toBeVisible()
+  // The seeded contact keeps every run it has ever had, so each assertion names this run's row.
+  const runRow = page.getByRole('row').filter({ has: page.getByRole('link', { name: `Series ${stamp}` }) })
+  await expect(runRow).toBeVisible()
+  await expect(runRow.getByText('running', { exact: true })).toBeVisible()
 
   runJobs()
   await page.reload()
   await expect(page.getByRole('link', { name: `Welcome Ola ${stamp}` })).toBeVisible()
-  await expect(page.getByText('2 of 3')).toBeVisible()
+  await expect(runRow.getByText('2 of 3')).toBeVisible()
 
   runJobs('--skip-waits')
   await page.reload()
   await expect(page.getByRole('link', { name: `Day two ${stamp}` })).toBeVisible()
-  await expect(page.getByText('completed', { exact: true })).toBeVisible()
+  await expect(runRow.getByText('completed', { exact: true })).toBeVisible()
 
   await page.goto(automationUrl)
   await expect(page.getByRole('link', { name: 'contact0@example.com' })).toBeVisible()
