@@ -26,9 +26,10 @@ export async function recordWebhookEvent(organizationId: string, type: WebhookEv
     })
     const payload = deliveryPayload(row.id, type, data, createdAt)
     await prisma.webhookDelivery.update({ where: { id: row.id }, data: { payload: payload as Prisma.InputJsonValue } })
+    // Enqueued before the next endpoint so a crash strands one row rather than the whole fan-out, matching startRuns.
+    await deps.queue.enqueue('webhook.deliver', { deliveryId: row.id }, { retryLimit: 6, retryDelaySeconds: 60, singletonKey: row.id })
     ids.push(row.id)
   }
 
-  for (const id of ids) await deps.queue.enqueue('webhook.deliver', { deliveryId: id }, { retryLimit: 6, retryDelaySeconds: 60, singletonKey: id })
   return ids
 }

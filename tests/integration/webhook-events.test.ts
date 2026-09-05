@@ -44,6 +44,23 @@ test('the stored payload is the body that will be sent', async () => {
   expect(typeof payload.createdAt).toBe('string')
 })
 
+// A shared singletonKey would let pg-boss dedupe every delivery but one, so each job's options are asserted.
+test('each delivery is enqueued with its own singleton key and a retry budget', async () => {
+  const f = await createCampaignFixture({ contacts: 0, slug: 'whe-opts' })
+  const q = new MemoryQueue()
+  await createEndpoint(f.orgId, { url: 'https://a.test/h', description: null, events: ['message.bounce'] })
+  await createEndpoint(f.orgId, { url: 'https://b.test/h', description: null, events: ['message.bounce'] })
+
+  const ids = await recordWebhookEvent(f.orgId, 'message.bounce', {}, { queue: q })
+  expect(ids).toHaveLength(2)
+  expect(q.jobs).toHaveLength(2)
+  for (const id of ids) {
+    const job = q.jobs.find((j) => (j.data as { deliveryId: string }).deliveryId === id)
+    expect(job?.options).toMatchObject({ retryLimit: 6, retryDelaySeconds: 60, singletonKey: id })
+  }
+  expect(new Set(q.jobs.map((j) => j.options?.singletonKey)).size).toBe(2)
+})
+
 test('an organization with no subscribed endpoint writes and enqueues nothing', async () => {
   const f = await createCampaignFixture({ contacts: 0, slug: 'whe-c' })
   const q = new MemoryQueue()
