@@ -6,8 +6,9 @@ import { requireAdmin } from '@/lib/auth/current-user'
 import { addIdentity, defaultSetupDeps, refreshAccount, refreshIdentity, removeIdentity, setDefaultIdentity, setMailFromDomain, setupEventPublishing } from '@/lib/ses/setup'
 
 function fail(err: unknown): never {
-  const message = err instanceof Error ? err.message : String(err)
-  redirect(`/ses?error=${encodeURIComponent(message.slice(0, 200))}`)
+  console.error('SES action failed:', err)
+  const name = err instanceof Error ? err.name : 'Error'
+  redirect(`/ses?error=${encodeURIComponent(name)}`)
 }
 
 export async function addIdentityAction(formData: FormData) {
