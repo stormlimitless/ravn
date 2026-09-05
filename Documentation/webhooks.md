@@ -6,6 +6,17 @@ the dashboard: give it a URL and pick which event types it subscribes to.
 There is no wildcard; each endpoint lists the exact types it wants, and only
 those fire a delivery to it.
 
+An endpoint URL has to be http or https and must not point at a loopback name
+(`localhost`), a loopback or link-local address, or a private range:
+`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
+`169.254.0.0/16`, `0.0.0.0/8`, and `::1`, `fe80::/10` and `fc00::/7` for IPv6.
+Otherwise anyone who can create an endpoint could use the delivery worker, and
+the response status it records, to probe the network your deployment sits in.
+The check reads the literal address in the URL and never resolves the
+hostname, so it stops the obvious cases rather than every one. If you are
+self-hosting and the receiver genuinely is on the same network, set
+`RAVN_ALLOW_PRIVATE_WEBHOOK_URLS=true` to turn the check off.
+
 ## Event types
 
     message.send
