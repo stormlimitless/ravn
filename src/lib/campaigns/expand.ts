@@ -76,7 +76,7 @@ export async function expandCampaign(campaignId: string, deps: ExpandDeps): Prom
                   idempotencyKey: `campaign:${campaignId}:${contact.id}`,
                 },
                 { queue: null, db: tx },
-                { campaignId, contactId: contact.id, headers: listUnsubscribeHeaders(token, campaign.from), scheduledFor: slots[i], from: sender.from, fromName: sender.fromName },
+                { campaignId, contactId: contact.id, headers: listUnsubscribeHeaders(token, campaign.from), scheduledFor: slots[i], from: sender.from, fromName: sender.fromName, skipSuppressionCheck: true },
               )
               await tx.campaignRecipient.create({ data: { organizationId: campaign.organizationId, campaignId, contactId: contact.id, messageId: result.id } })
               created.push({ messageId: result.id, startAfter: slots[i] })

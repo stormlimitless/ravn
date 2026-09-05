@@ -48,7 +48,16 @@ export class SendError extends Error {
 
 export type MessageDb = Prisma.TransactionClient | typeof prisma
 export type CreateMessageDeps = { queue: Queue | null; db?: MessageDb }
-export type CampaignLink = { campaignId: string; contactId: string; headers: Record<string, string>; scheduledFor: Date; from: string; fromName: string | null }
+export type MessageLink = {
+  contactId: string
+  from: string
+  fromName: string | null
+  campaignId?: string
+  automationRunId?: string
+  headers?: Record<string, string>
+  scheduledFor?: Date
+  skipSuppressionCheck?: boolean
+}
 
 export async function resolveFrom(organizationId: string, from?: string): Promise<{ from: string; fromName: string | null }> {
   const [identities, org] = await Promise.all([
@@ -64,7 +73,7 @@ export async function resolveFrom(organizationId: string, from?: string): Promis
   return { from: candidate, fromName: from ? null : org.defaultFromName }
 }
 
-export async function createMessage(organizationId: string, input: SendInput, deps: CreateMessageDeps, campaign?: CampaignLink) {
+export async function createMessage(organizationId: string, input: SendInput, deps: CreateMessageDeps, link?: MessageLink) {
   const db = deps.db ?? prisma
   if (input.idempotencyKey) {
     const existing = await db.message.findUnique({
@@ -74,7 +83,7 @@ export async function createMessage(organizationId: string, input: SendInput, de
     if (existing) return { id: existing.id, state: existing.state as MessageState, replayed: true }
   }
 
-  const resolved = campaign ? { from: campaign.from, fromName: campaign.fromName } : await resolveFrom(organizationId, input.from)
+  const resolved = link ? { from: link.from, fromName: link.fromName } : await resolveFrom(organizationId, input.from)
   const fromName = input.fromName ?? resolved.fromName
 
   let templateVersionId: string | null = null
@@ -99,8 +108,8 @@ export async function createMessage(organizationId: string, input: SendInput, de
   const to = input.to.map(normalizeEmail)
   const cc = (input.cc ?? []).map(normalizeEmail)
   const bcc = (input.bcc ?? []).map(normalizeEmail)
-  // Campaign audiences already exclude suppressed emails and the send handler checks again, so the per-contact lookup is skipped here.
-  if (!campaign) {
+  // Campaign audiences already exclude suppressed emails, so expansion opts out of the per-contact lookup; the send handler checks again.
+  if (!link?.skipSuppressionCheck) {
     const suppressed = await findSuppressed(organizationId, [...to, ...cc, ...bcc])
     if (suppressed.length > 0) throw new SendError('recipient_suppressed', 422, 'One or more recipients are suppressed.', { suppressed })
   }
@@ -123,10 +132,11 @@ export async function createMessage(organizationId: string, input: SendInput, de
         text: rendered.text,
         metadata: (input.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
         tags: input.tags ?? [],
-        campaignId: campaign?.campaignId ?? null,
-        contactId: campaign?.contactId ?? null,
-        headers: (campaign?.headers ?? undefined) as Prisma.InputJsonValue | undefined,
-        scheduledFor: campaign?.scheduledFor ?? null,
+        campaignId: link?.campaignId ?? null,
+        contactId: link?.contactId ?? null,
+        automationRunId: link?.automationRunId ?? null,
+        headers: (link?.headers ?? undefined) as Prisma.InputJsonValue | undefined,
+        scheduledFor: link?.scheduledFor ?? null,
       },
       select: { id: true, state: true },
     })
