@@ -38,6 +38,31 @@ export function attributeKeyFor(header: string): string {
   return (/^[a-zA-Z]/.test(cleaned) ? cleaned : `a_${cleaned}`).slice(0, 64)
 }
 
+export type ColumnRole = 'skip' | 'email' | 'firstName' | 'lastName' | 'tags' | 'attribute'
+export const COLUMN_ROLES: ColumnRole[] = ['skip', 'email', 'firstName', 'lastName', 'tags', 'attribute']
+
+export function mappingFromForm(entries: Array<[string, string]>): { ok: true; mapping: ImportMapping } | { ok: false; error: string } {
+  const roles = new Map<string, ColumnRole>()
+  const keys = new Map<string, string>()
+  for (const [name, value] of entries) {
+    if (name.startsWith('map:') && COLUMN_ROLES.includes(value as ColumnRole)) roles.set(name.slice(4), value as ColumnRole)
+    if (name.startsWith('attr:')) keys.set(name.slice(5), value.trim())
+  }
+  const emails = [...roles].filter(([, role]) => role === 'email').map(([header]) => header)
+  if (emails.length !== 1) return { ok: false, error: 'Choose exactly one email column.' }
+  const single = (role: ColumnRole) => [...roles].find(([, r]) => r === role)?.[0]
+  const attributes: Record<string, string> = {}
+  for (const [header, role] of roles) {
+    if (role !== 'attribute') continue
+    const key = keys.get(header) ?? ''
+    if (!ATTRIBUTE_KEY.test(key)) return { ok: false, error: `Attribute key for column "${header}" must start with a letter and contain only letters, digits and underscores.` }
+    attributes[key] = header
+  }
+  const parsed = ImportMappingSchema.safeParse({ email: emails[0], firstName: single('firstName'), lastName: single('lastName'), tags: single('tags'), attributes })
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message }
+  return { ok: true, mapping: parsed.data }
+}
+
 export function guessMapping(headers: string[]): ImportMapping {
   const find = (re: RegExp) => headers.find((h) => re.test(h.trim()))
   return {
