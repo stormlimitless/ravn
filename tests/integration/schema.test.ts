@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
+import { createCampaignFixture } from '../helpers/campaign'
 
 beforeEach(resetDatabase)
 
@@ -62,4 +63,23 @@ test('event, automation and run round-trip; run uniqueness and cascades hold', a
   expect(await testPrisma.event.count()).toBe(0)
   expect(await testPrisma.automationRun.count()).toBe(0)
   expect((await testPrisma.message.findUniqueOrThrow({ where: { id: message.id } })).automationRunId).toBeNull()
+})
+
+test('a webhook endpoint owns deliveries and both cascade with the organization', async () => {
+  const f = await createCampaignFixture({ contacts: 0, slug: 'wh-schema' })
+  const endpoint = await testPrisma.webhookEndpoint.create({
+    data: { organizationId: f.orgId, url: 'https://example.test/hook', secret: 'whsec_test', events: ['message.bounce'] },
+  })
+  expect(endpoint.state).toBe('active')
+  expect(endpoint.failureCount).toBe(0)
+
+  const delivery = await testPrisma.webhookDelivery.create({
+    data: { organizationId: f.orgId, endpointId: endpoint.id, eventType: 'message.bounce', payload: { hello: 'world' } },
+  })
+  expect(delivery.state).toBe('pending')
+  expect(delivery.attempts).toBe(0)
+
+  await testPrisma.organization.delete({ where: { id: f.orgId } })
+  expect(await testPrisma.webhookEndpoint.count({ where: { id: endpoint.id } })).toBe(0)
+  expect(await testPrisma.webhookDelivery.count({ where: { id: delivery.id } })).toBe(0)
 })

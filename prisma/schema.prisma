@@ -115,6 +115,17 @@ enum RunState {
   failed
 }
 
+enum WebhookEndpointState {
+  active
+  disabled
+}
+
+enum WebhookDeliveryState {
+  pending
+  delivered
+  failed
+}
+
 model User {
   id           String       @id @default(cuid())
   email        String       @unique
@@ -157,6 +168,8 @@ model Organization {
   events          Event[]
   automations     Automation[]
   automationRuns  AutomationRun[]
+  webhookEndpoints  WebhookEndpoint[]
+  webhookDeliveries WebhookDelivery[]
 }
 
 model Membership {
@@ -593,6 +606,47 @@ model AutomationRun {
 
   @@unique([automationId, contactId, sequence])
   @@index([automationId, state])
+  @@index([automationId, startedAt(sort: Desc)])
   @@index([contactId, startedAt(sort: Desc)])
   @@index([organizationId, state, nextAt])
+}
+
+model WebhookEndpoint {
+  id             String               @id @default(cuid())
+  organizationId String
+  url            String
+  description    String?
+  secret         String
+  events         String[]             @default([])
+  state          WebhookEndpointState @default(active)
+  failureCount   Int                  @default(0)
+  lastError      String?
+  disabledAt     DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  deliveries     WebhookDelivery[]
+
+  @@index([organizationId, createdAt(sort: Desc)])
+}
+
+model WebhookDelivery {
+  id             String               @id @default(cuid())
+  organizationId String
+  endpointId     String
+  eventType      String
+  payload        Json
+  state          WebhookDeliveryState @default(pending)
+  attempts       Int                  @default(0)
+  responseStatus Int?
+  responseBody   String?
+  error          String?
+  deliveredAt    DateTime?
+  createdAt      DateTime             @default(now())
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  endpoint       WebhookEndpoint      @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([endpointId, createdAt(sort: Desc)])
+  @@index([state])
 }
