@@ -1,13 +1,12 @@
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto'
 import { prisma } from '@/lib/db/prisma'
+import { encryptionKey } from '@/lib/crypto/aes'
 
 export type UnsubscribeClaims = { contactId: string; listId: string; campaignId: string }
 export type UnsubscribeResult = { ok: true; listName: string } | { ok: false }
 
 function key(): Buffer {
-  const raw = process.env.RAVN_ENCRYPTION_KEY
-  if (!raw) throw new Error('RAVN_ENCRYPTION_KEY is not set')
-  return Buffer.from(hkdfSync('sha256', Buffer.from(raw, 'base64'), '', 'ravn-unsubscribe', 32))
+  return Buffer.from(hkdfSync('sha256', encryptionKey(), '', 'ravn-unsubscribe', 32))
 }
 
 function mac(payload: string): string {
