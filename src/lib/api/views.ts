@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Automation, AutomationRun, Campaign, Contact, Event, List, ListMembership } from '@prisma/client'
+import type { Automation, AutomationRun, Campaign, Contact, Event, List, ListMembership, WebhookDelivery, WebhookEndpoint } from '@prisma/client'
 import { SLUG_PATTERN, type TemplateWithVersion } from '@/lib/email/templates'
 import type { ListWithCounts } from '@/lib/contacts/lists'
 import { rateOf, type CampaignStats } from '@/lib/campaigns/stats'
@@ -114,5 +114,34 @@ export function runView(r: AutomationRun & { contact: { id: string; email: strin
     finishedAt: r.finishedAt,
     stopReason: r.stopReason,
     error: r.error,
+  }
+}
+
+export function webhookEndpointView(e: WebhookEndpoint) {
+  return {
+    id: e.id,
+    url: e.url,
+    description: e.description,
+    events: e.events,
+    state: e.state,
+    failureCount: e.failureCount,
+    lastError: e.lastError,
+    disabledAt: e.disabledAt,
+    createdAt: e.createdAt,
+    updatedAt: e.updatedAt,
+  }
+}
+
+export function webhookDeliveryView(d: WebhookDelivery) {
+  return {
+    id: d.id,
+    endpointId: d.endpointId,
+    eventType: d.eventType,
+    state: d.state,
+    attempts: d.attempts,
+    responseStatus: d.responseStatus,
+    error: d.error,
+    deliveredAt: d.deliveredAt,
+    createdAt: d.createdAt,
   }
 }
