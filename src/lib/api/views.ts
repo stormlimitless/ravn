@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Campaign, Contact, List, ListMembership } from '@prisma/client'
+import type { Campaign, Contact, Event, List, ListMembership } from '@prisma/client'
 import { SLUG_PATTERN, type TemplateWithVersion } from '@/lib/email/templates'
 import type { ListWithCounts } from '@/lib/contacts/lists'
 import { rateOf, type CampaignStats } from '@/lib/campaigns/stats'
@@ -62,4 +62,8 @@ export function campaignView(c: Campaign, stats: CampaignStats) {
     scheduledAt: c.scheduledAt, startedAt: c.startedAt, completedAt: c.completedAt, createdAt: c.createdAt, updatedAt: c.updatedAt,
     stats: { ...stats, rates },
   }
+}
+
+export function eventView(e: Event & { contact?: { email: string } }) {
+  return { id: e.id, contactId: e.contactId, ...(e.contact ? { email: e.contact.email } : {}), name: e.name, properties: e.properties, occurredAt: e.occurredAt, createdAt: e.createdAt }
 }
