@@ -145,15 +145,19 @@ export async function resumeStuckDeliveries(organizationId: string, queue: Queue
 
 // The queue counts a retry when it hands a job out, so a worker killed before recording its attempt burns a
 // retry the row never sees. Enough of those exhaust the lineage while attempts stays below the limit, leaving a
-// pending row no sweep will touch. Past the whole retry envelope such a row is abandoned: mark it failed rather
-// than deliver it, because at that age a resend is more likely to surprise the receiver than to help it.
+// pending row resumeStuckDeliveries will not touch either, since that one only takes rows never enqueued at all.
+// Keyed on the enqueue rather than on attempts so both shapes are caught: a lineage that died after several
+// attempts, and one that died before recording its first. Past the whole retry envelope such a row is abandoned:
+// mark it failed rather than deliver it, because at that age a resend is more likely to surprise the receiver
+// than to help it. A row re-enqueued by the sweep carries a fresh enqueuedAt and so survives this pass.
 export async function expireAbandonedDeliveries(organizationId: string): Promise<number> {
+  const cutoff = new Date(Date.now() - ABANDONED_DELIVERY_MS)
   const result = await prisma.webhookDelivery.updateMany({
     where: {
       organizationId,
       state: 'pending',
-      attempts: { gt: 0 },
-      createdAt: { lt: new Date(Date.now() - ABANDONED_DELIVERY_MS) },
+      createdAt: { lt: cutoff },
+      OR: [{ enqueuedAt: null }, { enqueuedAt: { lt: cutoff } }],
     },
     data: { state: 'failed', error: 'abandoned: the delivery outlived its retry budget' },
   })
