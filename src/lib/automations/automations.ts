@@ -27,9 +27,12 @@ export const RESUME_PAGE_SIZE = 500
 export async function resumeDueRuns(organizationId: string, automationId: string, queue: Queue): Promise<number> {
   let total = 0
   let cursor: string | undefined
+  // A horizon taken once bounds the sweep to the runs that were already due when it started; recomputing it
+  // per page would let runs created during the sweep keep widening the window it is still walking.
+  const dueBefore = new Date()
   for (;;) {
     const due = await prisma.automationRun.findMany({
-      where: { organizationId, automationId, state: 'running', nextAt: { lte: new Date() } },
+      where: { organizationId, automationId, state: 'running', nextAt: { lte: dueBefore } },
       select: { id: true, stepIndex: true, nextAt: true },
       orderBy: { id: 'asc' },
       take: RESUME_PAGE_SIZE,
@@ -174,7 +177,12 @@ export async function archiveAutomation(organizationId: string, id: string): Pro
   for (;;) {
     const batch = await prisma.automationRun.findMany({ where: { organizationId, automationId: id, state: 'running' }, select: { id: true }, take: RESUME_PAGE_SIZE })
     if (batch.length === 0) break
-    await prisma.automationRun.updateMany({ where: { id: { in: batch.map((r) => r.id) } }, data: { state: 'stopped', stopReason: 'automation_archived', finishedAt: now } })
+    // Still guarded on running: an executeRun already in flight when the archive committed can complete or
+    // fail a run between the read above and this write, and it has already emitted that run's webhook.
+    await prisma.automationRun.updateMany({
+      where: { id: { in: batch.map((r) => r.id) }, organizationId, state: 'running' },
+      data: { state: 'stopped', stopReason: 'automation_archived', finishedAt: now },
+    })
     if (batch.length < RESUME_PAGE_SIZE) break
   }
   return prisma.automation.findFirstOrThrow({ where: { id, organizationId } })

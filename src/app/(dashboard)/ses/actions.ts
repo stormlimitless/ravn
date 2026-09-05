@@ -5,10 +5,12 @@ import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth/current-user'
 import { addIdentity, defaultSetupDeps, refreshAccount, refreshIdentity, removeIdentity, setDefaultIdentity, setMailFromDomain, setupEventPublishing } from '@/lib/ses/setup'
 
+// Only the AWS error name reaches the URL: the message can carry account identifiers and is attacker-influenced.
+// The name is a bounded error code, but it is still truncated because nothing guarantees that.
 function fail(err: unknown): never {
   console.error('SES action failed:', err)
   const name = err instanceof Error ? err.name : 'Error'
-  redirect(`/ses?error=${encodeURIComponent(name)}`)
+  redirect(`/ses?error=${encodeURIComponent(name.slice(0, 64))}`)
 }
 
 export async function addIdentityAction(formData: FormData) {
