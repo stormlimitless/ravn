@@ -55,7 +55,7 @@ export async function applyUnsubscribe(token: string, scope: 'list' | 'all'): Pr
   const { claims, contact, list } = resolved
   await prisma.$transaction(async (tx) => {
     const membership = await tx.listMembership.updateMany({
-      where: { organizationId: contact.organizationId, contactId: contact.id, listId: list.id, status: 'subscribed' },
+      where: { organizationId: contact.organizationId, contactId: contact.id, status: 'subscribed', ...(scope === 'list' ? { listId: list.id } : {}) },
       data: { status: 'unsubscribed', unsubscribedAt: new Date() },
     })
     let changed = membership.count > 0

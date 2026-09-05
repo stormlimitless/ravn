@@ -123,7 +123,10 @@ export async function unsubscribeContact(organizationId: string, id: string, opt
     await unsubscribeFromList(organizationId, id, list.id)
     return 'ok'
   }
-  await prisma.contact.update({ where: { id }, data: { status: 'unsubscribed' } })
+  await prisma.$transaction([
+    prisma.contact.update({ where: { id }, data: { status: 'unsubscribed' } }),
+    prisma.listMembership.updateMany({ where: { organizationId, contactId: id, status: 'subscribed' }, data: { status: 'unsubscribed', unsubscribedAt: new Date() } }),
+  ])
   return 'ok'
 }
 
