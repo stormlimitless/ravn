@@ -23,3 +23,12 @@ export async function unsubscribeFromList(organizationId: string, contactId: str
   })
   return result.count > 0
 }
+
+// Dashboard-only: operators may re-subscribe someone who asked them to; the API never does.
+export async function resubscribeToList(organizationId: string, contactId: string, listId: string, db: Db = prisma): Promise<void> {
+  await db.listMembership.upsert({
+    where: { contactId_listId: { contactId, listId } },
+    update: { status: 'subscribed', subscribedAt: new Date(), unsubscribedAt: null },
+    create: { organizationId, contactId, listId },
+  })
+}
