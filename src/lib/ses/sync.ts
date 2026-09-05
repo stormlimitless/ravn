@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/db/prisma'
 import type { Queue } from '@/lib/queue/queue'
+import { resumeStalledRuns } from '@/lib/automations/runs'
 import { completeSendingCampaigns } from '@/lib/campaigns/expand'
 import { cleanupAbandonedImports } from '@/lib/contacts/csv-import'
 import { refreshAccount, refreshIdentity, type SetupDeps } from './setup'
@@ -46,6 +47,7 @@ export async function syncOrganization(organizationId: string, deps: SetupDeps, 
   await requeueStuckMessages(organizationId, queue)
   await completeSendingCampaigns(organizationId, queue)
   await cleanupAbandonedImports(organizationId)
+  await resumeStalledRuns(organizationId, queue)
 }
 
 export async function syncAllOrganizations(deps: SetupDeps, queue: Queue) {

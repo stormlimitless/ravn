@@ -3,6 +3,7 @@ import { createPgBoss, PgBossQueue } from '@/lib/queue/pg-boss'
 import { setQueue } from '@/lib/queue/queue'
 import { defaultSetupDeps } from '@/lib/ses/setup'
 import { getSenderForOrganization } from '@/lib/ses/sender-for-org'
+import { handleAutomationStep } from './handlers/automation-step'
 import { handleCampaignSend } from './handlers/campaign-send'
 import { handleContactsImport } from './handlers/contacts-import'
 import { handleEmailSend } from './handlers/email-send'
@@ -37,6 +38,10 @@ async function main() {
 
   await boss.work<{ importId: string }>('contacts.import', async (jobs) => {
     for (const job of jobs) await handleContactsImport(job.data)
+  })
+
+  await boss.work<{ runId: string }>('automation.step', { batchSize: 5 }, async (jobs) => {
+    await Promise.all(jobs.map((job) => handleAutomationStep(job.data, { queue })))
   })
 
   console.log(`ravn worker started (pid ${process.pid})`)
