@@ -7,6 +7,9 @@ import { cn } from '@/lib/utils'
 const LINKS = [
   { href: '/overview', label: 'Overview' },
   { href: '/templates', label: 'Templates' },
+  { href: '/contacts', label: 'Contacts' },
+  { href: '/lists', label: 'Lists' },
+  { href: '/campaigns', label: 'Campaigns' },
   { href: '/messages', label: 'Messages' },
   { href: '/suppressions', label: 'Suppressions' },
   { href: '/api-keys', label: 'API keys' },

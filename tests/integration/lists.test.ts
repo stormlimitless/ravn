@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
 import { createTestOrg } from '../helpers/org'
 import { createList, getList, getListById, listLists, listMembers } from '@/lib/contacts/lists'
-import { subscribeToList, unsubscribeFromList } from '@/lib/contacts/memberships'
+import { resubscribeToList, subscribeToList, unsubscribeFromList } from '@/lib/contacts/memberships'
 
 let orgId: string
 
@@ -57,4 +57,15 @@ test('counts and members are scoped and paginated', async () => {
   expect(second.nextCursor).toBeNull()
   const other = await createTestOrg({ slug: 'other', email: 'o@example.com' })
   expect((await listMembers(other.org.id, list.id, { cursor: first.nextCursor! })).items).toEqual([])
+})
+
+test('resubscribeToList flips an unsubscribed membership back', async () => {
+  const list = await createList(orgId, { name: 'News' })
+  const contact = await testPrisma.contact.create({ data: { organizationId: orgId, email: 'a@x.io' } })
+  await subscribeToList(orgId, contact.id, list.id)
+  await unsubscribeFromList(orgId, contact.id, list.id)
+  await resubscribeToList(orgId, contact.id, list.id)
+  const m = await testPrisma.listMembership.findUniqueOrThrow({ where: { contactId_listId: { contactId: contact.id, listId: list.id } } })
+  expect(m.status).toBe('subscribed')
+  expect(m.unsubscribedAt).toBeNull()
 })
