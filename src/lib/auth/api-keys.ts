@@ -14,6 +14,8 @@ export function generateApiKey() {
 }
 
 export async function createApiKey(organizationId: string, name: string, scopes: ApiScope[]) {
+  // An empty array means full access for keys issued before scopes existed, so a new key must never have one.
+  if (scopes.length === 0) throw new Error('An API key must be created with at least one scope')
   const { token, hash, prefix } = generateApiKey()
   const key = await prisma.apiKey.create({ data: { organizationId, name, prefix, keyHash: hash, scopes }, select: { id: true } })
   return { id: key.id, token, prefix }

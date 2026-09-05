@@ -46,6 +46,14 @@ test('a send-only key can send but cannot list', async () => {
   const f = await createCampaignFixture({ contacts: 0, slug: 'scope-b' })
   const { token } = await createApiKey(f.orgId, 'sender', ['send'])
   expect((await listContacts(req(token, 'GET', 'http://t/api/v1/contacts'))).status).toBe(403)
+  // Asserted here rather than through a list-back, which would pass even if the send had been refused.
+  const sent = await sendEmail(req(token, 'POST', 'http://t/api/v1/emails', { to: ['a@x.io'], subject: 'Hi', html: '<p>Hi</p>' }))
+  expect(sent.status).toBeLessThan(400)
+})
+
+test('a key cannot be created with no scopes, because an empty array means full access', async () => {
+  const f = await createCampaignFixture({ contacts: 0, slug: 'scope-d' })
+  await expect(createApiKey(f.orgId, 'empty', [])).rejects.toThrow(/at least one scope/)
 })
 
 test('a legacy key with no scopes can do everything', async () => {
