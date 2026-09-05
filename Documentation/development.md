@@ -70,6 +70,16 @@ The worker executes runs as they come due. The Playwright helper
 pass `--skip-waits` to move every waiting run to "due now" so a wait step
 can be walked without waiting for it.
 
+## Webhooks locally
+
+Create a webhook endpoint from the Webhooks page against a tunnel or a tool
+like webhook.site, or read deliveries straight from the database with
+`docker compose exec db psql -U ravn -c "select * from \"WebhookDelivery\""`.
+The Playwright spec cannot reach the public internet, so
+`e2e/helpers/run-jobs.ts` delivers every pending `WebhookDelivery` itself in
+place of the worker, and accepts any `https://webhook.test/` URL as if it
+answered 200; a real request is never made from the test run.
+
 ## Layout
 
     src/app        Next.js routes (dashboard, api/v1, api/ses)
