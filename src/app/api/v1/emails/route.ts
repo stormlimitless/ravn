@@ -28,6 +28,7 @@ export const GET = withApiKey(async (req, ctx) => {
     ...(params.get('tag') ? { tags: { has: params.get('tag')! } } : {}),
     ...(params.get('from') ? { from: params.get('from')! } : {}),
     ...(since || until ? { createdAt: { ...(since ? { gte: since } : {}), ...(until ? { lte: until } : {}) } } : {}),
+    ...(params.get('campaign') ? { campaignId: params.get('campaign')! } : {}),
   }
   const cursor = params.get('cursor')
   if (cursor) {
