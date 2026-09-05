@@ -81,10 +81,12 @@ HMAC key is derived from `RAVN_ENCRYPTION_KEY` with HKDF (`ravn-unsubscribe`).
 Nothing is stored; verification recomputes the HMAC with a constant-time
 compare. `GET /u/TOKEN` shows the list name and two buttons, `POST /u/TOKEN`
 with `scope=list` (also what one-click POSTs resolve to) unsubscribes from the
-list and `scope=all` also sets the contact to `unsubscribed`. Both are
-idempotent and record an `unsubscribe` event on the originating message. The
-mailto address is not read by ravn in this version; it exists for clients that
-require it.
+list and `scope=all` unsubscribes the contact from every list they are still
+subscribed to and sets the contact to `unsubscribed`, so the contact drops out
+of every future audience and cannot be re-added to a list through the API.
+Both are idempotent and record an `unsubscribe` event on the originating
+message. The mailto address is not read by ravn in this version; it exists
+for clients that require it.
 
 ## Bounces and complaints
 
