@@ -83,9 +83,11 @@ export async function applySesEvent(organizationId: string, event: ParsedSesEven
     } else if (event.type === 'bounce' && event.bounceType === 'Permanent') {
       if (canAdvance) await tx.message.update({ where: { id: message.id }, data: { state: 'bounced' } })
       for (const r of event.recipients) await addSuppression(organizationId, r, 'hardBounce', message.id, tx)
+      if (message.contactId) await tx.contact.updateMany({ where: { id: message.contactId, organizationId, status: 'active' }, data: { status: 'bounced' } })
     } else if (event.type === 'complaint') {
       if (message.state !== 'failed') await tx.message.update({ where: { id: message.id }, data: { state: 'complained' } })
       for (const r of event.recipients) await addSuppression(organizationId, r, 'complaint', message.id, tx)
+      if (message.contactId) await tx.contact.updateMany({ where: { id: message.contactId, organizationId, status: 'active' }, data: { status: 'complained' } })
     } else if ((event.type === 'reject' || event.type === 'renderingFailure') && canAdvance) {
       await tx.message.update({ where: { id: message.id }, data: { state: 'failed', failedAt: event.occurredAt, error: event.type } })
     }
