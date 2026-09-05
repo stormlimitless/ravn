@@ -91,6 +91,30 @@ enum ImportState {
   failed
 }
 
+enum AutomationState {
+  draft
+  active
+  paused
+  archived
+}
+
+enum TriggerType {
+  event
+  list_subscribed
+}
+
+enum Reentry {
+  once
+  always
+}
+
+enum RunState {
+  running
+  completed
+  stopped
+  failed
+}
+
 model User {
   id           String       @id @default(cuid())
   email        String       @unique
@@ -102,6 +126,7 @@ model User {
   sessions     Session[]
   campaigns    Campaign[]
   imports      ContactImport[]
+  automations  Automation[]
 }
 
 model Organization {
@@ -129,6 +154,9 @@ model Organization {
   campaigns       Campaign[]
   recipients      CampaignRecipient[]
   imports         ContactImport[]
+  events          Event[]
+  automations     Automation[]
+  automationRuns  AutomationRun[]
 }
 
 model Membership {
@@ -292,6 +320,7 @@ model Message {
   contactId         String?
   headers           Json?
   scheduledFor      DateTime?
+  automationRunId   String?
   queuedAt          DateTime         @default(now())
   sentAt            DateTime?
   deliveredAt       DateTime?
@@ -303,6 +332,7 @@ model Message {
   campaign          Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   contact           Contact?         @relation(fields: [contactId], references: [id], onDelete: SetNull)
   recipient         CampaignRecipient?
+  automationRun     AutomationRun?   @relation(fields: [automationRunId], references: [id], onDelete: SetNull)
   events            MessageEvent[]
 
   @@unique([organizationId, idempotencyKey])
@@ -312,6 +342,7 @@ model Message {
   @@index([tags], type: Gin)
   @@index([campaignId])
   @@index([contactId])
+  @@index([automationRunId])
 }
 
 model MessageEvent {
@@ -378,6 +409,8 @@ model Contact {
   memberships    ListMembership[]
   messages       Message[]
   recipients     CampaignRecipient[]
+  events         Event[]
+  automationRuns AutomationRun[]
 
   @@unique([organizationId, email])
   @@index([organizationId, status])
@@ -397,6 +430,7 @@ model List {
   memberships    ListMembership[]
   campaigns      Campaign[]
   imports        ContactImport[]
+  automations    Automation[]
 
   @@unique([organizationId, slug])
 }
@@ -490,4 +524,75 @@ model ContactImport {
   createdBy      User         @relation(fields: [createdById], references: [id])
 
   @@index([organizationId, createdAt(sort: Desc)])
+}
+
+model Event {
+  id             String          @id @default(cuid())
+  organizationId String
+  contactId      String
+  name           String
+  properties     Json            @default("{}")
+  idempotencyKey String?
+  occurredAt     DateTime
+  createdAt      DateTime        @default(now())
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contact        Contact         @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  runs           AutomationRun[]
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, name, occurredAt(sort: Desc)])
+  @@index([organizationId, occurredAt(sort: Desc)])
+  @@index([contactId, occurredAt(sort: Desc)])
+}
+
+model Automation {
+  id             String          @id @default(cuid())
+  organizationId String
+  name           String
+  state          AutomationState @default(draft)
+  triggerType    TriggerType
+  triggerEvent   String?
+  triggerListId  String?
+  steps          Json
+  reentry        Reentry         @default(once)
+  createdById    String
+  activatedAt    DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  triggerList    List?           @relation(fields: [triggerListId], references: [id], onDelete: Restrict)
+  createdBy      User            @relation(fields: [createdById], references: [id])
+  runs           AutomationRun[]
+
+  @@index([organizationId, state])
+  @@index([organizationId, triggerEvent, state])
+  @@index([triggerListId, state])
+}
+
+model AutomationRun {
+  id             String       @id @default(cuid())
+  organizationId String
+  automationId   String
+  contactId      String
+  eventId        String?
+  sequence       Int          @default(0)
+  stepsSnapshot  Json
+  stepIndex      Int          @default(0)
+  state          RunState     @default(running)
+  stopReason     String?
+  error          String?
+  nextAt         DateTime?
+  startedAt      DateTime     @default(now())
+  finishedAt     DateTime?
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  automation     Automation   @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  contact        Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  event          Event?       @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  messages       Message[]
+
+  @@unique([automationId, contactId, sequence])
+  @@index([automationId, state])
+  @@index([contactId, startedAt(sort: Desc)])
+  @@index([organizationId, state, nextAt])
 }
