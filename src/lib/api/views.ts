@@ -1,10 +1,13 @@
 import { z } from 'zod'
+import type { Campaign, Contact, List, ListMembership } from '@prisma/client'
 import { SLUG_PATTERN, type TemplateWithVersion } from '@/lib/email/templates'
+import type { ListWithCounts } from '@/lib/contacts/lists'
+import { rateOf, type CampaignStats } from '@/lib/campaigns/stats'
 
 export const MESSAGE_SUMMARY = {
   id: true, to: true, cc: true, bcc: true, from: true, fromName: true, replyTo: true, subject: true, state: true,
   tags: true, metadata: true, templateVersionId: true, sesMessageId: true, error: true,
-  queuedAt: true, sentAt: true, deliveredAt: true, failedAt: true, createdAt: true,
+  queuedAt: true, sentAt: true, deliveredAt: true, failedAt: true, createdAt: true, campaignId: true, contactId: true, scheduledFor: true,
 } as const
 
 export const TemplateBodySchema = z.object({
@@ -22,4 +25,41 @@ export const TemplateCreateSchema = TemplateBodySchema.extend({
 export function templateView(t: TemplateWithVersion) {
   const v = t.currentVersion
   return { id: t.id, slug: t.slug, name: t.name, version: v.version, subject: v.subject, html: v.html, text: v.text, sampleData: v.sampleData, createdAt: t.createdAt, updatedAt: t.updatedAt }
+}
+
+export function contactView(c: Contact & { memberships?: Array<ListMembership & { list: List }> }) {
+  return {
+    id: c.id,
+    email: c.email,
+    firstName: c.firstName,
+    lastName: c.lastName,
+    attributes: c.attributes,
+    tags: c.tags,
+    status: c.status,
+    source: c.source,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+    ...(c.memberships ? { lists: c.memberships.map((m) => ({ slug: m.list.slug, name: m.list.name, status: m.status, subscribedAt: m.subscribedAt, unsubscribedAt: m.unsubscribedAt })) } : {}),
+  }
+}
+
+export function listView(l: ListWithCounts) {
+  return { id: l.id, name: l.name, slug: l.slug, description: l.description, subscribed: l.subscribed, unsubscribed: l.unsubscribed, createdAt: l.createdAt, updatedAt: l.updatedAt }
+}
+
+export function campaignView(c: Campaign, stats: CampaignStats) {
+  const rates = {
+    delivered: rateOf(stats.delivered, stats.sent),
+    opened: rateOf(stats.opened, stats.sent),
+    clicked: rateOf(stats.clicked, stats.sent),
+    bounced: rateOf(stats.bounced, stats.sent),
+    complained: rateOf(stats.complained, stats.sent),
+    unsubscribed: rateOf(stats.unsubscribed, stats.sent),
+  }
+  return {
+    id: c.id, name: c.name, subject: c.subject, from: c.from, fromName: c.fromName, replyTo: c.replyTo, listId: c.listId, tagFilter: c.tagFilter, templateId: c.templateId,
+    state: c.state, recipientCount: c.recipientCount, skippedCount: c.skippedCount,
+    scheduledAt: c.scheduledAt, startedAt: c.startedAt, completedAt: c.completedAt, createdAt: c.createdAt, updatedAt: c.updatedAt,
+    stats: { ...stats, rates },
+  }
 }
