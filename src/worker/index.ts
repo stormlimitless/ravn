@@ -21,9 +21,10 @@ async function main() {
   const sendConcurrency = Number.isInteger(parsedConcurrency) && parsedConcurrency >= 1 ? parsedConcurrency : 5
   const sendDeps = { getSender: getSenderForOrganization }
 
+  // pg-boss completes or fails a batch as a whole, so one rejection must fail the batch: the alternative
+  // marks the failed job complete and discards its retries. Retries are idempotent, so a re-run is cheap.
   await boss.work<{ messageId: string }>('email.send', { batchSize: sendConcurrency }, async (jobs) => {
-    const results = await Promise.allSettled(jobs.map((job) => handleEmailSend(job.data, sendDeps)))
-    if (results.every((r) => r.status === 'rejected')) throw (results[0] as PromiseRejectedResult).reason
+    await Promise.all(jobs.map((job) => handleEmailSend(job.data, sendDeps)))
   })
   await boss.work<{ rawId: string }>('ses.event', { batchSize: 10 }, async (jobs) => {
     for (const job of jobs) await handleSesEvent(job.data)
@@ -42,8 +43,7 @@ async function main() {
   })
 
   await boss.work<{ runId: string }>('automation.step', { batchSize: 5 }, async (jobs) => {
-    const results = await Promise.allSettled(jobs.map((job) => handleAutomationStep(job.data, { queue })))
-    if (results.every((r) => r.status === 'rejected')) throw (results[0] as PromiseRejectedResult).reason
+    await Promise.all(jobs.map((job) => handleAutomationStep(job.data, { queue })))
   })
 
   console.log(`ravn worker started (pid ${process.pid})`)

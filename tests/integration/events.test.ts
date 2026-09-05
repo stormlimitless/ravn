@@ -46,6 +46,24 @@ test('a replay whose first attempt started no run fires the trigger; a replay th
   expect(await testPrisma.automationRun.count({ where: { eventId: event.id } })).toBe(1)
 })
 
+test('a replay does not open a second sequence for an always automation whose run already finished', async () => {
+  const af = await createAutomationFixture({ contacts: 1, slug: 'replay-always' })
+  const q = new MemoryQueue()
+  const automation = await createAutomation(af.orgId, af.userId, { name: 'Receipt', trigger: { type: 'event', name: 'order.created' }, steps: [sendStep()], reentry: 'always' })
+  await activateAutomation(af.orgId, automation.id, { queue: q })
+  const contact = await testPrisma.contact.findUniqueOrThrow({ where: { id: af.contactIds[0] } })
+
+  const first = await recordEvent(af.orgId, { email: contact.email, name: 'order.created', properties: {}, idempotencyKey: 'ord-2' }, { queue: q })
+  expect(first.created).toBe(true)
+  const run = await testPrisma.automationRun.findFirstOrThrow({ where: { eventId: first.event.id } })
+  expect(run.sequence).toBe(0)
+
+  // A finished run would otherwise let `always` start sequence 1; the replay must not count as a new trigger.
+  await testPrisma.automationRun.update({ where: { id: run.id }, data: { state: 'completed', finishedAt: new Date() } })
+  await recordEvent(af.orgId, { email: contact.email, name: 'order.created', properties: {}, idempotencyKey: 'ord-2' }, { queue: q })
+  expect(await testPrisma.automationRun.count({ where: { automationId: automation.id, contactId: contact.id } })).toBe(1)
+})
+
 test('does not alter an existing contact and honours occurredAt', async () => {
   const { contact } = await upsertContact(orgId, { email: 'a@x.io', firstName: 'Ola', tags: ['vip'], source: 'manual' })
   const at = new Date('2026-09-01T10:00:00Z')
