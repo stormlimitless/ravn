@@ -65,3 +65,12 @@ test('POST all scope also marks the contact unsubscribed and works without a mes
   expect((await testPrisma.contact.findUniqueOrThrow({ where: { id: f.contactIds[1] } })).status).toBe('unsubscribed')
   expect((await call('POST', 'bad', 'scope=all')).status).toBe(404)
 })
+
+test('a token issued for an automation run records the event on the run message', async () => {
+  const automation = await testPrisma.automation.create({ data: { organizationId: f.orgId, name: 'W', triggerType: 'list_subscribed', triggerListId: f.listId, steps: [], createdById: f.userId } })
+  const run = await testPrisma.automationRun.create({ data: { organizationId: f.orgId, automationId: automation.id, contactId: f.contactIds[1], stepsSnapshot: [] } })
+  const message = await testPrisma.message.create({ data: { organizationId: f.orgId, to: ['c1@x.io'], from: 'hello@acme.io', subject: 'S', html: 'h', text: 't', state: 'sent', automationRunId: run.id, contactId: f.contactIds[1] } })
+  const runToken = signUnsubscribeToken({ contactId: f.contactIds[1], listId: f.listId, campaignId: run.id })
+  expect((await call('POST', runToken, 'scope=list')).status).toBe(200)
+  expect(await testPrisma.messageEvent.count({ where: { messageId: message.id, type: 'unsubscribe' } })).toBe(1)
+})
