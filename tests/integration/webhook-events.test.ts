@@ -78,3 +78,42 @@ test('another organization is never fanned out to', async () => {
   expect(await recordWebhookEvent(f.orgId, 'message.bounce', {}, { queue: q })).toEqual([])
   expect(await testPrisma.webhookDelivery.count()).toBe(0)
 })
+
+test('data may be a sync thunk, evaluated once a subscriber exists', async () => {
+  const f = await createCampaignFixture({ contacts: 0, slug: 'whe-f' })
+  const q = new MemoryQueue()
+  await createEndpoint(f.orgId, { url: 'https://a.test/h', description: null, events: ['message.bounce'] })
+  let calls = 0
+  const [id] = await recordWebhookEvent(f.orgId, 'message.bounce', () => { calls++; return { messageId: 'm1' } }, { queue: q })
+  expect(calls).toBe(1)
+  const row = await testPrisma.webhookDelivery.findUniqueOrThrow({ where: { id } })
+  expect((row.payload as Record<string, unknown>).data).toEqual({ messageId: 'm1' })
+})
+
+test('data may be an async thunk, evaluated once a subscriber exists', async () => {
+  const f = await createCampaignFixture({ contacts: 0, slug: 'whe-g' })
+  const q = new MemoryQueue()
+  await createEndpoint(f.orgId, { url: 'https://a.test/h', description: null, events: ['message.bounce'] })
+  let calls = 0
+  const [id] = await recordWebhookEvent(
+    f.orgId,
+    'message.bounce',
+    async () => {
+      calls++
+      return { messageId: 'm2' }
+    },
+    { queue: q },
+  )
+  expect(calls).toBe(1)
+  const row = await testPrisma.webhookDelivery.findUniqueOrThrow({ where: { id } })
+  expect((row.payload as Record<string, unknown>).data).toEqual({ messageId: 'm2' })
+})
+
+test('a thunk is never invoked when no endpoint subscribes', async () => {
+  const f = await createCampaignFixture({ contacts: 0, slug: 'whe-h' })
+  const q = new MemoryQueue()
+  await createEndpoint(f.orgId, { url: 'https://a.test/h', description: null, events: ['message.open'] })
+  let calls = 0
+  expect(await recordWebhookEvent(f.orgId, 'message.bounce', () => { calls++; return { messageId: 'm3' } }, { queue: q })).toEqual([])
+  expect(calls).toBe(0)
+})

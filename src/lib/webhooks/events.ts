@@ -10,13 +10,22 @@ export function deliveryPayload(deliveryId: string, type: WebhookEventType, data
   return { id: deliveryId, type, createdAt: createdAt.toISOString(), data }
 }
 
-export async function recordWebhookEvent(organizationId: string, type: WebhookEventType, data: unknown, deps: WebhookDeps): Promise<string[]> {
+// A caller may pass the event data directly, or a zero-argument function (sync or async) that
+// produces it lazily, so its cost is only paid once at least one endpoint actually subscribes.
+export type WebhookEventDataSource = unknown | (() => unknown) | (() => Promise<unknown>)
+
+async function resolveData(data: WebhookEventDataSource): Promise<unknown> {
+  return typeof data === 'function' ? await (data as () => unknown | Promise<unknown>)() : data
+}
+
+export async function recordWebhookEvent(organizationId: string, type: WebhookEventType, data: WebhookEventDataSource, deps: WebhookDeps): Promise<string[]> {
   const endpoints = await prisma.webhookEndpoint.findMany({
     where: { organizationId, state: 'active', events: { has: type } },
     select: { id: true },
   })
   if (endpoints.length === 0) return []
 
+  const resolved = await resolveData(data)
   const createdAt = new Date()
   const ids: string[] = []
   for (const endpoint of endpoints) {
@@ -25,7 +34,7 @@ export async function recordWebhookEvent(organizationId: string, type: WebhookEv
       data: { organizationId, endpointId: endpoint.id, eventType: type, payload: {}, createdAt },
       select: { id: true },
     })
-    const payload = deliveryPayload(row.id, type, data, createdAt)
+    const payload = deliveryPayload(row.id, type, resolved, createdAt)
     await prisma.webhookDelivery.update({ where: { id: row.id }, data: { payload: payload as Prisma.InputJsonValue } })
     // Enqueued before the next endpoint so a crash strands one row rather than the whole fan-out, matching startRuns.
     await deps.queue.enqueue('webhook.deliver', { deliveryId: row.id }, { retryLimit: DELIVERY_RETRY_LIMIT, retryDelaySeconds: 60, singletonKey: row.id })
