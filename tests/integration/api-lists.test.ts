@@ -5,6 +5,7 @@ import { createApiKey } from '@/lib/auth/api-keys'
 import { GET as getLists, POST as postList } from '@/app/api/v1/lists/route'
 import { POST as addMember } from '@/app/api/v1/lists/[slug]/contacts/route'
 import { DELETE as removeMember } from '@/app/api/v1/lists/[slug]/contacts/[contactId]/route'
+import { POST as unsubscribeContact } from '@/app/api/v1/contacts/[id]/unsubscribe/route'
 
 let token: string
 const req = (method: string, path: string, body?: unknown) =>
@@ -40,4 +41,15 @@ test('membership add and remove with outcomes', async () => {
   expect(again.status).toBe(409)
   expect((await again.json()).error.code).toBe('previously_unsubscribed')
   expect((await (await getLists(req('GET', '/api/v1/lists'))).json()).data[0]).toMatchObject({ subscribed: 0, unsubscribed: 1 })
+})
+
+test('a globally unsubscribed contact cannot be added to another list', async () => {
+  await postList(req('POST', '/api/v1/lists', { name: 'News' }))
+  await postList(req('POST', '/api/v1/lists', { name: 'VIP' }))
+  const created = await addMember(req('POST', '/api/v1/lists/news/contacts', { email: 'a@x.io' }), p({ slug: 'news' }))
+  const contact = await created.json()
+  expect((await unsubscribeContact(req('POST', `/api/v1/contacts/${contact.id}/unsubscribe`, {}), p({ id: contact.id }))).status).toBe(200)
+  const blocked = await addMember(req('POST', '/api/v1/lists/vip/contacts', { email: 'a@x.io' }), p({ slug: 'vip' }))
+  expect(blocked.status).toBe(409)
+  expect((await blocked.json()).error.code).toBe('previously_unsubscribed')
 })

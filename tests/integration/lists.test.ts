@@ -38,6 +38,13 @@ test('subscribe is idempotent and never resubscribes after an unsubscribe', asyn
   expect(membership.unsubscribedAt).not.toBeNull()
 })
 
+test('subscribe refuses a contact that is not active', async () => {
+  const list = await createList(orgId, { name: 'News' })
+  const contact = await testPrisma.contact.create({ data: { organizationId: orgId, email: 'a@x.io', status: 'unsubscribed' } })
+  expect(await subscribeToList(orgId, contact.id, list.id)).toBe('previously_unsubscribed')
+  expect(await testPrisma.listMembership.findUnique({ where: { contactId_listId: { contactId: contact.id, listId: list.id } } })).toBeNull()
+})
+
 test('counts and members are scoped and paginated', async () => {
   const list = await createList(orgId, { name: 'News' })
   const ids: string[] = []
