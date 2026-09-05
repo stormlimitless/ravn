@@ -1,9 +1,12 @@
 import { prisma } from '@/lib/db/prisma'
-import type { Queue } from '@/lib/queue/queue'
+import { getQueue, type Queue } from '@/lib/queue/queue'
 import { createMessage, resolveFrom, SendError } from '@/lib/email/send'
 import { audiencePage } from '@/lib/contacts/audience'
+import { campaignView } from '@/lib/api/views'
+import { recordWebhookEvent } from '@/lib/webhooks/events'
 import { campaignContext, ensureUnsubscribeLink, listUnsubscribeHeaders } from './content'
 import { effectiveRate, reserveSendSlots, slotTimes } from './pacing'
+import { EMPTY_STATS, getCampaignStats } from './stats'
 
 export const EXPANSION_PAGE_SIZE = 500
 export const CAMPAIGN_SEND_EXPIRY_SECONDS = 6 * 3600
@@ -138,7 +141,15 @@ export async function completeCampaignIfDone(campaignId: string): Promise<boolea
   const pending = await prisma.message.count({ where: { campaignId, state: { in: ['queued', 'sending'] } } })
   if (pending > 0) return false
   const result = await prisma.campaign.updateMany({ where: { id: campaignId, state: 'sending' }, data: { state: 'sent', completedAt: new Date() } })
-  return result.count > 0
+  if (result.count === 0) return false
+  try {
+    const sent = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })
+    const stats = await getCampaignStats(sent.organizationId, [sent.id])
+    await recordWebhookEvent(sent.organizationId, 'campaign.sent', campaignView(sent, stats.get(sent.id) ?? EMPTY_STATS), { queue: await getQueue() })
+  } catch (err) {
+    console.error('Webhook emit failed', err)
+  }
+  return true
 }
 
 export async function completeSendingCampaigns(organizationId: string, queue: Queue): Promise<void> {

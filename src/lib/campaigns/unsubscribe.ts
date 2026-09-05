@@ -1,6 +1,9 @@
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto'
 import { prisma } from '@/lib/db/prisma'
 import { encryptionKey } from '@/lib/crypto/aes'
+import { getQueue } from '@/lib/queue/queue'
+import { MESSAGE_SUMMARY } from '@/lib/api/views'
+import { recordWebhookEvent } from '@/lib/webhooks/events'
 
 export type UnsubscribeClaims = { contactId: string; listId: string; campaignId: string }
 export type UnsubscribeResult = { ok: true; listName: string } | { ok: false }
@@ -53,6 +56,7 @@ export async function applyUnsubscribe(token: string, scope: 'list' | 'all'): Pr
   const resolved = await resolve(token)
   if (!resolved) return { ok: false }
   const { claims, contact, list } = resolved
+  let unsubscribedMessageId: string | null = null
   await prisma.$transaction(async (tx) => {
     const membership = await tx.listMembership.updateMany({
       where: { organizationId: contact.organizationId, contactId: contact.id, status: 'subscribed', ...(scope === 'list' ? { listId: list.id } : {}) },
@@ -69,7 +73,18 @@ export async function applyUnsubscribe(token: string, scope: 'list' | 'all'): Pr
       orderBy: { createdAt: 'desc' },
       select: { id: true },
     })
-    if (message) await tx.messageEvent.create({ data: { messageId: message.id, type: 'unsubscribe', payload: { scope, listId: list.id }, occurredAt: new Date() } })
+    if (message) {
+      await tx.messageEvent.create({ data: { messageId: message.id, type: 'unsubscribe', payload: { scope, listId: list.id }, occurredAt: new Date() } })
+      unsubscribedMessageId = message.id
+    }
   })
+  if (unsubscribedMessageId) {
+    try {
+      const summary = await prisma.message.findUnique({ where: { id: unsubscribedMessageId }, select: MESSAGE_SUMMARY })
+      await recordWebhookEvent(contact.organizationId, 'message.unsubscribe', { message: summary, list: { id: list.id, name: list.name, slug: list.slug }, scope }, { queue: await getQueue() })
+    } catch (err) {
+      console.error('Webhook emit failed', err)
+    }
+  }
   return { ok: true, listName: list.name }
 }
