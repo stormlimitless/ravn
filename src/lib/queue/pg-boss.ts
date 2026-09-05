@@ -25,6 +25,8 @@ export class PgBossQueue implements Queue {
       retryBackoff: true,
       singletonKey: options.singletonKey,
       startAfter: options.startAfter,
+      // pg-boss validates expireInSeconds even when it is undefined, so the key is only present when set.
+      ...(options.expireInSeconds === undefined ? {} : { expireInSeconds: options.expireInSeconds }),
     })
   }
 }

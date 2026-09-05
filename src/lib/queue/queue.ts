@@ -8,7 +8,7 @@ export type JobPayloads = {
   'contacts.import': { importId: string }
 }
 
-export type EnqueueOptions = { retryLimit?: number; retryDelaySeconds?: number; singletonKey?: string; startAfter?: Date }
+export type EnqueueOptions = { retryLimit?: number; retryDelaySeconds?: number; singletonKey?: string; startAfter?: Date; expireInSeconds?: number }
 
 export interface Queue {
   enqueue<N extends JobName>(name: N, data: JobPayloads[N], options?: EnqueueOptions): Promise<void>

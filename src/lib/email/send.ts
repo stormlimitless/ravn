@@ -48,7 +48,7 @@ export class SendError extends Error {
 
 export type MessageDb = Prisma.TransactionClient | typeof prisma
 export type CreateMessageDeps = { queue: Queue | null; db?: MessageDb }
-export type CampaignLink = { campaignId: string; contactId: string; headers: Record<string, string>; scheduledFor: Date }
+export type CampaignLink = { campaignId: string; contactId: string; headers: Record<string, string>; scheduledFor: Date; from: string; fromName: string | null }
 
 export async function resolveFrom(organizationId: string, from?: string): Promise<{ from: string; fromName: string | null }> {
   const [identities, org] = await Promise.all([
@@ -74,7 +74,7 @@ export async function createMessage(organizationId: string, input: SendInput, de
     if (existing) return { id: existing.id, state: existing.state as MessageState, replayed: true }
   }
 
-  const resolved = await resolveFrom(organizationId, input.from)
+  const resolved = campaign ? { from: campaign.from, fromName: campaign.fromName } : await resolveFrom(organizationId, input.from)
   const fromName = input.fromName ?? resolved.fromName
 
   let templateVersionId: string | null = null
@@ -99,8 +99,11 @@ export async function createMessage(organizationId: string, input: SendInput, de
   const to = input.to.map(normalizeEmail)
   const cc = (input.cc ?? []).map(normalizeEmail)
   const bcc = (input.bcc ?? []).map(normalizeEmail)
-  const suppressed = await findSuppressed(organizationId, [...to, ...cc, ...bcc])
-  if (suppressed.length > 0) throw new SendError('recipient_suppressed', 422, 'One or more recipients are suppressed.', { suppressed })
+  // Campaign audiences already exclude suppressed emails and the send handler checks again, so the per-contact lookup is skipped here.
+  if (!campaign) {
+    const suppressed = await findSuppressed(organizationId, [...to, ...cc, ...bcc])
+    if (suppressed.length > 0) throw new SendError('recipient_suppressed', 422, 'One or more recipients are suppressed.', { suppressed })
+  }
 
   let message: { id: string; state: MessageState }
   try {

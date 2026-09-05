@@ -1,11 +1,13 @@
 import { prisma } from '@/lib/db/prisma'
 import type { Queue } from '@/lib/queue/queue'
-import { createMessage, SendError } from '@/lib/email/send'
+import { createMessage, resolveFrom, SendError } from '@/lib/email/send'
 import { audiencePage } from '@/lib/contacts/audience'
 import { campaignContext, ensureUnsubscribeLink, listUnsubscribeHeaders } from './content'
 import { effectiveRate, reserveSendSlots, slotTimes } from './pacing'
 
 export const EXPANSION_PAGE_SIZE = 500
+export const CAMPAIGN_SEND_EXPIRY_SECONDS = 6 * 3600
+const STALLED_EXPANSION_MS = 10 * 60_000
 export type ExpandDeps = { queue: Queue; pageSize?: number; afterPage?: () => Promise<void>; beforeCommit?: () => Promise<void> }
 
 // Thrown when the campaign was cancelled while this page's transaction was in flight.
@@ -32,6 +34,19 @@ export async function expandCampaign(campaignId: string, deps: ExpandDeps): Prom
       return
     }
     const source = ensureUnsubscribeLink({ subject: campaign.subject, html, text: campaign.text })
+
+    // The sender is the same for every contact, so it is resolved once per page instead of once per message inside the transaction.
+    let sender: { from: string; fromName: string | null }
+    try {
+      sender = await resolveFrom(campaign.organizationId, campaign.from)
+    } catch (err) {
+      if (!(err instanceof SendError)) throw err
+      const aborted = await skipPage(campaign.organizationId, campaignId, contacts, `${err.code}: ${err.message}`, contacts.length < pageSize)
+      if (aborted) return
+      if (deps.afterPage) await deps.afterPage()
+      if (contacts.length < pageSize) return
+      continue
+    }
 
     let created: Array<{ messageId: string; startAfter: Date }>
     try {
@@ -61,7 +76,7 @@ export async function expandCampaign(campaignId: string, deps: ExpandDeps): Prom
                   idempotencyKey: `campaign:${campaignId}:${contact.id}`,
                 },
                 { queue: null, db: tx },
-                { campaignId, contactId: contact.id, headers: listUnsubscribeHeaders(token, campaign.from), scheduledFor: slots[i] },
+                { campaignId, contactId: contact.id, headers: listUnsubscribeHeaders(token, campaign.from), scheduledFor: slots[i], from: sender.from, fromName: sender.fromName },
               )
               await tx.campaignRecipient.create({ data: { organizationId: campaign.organizationId, campaignId, contactId: contact.id, messageId: result.id } })
               created.push({ messageId: result.id, startAfter: slots[i] })
@@ -97,6 +112,26 @@ export async function expandCampaign(campaignId: string, deps: ExpandDeps): Prom
   }
 }
 
+// Records a whole page as skipped when the campaign cannot produce any message for it. Returns true when the campaign was cancelled underneath.
+async function skipPage(organizationId: string, campaignId: string, contacts: Array<{ id: string }>, error: string, done: boolean): Promise<boolean> {
+  try {
+    await prisma.$transaction(async (tx) => {
+      const existing = new Set((await tx.campaignRecipient.findMany({ where: { campaignId, contactId: { in: contacts.map((c) => c.id) } }, select: { contactId: true } })).map((r) => r.contactId))
+      const fresh = contacts.filter((c) => !existing.has(c.id))
+      await tx.campaignRecipient.createMany({ data: fresh.map((c) => ({ organizationId, campaignId, contactId: c.id, error: error.slice(0, 1000) })) })
+      const claimed = await tx.campaign.updateMany({
+        where: { id: campaignId, state: 'sending' },
+        data: { expansionCursor: contacts[contacts.length - 1].id, skippedCount: { increment: fresh.length }, ...(done ? { expansionDone: true } : {}) },
+      })
+      if (claimed.count === 0) throw new PageAborted()
+    })
+  } catch (err) {
+    if (err instanceof PageAborted) return true
+    throw err
+  }
+  return false
+}
+
 export async function completeCampaignIfDone(campaignId: string): Promise<boolean> {
   const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, state: 'sending', expansionDone: true }, select: { id: true } })
   if (!campaign) return false
@@ -106,7 +141,15 @@ export async function completeCampaignIfDone(campaignId: string): Promise<boolea
   return result.count > 0
 }
 
-export async function completeSendingCampaigns(organizationId: string): Promise<void> {
+export async function completeSendingCampaigns(organizationId: string, queue: Queue): Promise<void> {
   const campaigns = await prisma.campaign.findMany({ where: { organizationId, state: 'sending', expansionDone: true }, select: { id: true } })
   for (const c of campaigns) await completeCampaignIfDone(c.id)
+  // Every committed page bumps updatedAt, so a timestamp that stopped moving means expansion died with its job; the key dedupes repeated sync runs during one stall.
+  const stalled = await prisma.campaign.findMany({
+    where: { organizationId, state: 'sending', expansionDone: false, updatedAt: { lt: new Date(Date.now() - STALLED_EXPANSION_MS) } },
+    select: { id: true, updatedAt: true },
+  })
+  for (const c of stalled) {
+    await queue.enqueue('campaign.send', { campaignId: c.id }, { singletonKey: `${c.id}:resume:${c.updatedAt.toISOString()}`, expireInSeconds: CAMPAIGN_SEND_EXPIRY_SECONDS })
+  }
 }

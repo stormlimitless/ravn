@@ -43,7 +43,7 @@ export async function syncOrganization(organizationId: string, deps: SetupDeps, 
     }
   }
   await requeueStuckMessages(organizationId, queue)
-  await completeSendingCampaigns(organizationId)
+  await completeSendingCampaigns(organizationId, queue)
 }
 
 export async function syncAllOrganizations(deps: SetupDeps, queue: Queue) {

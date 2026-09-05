@@ -14,3 +14,7 @@ test('enqueued job is delivered to a worker', async () => {
   await new Promise((r) => setTimeout(r, 3000))
   expect(received).toContain('abc')
 })
+
+test('a job expiry is accepted by pg-boss', async () => {
+  await expect(new PgBossQueue(boss).enqueue('campaign.send', { campaignId: 'c1' }, { expireInSeconds: 6 * 3600, singletonKey: 'c1:resume' })).resolves.toBeUndefined()
+})
