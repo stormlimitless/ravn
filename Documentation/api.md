@@ -91,6 +91,7 @@ message.
     POST   /templates               create                                    write
     GET    /templates/{slug}        read                                      read
     PUT    /templates/{slug}        update (creates a new version)            write
+    DELETE /templates/{slug}        delete, with every version                write
     POST   /templates/{slug}/render preview with data, returns warnings       read
 
 A template body is `name`, `subject`, `html`, optional `text` and
