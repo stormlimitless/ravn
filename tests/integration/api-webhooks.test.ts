@@ -39,6 +39,16 @@ test('reads one endpoint and 404s on a foreign or missing id', async () => {
 
   const foreign = await getEndpointRoute(req(token, `http://t/api/v1/webhooks/${endpoint.id}`), { params: Promise.resolve({ id: endpoint.id }) })
   expect(foreign.status).toBe(404)
+
+  // Without this the detail route's success path is never exercised, so its secret omission is unproven.
+  const { endpoint: mine } = await createEndpoint(f.orgId, { url: 'https://mine.test/h', description: 'Mine', events: ['message.bounce'] })
+  const ok = await getEndpointRoute(req(token, `http://t/api/v1/webhooks/${mine.id}`), { params: Promise.resolve({ id: mine.id }) })
+  expect(ok.status).toBe(200)
+  const body = await ok.json()
+  expect(body.id).toBe(mine.id)
+  expect(body.url).toBe('https://mine.test/h')
+  expect(body.secret).toBeUndefined()
+  expect(JSON.stringify(body)).not.toContain('whsec_')
 })
 
 test('lists deliveries, filters by state and 404s for a foreign endpoint', async () => {
@@ -56,6 +66,13 @@ test('lists deliveries, filters by state and 404s for a foreign endpoint', async
   expect(body.data).toHaveLength(1)
   expect(body.data[0].state).toBe('failed')
   expect(body.data[0].payload).toBeUndefined()
+
+  // A foreign endpoint must 404 rather than return an empty list, or a caller could probe for its existence.
+  const other = await createCampaignFixture({ contacts: 0, slug: 'apiwh-f' })
+  const { endpoint: theirs } = await createEndpoint(other.orgId, { url: 'https://b.test/h', description: null, events: ['message.bounce'] })
+  await testPrisma.webhookDelivery.create({ data: { organizationId: other.orgId, endpointId: theirs.id, eventType: 'message.bounce', payload: {}, state: 'delivered' } })
+  const foreign = await listDeliveriesRoute(req(token, `http://t/api/v1/webhooks/${theirs.id}/deliveries`), { params: Promise.resolve({ id: theirs.id }) })
+  expect(foreign.status).toBe(404)
 })
 
 test('a key without the read scope is refused', async () => {
