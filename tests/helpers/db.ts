@@ -11,7 +11,13 @@ export const testPrisma = new PrismaClient({ datasources: { db: { url } } })
 const TABLES = [
   'RateLimitBucket',
   'MessageEvent',
+  'CampaignRecipient',
   'Message',
+  'Campaign',
+  'ContactImport',
+  'ListMembership',
+  'Contact',
+  'List',
   'SesEventRaw',
   'Suppression',
   'ApiKey',

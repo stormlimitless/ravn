@@ -44,6 +44,7 @@ export async function handleEmailSend({ messageId }: { messageId: string }, deps
       text: message.text,
       configurationSetName,
       tags: { ravn_message_id: message.id },
+      headers: message.headers ? (message.headers as Record<string, string>) : undefined,
     })
     sesMessageId = result.messageId
   } catch (err) {

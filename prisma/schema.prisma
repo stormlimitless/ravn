@@ -49,12 +49,46 @@ enum MessageEventType {
   open
   click
   renderingFailure
+  unsubscribe
 }
 
 enum SuppressionReason {
   hardBounce
   complaint
   manual
+}
+
+enum ContactStatus {
+  active
+  unsubscribed
+  bounced
+  complained
+}
+
+enum ContactSource {
+  import
+  api
+  manual
+}
+
+enum MembershipStatus {
+  subscribed
+  unsubscribed
+}
+
+enum CampaignState {
+  draft
+  scheduled
+  sending
+  sent
+  cancelled
+}
+
+enum ImportState {
+  uploaded
+  processing
+  done
+  failed
 }
 
 model User {
@@ -66,6 +100,8 @@ model User {
   updatedAt    DateTime     @updatedAt
   memberships  Membership[]
   sessions     Session[]
+  campaigns    Campaign[]
+  imports      ContactImport[]
 }
 
 model Organization {
@@ -74,6 +110,7 @@ model Organization {
   slug            String            @unique
   defaultFrom     String?
   defaultFromName String?
+  sendSlotCursor  DateTime?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
   memberships     Membership[]
@@ -86,6 +123,12 @@ model Organization {
   messages        Message[]
   rawEvents       SesEventRaw[]
   suppressions    Suppression[]
+  contacts        Contact[]
+  lists           List[]
+  listMemberships ListMembership[]
+  campaigns       Campaign[]
+  recipients      CampaignRecipient[]
+  imports         ContactImport[]
 }
 
 model Membership {
@@ -203,6 +246,7 @@ model Template {
   organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   currentVersion   TemplateVersion?  @relation("CurrentVersion", fields: [currentVersionId], references: [id])
   versions         TemplateVersion[] @relation("Versions")
+  campaigns        Campaign[]
 
   @@unique([organizationId, slug])
 }
@@ -219,6 +263,7 @@ model TemplateVersion {
   template   Template  @relation("Versions", fields: [templateId], references: [id], onDelete: Cascade)
   currentOf  Template? @relation("CurrentVersion")
   messages   Message[]
+  campaigns  Campaign[]
 
   @@unique([templateId, version])
 }
@@ -243,6 +288,10 @@ model Message {
   sesMessageId      String?
   error             String?
   requeueCount      Int              @default(0)
+  campaignId        String?
+  contactId         String?
+  headers           Json?
+  scheduledFor      DateTime?
   queuedAt          DateTime         @default(now())
   sentAt            DateTime?
   deliveredAt       DateTime?
@@ -251,6 +300,9 @@ model Message {
   updatedAt         DateTime         @updatedAt
   organization      Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   templateVersion   TemplateVersion? @relation(fields: [templateVersionId], references: [id])
+  campaign          Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  contact           Contact?         @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  recipient         CampaignRecipient?
   events            MessageEvent[]
 
   @@unique([organizationId, idempotencyKey])
@@ -258,6 +310,8 @@ model Message {
   @@index([sesMessageId])
   @@index([to], type: Gin)
   @@index([tags], type: Gin)
+  @@index([campaignId])
+  @@index([contactId])
 }
 
 model MessageEvent {
@@ -306,4 +360,134 @@ model RateLimitBucket {
   apiKey      ApiKey   @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
 
   @@unique([apiKeyId, windowStart])
+}
+
+model Contact {
+  id             String              @id @default(cuid())
+  organizationId String
+  email          String
+  firstName      String?
+  lastName       String?
+  attributes     Json                @default("{}")
+  tags           String[]            @default([])
+  status         ContactStatus       @default(active)
+  source         ContactSource       @default(api)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships    ListMembership[]
+  messages       Message[]
+  recipients     CampaignRecipient[]
+
+  @@unique([organizationId, email])
+  @@index([organizationId, status])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([tags], type: Gin)
+}
+
+model List {
+  id             String           @id @default(cuid())
+  organizationId String
+  name           String
+  slug           String
+  description    String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships    ListMembership[]
+  campaigns      Campaign[]
+  imports        ContactImport[]
+
+  @@unique([organizationId, slug])
+}
+
+model ListMembership {
+  id             String           @id @default(cuid())
+  organizationId String
+  contactId      String
+  listId         String
+  status         MembershipStatus @default(subscribed)
+  subscribedAt   DateTime         @default(now())
+  unsubscribedAt DateTime?
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contact        Contact          @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  list           List             @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@unique([contactId, listId])
+  @@index([listId, status])
+}
+
+model Campaign {
+  id                String              @id @default(cuid())
+  organizationId    String
+  name              String
+  subject           String
+  from              String
+  fromName          String?
+  replyTo           String?
+  listId            String
+  tagFilter         String?
+  templateId        String?
+  templateVersionId String?
+  html              String?
+  text              String?
+  state             CampaignState       @default(draft)
+  scheduledAt       DateTime?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  recipientCount    Int                 @default(0)
+  skippedCount      Int                 @default(0)
+  expansionCursor   String?
+  expansionDone     Boolean             @default(false)
+  createdById       String
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  list              List                @relation(fields: [listId], references: [id])
+  template          Template?           @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  templateVersion   TemplateVersion?    @relation(fields: [templateVersionId], references: [id], onDelete: SetNull)
+  createdBy         User                @relation(fields: [createdById], references: [id])
+  messages          Message[]
+  recipients        CampaignRecipient[]
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, state])
+}
+
+model CampaignRecipient {
+  id             String       @id @default(cuid())
+  organizationId String
+  campaignId     String
+  contactId      String
+  messageId      String?      @unique
+  error          String?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  campaign       Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contact        Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  message        Message?     @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@unique([campaignId, contactId])
+  @@index([campaignId])
+}
+
+model ContactImport {
+  id             String       @id @default(cuid())
+  organizationId String
+  listId         String?
+  fileName       String
+  mapping        Json?
+  state          ImportState  @default(uploaded)
+  total          Int          @default(0)
+  imported       Int          @default(0)
+  skipped        Int          @default(0)
+  errors         Json         @default("[]")
+  createdById    String
+  createdAt      DateTime     @default(now())
+  finishedAt     DateTime?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  list           List?        @relation(fields: [listId], references: [id], onDelete: SetNull)
+  createdBy      User         @relation(fields: [createdById], references: [id])
+
+  @@index([organizationId, createdAt(sort: Desc)])
 }

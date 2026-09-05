@@ -10,3 +10,10 @@ test('records enqueued jobs and takes them by name', async () => {
   expect(q.take('email.send')).toEqual([])
   expect(q.jobs).toHaveLength(1)
 })
+
+test('keeps enqueue options so tests can assert on startAfter', async () => {
+  const q = new MemoryQueue()
+  const at = new Date('2026-09-05T10:00:00Z')
+  await q.enqueue('campaign.send', { campaignId: 'c1' }, { startAfter: at, singletonKey: 'c1' })
+  expect(q.jobs[0]).toEqual({ name: 'campaign.send', data: { campaignId: 'c1' }, options: { startAfter: at, singletonKey: 'c1' } })
+})
