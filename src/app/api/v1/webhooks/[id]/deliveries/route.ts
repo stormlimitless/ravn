@@ -17,7 +17,9 @@ export const GET = withApiKey('read', async (req, ctx, params) => {
   const limit = parseLimit(search)
   const cursor = search.get('cursor') ?? undefined
   if (cursor) {
-    const owned = await prisma.webhookDelivery.findFirst({ where: { id: cursor, organizationId: ctx.organizationId }, select: { id: true } })
+    // Prisma resolves a cursor by a bare id lookup that ignores the where clause, so a delivery belonging to
+    // another endpoint of this organization would silently anchor the page at the wrong offset.
+    const owned = await prisma.webhookDelivery.findFirst({ where: { id: cursor, organizationId: ctx.organizationId, endpointId: endpoint.id }, select: { id: true } })
     if (!owned) return json({ data: [], nextCursor: null })
   }
   const rows = await prisma.webhookDelivery.findMany({

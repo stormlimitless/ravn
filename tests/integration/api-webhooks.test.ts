@@ -75,6 +75,27 @@ test('lists deliveries, filters by state and 404s for a foreign endpoint', async
   expect(foreign.status).toBe(404)
 })
 
+// Prisma ignores the where clause when it resolves a cursor, so a cursor from a sibling endpoint of the same
+// organization would pass an organization-only ownership check and then anchor this page at the wrong offset.
+test('a cursor from another endpoint of the same organization returns an empty page', async () => {
+  const f = await createCampaignFixture({ contacts: 0, slug: 'apiwh-cursor' })
+  const { token } = await createApiKey(f.orgId, 'k', ['read'])
+  const { endpoint: mine } = await createEndpoint(f.orgId, { url: 'https://a.test/h', description: null, events: ['message.bounce'] })
+  const { endpoint: sibling } = await createEndpoint(f.orgId, { url: 'https://b.test/h', description: null, events: ['message.bounce'] })
+  for (let i = 0; i < 3; i++) {
+    await testPrisma.webhookDelivery.create({ data: { organizationId: f.orgId, endpointId: mine.id, eventType: 'message.bounce', payload: {}, state: 'delivered' } })
+  }
+  const foreignCursor = await testPrisma.webhookDelivery.create({
+    data: { organizationId: f.orgId, endpointId: sibling.id, eventType: 'message.bounce', payload: {}, state: 'delivered' },
+  })
+
+  const res = await listDeliveriesRoute(req(token, `http://t/api/v1/webhooks/${mine.id}/deliveries?cursor=${foreignCursor.id}`), { params: Promise.resolve({ id: mine.id }) })
+  expect(res.status).toBe(200)
+  const body = await res.json()
+  expect(body.data).toEqual([])
+  expect(body.nextCursor).toBeNull()
+})
+
 test('a key without the read scope is refused', async () => {
   const f = await createCampaignFixture({ contacts: 0, slug: 'apiwh-e' })
   const { token } = await createApiKey(f.orgId, 'k', ['send'])
