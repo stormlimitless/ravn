@@ -6,9 +6,11 @@ import { createEndpoint } from '@/lib/webhooks/endpoints'
 import { recordWebhookEvent } from '@/lib/webhooks/events'
 import {
   deliverWebhook,
+  expireAbandonedDeliveries,
   failDelivery,
   redeliver,
   resumeStuckDeliveries,
+  ABANDONED_DELIVERY_MS,
   MAX_ENDPOINT_FAILURES,
   MAX_RESPONSE_BODY,
   DELIVERY_RETRY_LIMIT,
@@ -222,6 +224,34 @@ test('resumeStuckDeliveries re-enqueues only pending deliveries past the thresho
   expect(enqueuedIds).not.toContain(stuckButDisabled.id)
   expect(enqueuedIds).not.toContain(stuckButDelivered.id)
   expect(enqueuedIds).not.toContain(stuckButAlreadyAttempted.id)
+})
+
+// The row the sweep deliberately skips must still reach a terminal state, or an attempted delivery whose
+// queue lineage died leaks as pending for ever.
+test('a pending delivery that outlived its retry budget is failed rather than re-sent', async () => {
+  const f = await createCampaignFixture({ contacts: 0, slug: 'whd-expire' })
+  const { endpoint } = await createEndpoint(f.orgId, { url: 'https://hook.test/in', description: null, events: ['message.bounce'] })
+  const mk = (state: 'pending' | 'delivered', createdAt: Date, attempts: number) =>
+    testPrisma.webhookDelivery.create({
+      data: { organizationId: f.orgId, endpointId: endpoint.id, eventType: 'message.bounce', payload: { data: {} }, state, createdAt, attempts },
+    })
+
+  const abandoned = await mk('pending', new Date(Date.now() - ABANDONED_DELIVERY_MS - 1000), 3)
+  const stillRetrying = await mk('pending', new Date(Date.now() - STUCK_DELIVERY_MS - 1000), 3)
+  const neverAttempted = await mk('pending', new Date(Date.now() - ABANDONED_DELIVERY_MS - 1000), 0)
+  const alreadyDelivered = await mk('delivered', new Date(Date.now() - ABANDONED_DELIVERY_MS - 1000), 3)
+
+  expect(await expireAbandonedDeliveries(f.orgId)).toBe(1)
+
+  const state = async (id: string) => (await testPrisma.webhookDelivery.findUniqueOrThrow({ where: { id } })).state
+  expect(await state(abandoned.id)).toBe('failed')
+  expect(await state(stillRetrying.id)).toBe('pending')
+  expect(await state(alreadyDelivered.id)).toBe('delivered')
+  // Never attempted is the sweep's own population, so it must be left for re-enqueueing rather than failed.
+  expect(await state(neverAttempted.id)).toBe('pending')
+
+  const other = await createCampaignFixture({ contacts: 0, slug: 'whd-expire-other' })
+  expect(await expireAbandonedDeliveries(other.orgId)).toBe(0)
 })
 
 test('handleWebhookDeliver rethrows below the retry limit and fails the delivery once attempts reach it', async () => {
