@@ -32,6 +32,14 @@ test('an old timestamp is refused', () => {
   expect(verifySignature(secret, body, header, 1_700_000_000 + SIGNATURE_TOLERANCE_SECONDS - 1)).toBe(true)
 })
 
+// A one-sided freshness check would accept a pre-dated signature banked for later replay, and every
+// other case in this file ages the signature, so only this one would catch that regression.
+test('a timestamp too far in the future is refused', () => {
+  const now = 1_700_000_000
+  expect(verifySignature(secret, body, signPayload(secret, body, now + SIGNATURE_TOLERANCE_SECONDS + 1), now)).toBe(false)
+  expect(verifySignature(secret, body, signPayload(secret, body, now + SIGNATURE_TOLERANCE_SECONDS - 1), now)).toBe(true)
+})
+
 test('a malformed header is refused rather than throwing', () => {
   expect(verifySignature(secret, body, 'nonsense', 1_700_000_000)).toBe(false)
   expect(verifySignature(secret, body, 't=abc,v1=zz', 1_700_000_000)).toBe(false)
