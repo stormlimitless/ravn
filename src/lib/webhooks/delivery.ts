@@ -9,6 +9,8 @@ export const MAX_RESPONSE_BODY = 2048
 export const REQUEST_TIMEOUT_MS = 10_000
 export const DELIVERY_RETRY_LIMIT = 6
 export const STUCK_DELIVERY_MS = 5 * 60_000
+// Six retries with a 60 second backoff base span roughly an hour; six hours leaves generous room for a slow queue.
+export const ABANDONED_DELIVERY_MS = 6 * 60 * 60_000
 
 export type DeliveryDeps = { fetch?: typeof globalThis.fetch }
 
@@ -110,8 +112,9 @@ export async function redeliver(organizationId: string, deliveryId: string, deps
 // A delivery row can exist with no queued job if the process dies between writing it and enqueueing it;
 // this re-enqueues those that are still pending, past the threshold, and whose endpoint is still active.
 // Restricted to attempts === 0: since singletonKey is inert under this queue's `standard` policy (no partial
-// index backs it — see createPgBoss/boss.createQueue with no options), a row with attempts > 0 already has a
-// job lineage in flight, and resweeping it would run a second live attempt against the same delivery.
+// index backs it — see createPgBoss/boss.createQueue with no options), re-enqueueing a row that already has a
+// job lineage would run a second live attempt against the same delivery. A row with attempts > 0 whose lineage
+// died anyway is terminalised by expireAbandonedDeliveries rather than re-sent, because resending is unsafe.
 export async function resumeStuckDeliveries(organizationId: string, queue: Queue): Promise<number> {
   const stuck = await prisma.webhookDelivery.findMany({
     where: {
@@ -128,4 +131,21 @@ export async function resumeStuckDeliveries(organizationId: string, queue: Queue
     await queue.enqueue('webhook.deliver', { deliveryId: delivery.id }, { retryLimit: DELIVERY_RETRY_LIMIT, retryDelaySeconds: 60, singletonKey: delivery.id })
   }
   return stuck.length
+}
+
+// The queue counts a retry when it hands a job out, so a worker killed before recording its attempt burns a
+// retry the row never sees. Enough of those exhaust the lineage while attempts stays below the limit, leaving a
+// pending row no sweep will touch. Past the whole retry envelope such a row is abandoned: mark it failed rather
+// than deliver it, because at that age a resend is more likely to surprise the receiver than to help it.
+export async function expireAbandonedDeliveries(organizationId: string): Promise<number> {
+  const result = await prisma.webhookDelivery.updateMany({
+    where: {
+      organizationId,
+      state: 'pending',
+      attempts: { gt: 0 },
+      createdAt: { lt: new Date(Date.now() - ABANDONED_DELIVERY_MS) },
+    },
+    data: { state: 'failed', error: 'abandoned: the delivery outlived its retry budget' },
+  })
+  return result.count
 }
