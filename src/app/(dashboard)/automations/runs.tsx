@@ -43,7 +43,7 @@ export async function AutomationRuns({ organizationId, automation, state, cursor
         <p className="text-sm text-muted-foreground">No runs yet.</p>
       ) : (
         <Table>
-          <TableHeader><TableRow><TableHead>Contact</TableHead><TableHead>State</TableHead><TableHead>Step</TableHead><TableHead>Next</TableHead><TableHead>Started</TableHead><TableHead>Finished</TableHead><TableHead>Reason</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Contact</TableHead><TableHead>State</TableHead><TableHead>Step</TableHead><TableHead>Path</TableHead><TableHead>Next</TableHead><TableHead>Started</TableHead><TableHead>Finished</TableHead><TableHead>Reason</TableHead></TableRow></TableHeader>
           <TableBody>
             {page.items.map((r) => {
               const stepCount = stepCountOf(r.stepsSnapshot)
@@ -52,6 +52,7 @@ export async function AutomationRuns({ organizationId, automation, state, cursor
                 <TableCell><Link className="underline" href={`/contacts/${r.contact.id}`}>{r.contact.email}</Link></TableCell>
                 <TableCell><StateBadge value={r.state} /></TableCell>
                 <TableCell className="text-xs">{Math.min(r.stepIndex, stepCount)} of {stepCount}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">{r.path.length > 0 ? r.path.map((i) => i + 1).join(' → ') : '—'}</TableCell>
                 <TableCell className="text-xs">{r.state === 'running' && r.nextAt ? r.nextAt.toLocaleString() : '—'}</TableCell>
                 <TableCell className="text-xs">{r.startedAt.toLocaleString()}</TableCell>
                 <TableCell className="text-xs">{r.finishedAt ? r.finishedAt.toLocaleString() : '—'}</TableCell>

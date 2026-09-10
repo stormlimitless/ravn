@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { prisma } from '@/lib/db/prisma'
 import { cursorPage } from '@/lib/api/pagination'
 import { EMPTY_STATS, getCampaignStats, percent } from '@/lib/campaigns/stats'
+import { getSegment } from '@/lib/segments/segments'
 import { getListById } from '@/lib/contacts/lists'
 import { cancelCampaignAction } from './actions'
 
@@ -17,7 +18,11 @@ function Stat({ label, value, sub }: { label: string; value: number | string; su
 }
 
 export async function CampaignReport({ organizationId, campaign, cursor }: { organizationId: string; campaign: Campaign; cursor?: string }) {
-  const [statsMap, list] = await Promise.all([getCampaignStats(organizationId, [campaign.id]), getListById(organizationId, campaign.listId)])
+  const [statsMap, list, segment] = await Promise.all([
+    getCampaignStats(organizationId, [campaign.id]),
+    getListById(organizationId, campaign.listId),
+    campaign.segmentId ? getSegment(organizationId, campaign.segmentId) : null,
+  ])
   const s = statsMap.get(campaign.id) ?? EMPTY_STATS
   let cursorValid = true
   if (cursor) cursorValid = !!(await prisma.campaignRecipient.findFirst({ where: { id: cursor, campaignId: campaign.id, organizationId }, select: { id: true } }))
@@ -52,7 +57,7 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
         <CardContent className="text-sm grid grid-cols-[120px_1fr] gap-y-1">
           <span className="text-muted-foreground">Subject</span><span>{campaign.subject}</span>
           <span className="text-muted-foreground">From</span><span>{campaign.fromName ? `${campaign.fromName} <${campaign.from}>` : campaign.from}</span>
-          <span className="text-muted-foreground">List</span><span>{list ? <Link className="underline" href={`/lists/${list.slug}`}>{list.name}</Link> : '—'}{campaign.tagFilter && <span className="text-muted-foreground"> · tag {campaign.tagFilter}</span>}</span>
+          <span className="text-muted-foreground">List</span><span>{list ? <Link className="underline" href={`/lists/${list.slug}`}>{list.name}</Link> : '—'}{segment && <span className="text-muted-foreground"> · segment <Link className="underline" href={`/segments/${segment.slug}`}>{segment.name}</Link></span>}{campaign.tagFilter && <span className="text-muted-foreground"> · tag {campaign.tagFilter}</span>}</span>
           {campaign.scheduledAt && <><span className="text-muted-foreground">Scheduled</span><span>{campaign.scheduledAt.toLocaleString()}</span></>}
           {campaign.startedAt && <><span className="text-muted-foreground">Started</span><span>{campaign.startedAt.toLocaleString()}</span></>}
           {campaign.completedAt && <><span className="text-muted-foreground">{campaign.state === 'cancelled' ? 'Cancelled' : 'Completed'}</span><span>{campaign.completedAt.toLocaleString()}</span></>}

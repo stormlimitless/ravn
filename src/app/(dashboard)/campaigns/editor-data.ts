@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/db/prisma'
 import { listLists } from '@/lib/contacts/lists'
+import { listSegments } from '@/lib/segments/segments'
 
 export const STARTER_HTML = `<!doctype html>
 <html>
@@ -11,13 +12,15 @@ export const STARTER_HTML = `<!doctype html>
 </html>`
 
 export async function editorData(organizationId: string) {
-  const [lists, templates, identities] = await Promise.all([
+  const [lists, segments, templates, identities] = await Promise.all([
     listLists(organizationId),
+    listSegments(organizationId, { limit: 100 }),
     prisma.template.findMany({ where: { organizationId }, orderBy: { name: 'asc' }, select: { id: true, name: true, currentVersion: { select: { html: true, text: true } } } }),
     prisma.sendingIdentity.findMany({ where: { organizationId, status: 'verified' }, select: { value: true }, orderBy: { value: 'asc' } }),
   ])
   return {
     lists: lists.map((l) => ({ id: l.id, name: l.name })),
+    segments: segments.items.map((s) => ({ id: s.id, name: s.name })),
     templates: templates.flatMap((t) => (t.currentVersion ? [{ id: t.id, name: t.name, html: t.currentVersion.html, text: t.currentVersion.text }] : [])),
     identities: identities.map((i) => i.value),
   }
