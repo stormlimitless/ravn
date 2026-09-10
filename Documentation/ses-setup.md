@@ -49,6 +49,14 @@ to `PUBLIC_URL/api/ses/events/...`. SNS calls that URL to confirm; ravn
 confirms automatically and the status turns to confirmed. If it stays pending,
 check that the URL is reachable from the internet over HTTPS.
 
+The topic is also moved to SNS signature version 2. Version 1 signs with
+SHA-1, which OpenSSL refuses on RHEL- and Fedora-family hosts running the
+default crypto policy: there every notification fails signature verification
+and SES events stop arriving, with no other symptom. ravn recognises that
+case and writes it to the SES page's error line rather than leaving you with
+a bare 403. A topic created by an older version of ravn is still on version 1
+— run "Set up event publishing" again to move it.
+
 ## Sandbox
 
 New SES accounts are in the sandbox: 200 emails per day, 1 per second, and only
