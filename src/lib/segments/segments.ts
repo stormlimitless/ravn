@@ -8,6 +8,7 @@ import type { Filter, SegmentInput } from './schemas'
 
 export const PREVIEW_LIMIT = 25
 export const MAX_PREVIEW_LIMIT = 100
+export const MAX_SEGMENT_PAGE = 100
 // One past the largest page a caller may ask for, so a caller that over-fetches by one to detect a
 // next page is not silently cut back to its own page size and told there is nothing more.
 const PREVIEW_CEILING = MAX_PREVIEW_LIMIT + 1
@@ -58,7 +59,7 @@ export async function getSegmentBySlug(organizationId: string, slug: string): Pr
 }
 
 export async function listSegments(organizationId: string, opts: { cursor?: string; limit?: number } = {}) {
-  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 100)
+  const limit = Math.min(Math.max(opts.limit ?? 50, 1), MAX_SEGMENT_PAGE)
   if (opts.cursor) {
     const owned = await prisma.segment.findFirst({ where: { id: opts.cursor, organizationId }, select: { id: true } })
     if (!owned) return { items: [] as Segment[], nextCursor: null }

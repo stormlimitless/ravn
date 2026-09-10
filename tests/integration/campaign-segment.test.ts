@@ -1,7 +1,10 @@
 import { beforeEach, expect, test } from 'vitest'
 import { testPrisma, resetDatabase } from '../helpers/db'
 import { createCampaignFixture } from '../helpers/campaign'
+import { createTestOrg } from '../helpers/org'
 import { audiencePage, countAudience } from '@/lib/contacts/audience'
+import { listSegments } from '@/lib/segments/segments'
+import { editorData } from '@/app/(dashboard)/campaigns/editor-data'
 import type { Filter } from '@/lib/segments/schemas'
 
 let orgId = ''
@@ -41,6 +44,20 @@ test('a segment and a tag filter both apply', async () => {
   await testPrisma.contact.update({ where: { id: contact.id }, data: { tags: ['vip'] } })
   expect(await countAudience({ organizationId: orgId, listId, tagFilter: 'vip', segmentFilter: proOnly })).toBe(1)
   expect(await countAudience({ organizationId: orgId, listId, tagFilter: 'other', segmentFilter: proOnly })).toBe(0)
+})
+
+// The editor renders a controlled select. A campaign whose segment is missing from the options
+// posts an empty segmentId on save, and the campaign silently starts sending to the whole list.
+test('the campaign editor always offers the segment the campaign already uses', async () => {
+  const { user } = await createTestOrg({ slug: 'author', email: 'author@example.com' })
+  const older = await testPrisma.segment.create({ data: { organizationId: orgId, name: 'Older', slug: 'older', filter: proOnly, createdAt: new Date(0) } })
+  await testPrisma.segment.createMany({
+    data: Array.from({ length: 100 }, (_, i) => ({ organizationId: orgId, createdById: user.id, name: `Newer ${i}`, slug: `newer-${i}`, filter: proOnly })),
+  })
+  const page = await listSegments(orgId, { limit: 100 })
+  expect(page.items.some((s) => s.id === older.id)).toBe(false)
+  const data = await editorData(orgId, older.id)
+  expect(data.segments.some((s) => s.id === older.id)).toBe(true)
 })
 
 test('suppression still wins over a matching segment', async () => {

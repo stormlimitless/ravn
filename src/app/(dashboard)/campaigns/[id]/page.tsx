@@ -16,7 +16,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
   if (!campaign) notFound()
 
   if (campaign.state === 'draft') {
-    const data = await editorData(org.id)
+    const data = await editorData(org.id, campaign.segmentId)
     return (
       <>
         <PageHeader title={campaign.name} description="Draft" actions={<StateBadge value={campaign.state} />} />

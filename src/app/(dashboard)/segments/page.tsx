@@ -4,14 +4,14 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
-import { listSegments } from '@/lib/segments/segments'
+import { listSegments, MAX_SEGMENT_PAGE } from '@/lib/segments/segments'
 import { formErrorMessage } from '@/lib/form-errors'
 import { deleteSegmentAction } from './actions'
 
 export default async function SegmentsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { org } = await requireOrg()
   const q = await searchParams
-  const { items } = await listSegments(org.id)
+  const { items, nextCursor } = await listSegments(org.id, { limit: MAX_SEGMENT_PAGE })
   return (
     <>
       <PageHeader title="Segments" description="A saved definition of which contacts. Narrow a campaign with one, or branch an automation on one." actions={<Link href="/segments/new"><Button>New segment</Button></Link>} />
@@ -38,6 +38,7 @@ export default async function SegmentsPage({ searchParams }: { searchParams: Pro
           </TableBody>
         </Table>
       )}
+      {nextCursor && <p className="mt-4 text-sm text-muted-foreground">Showing the {MAX_SEGMENT_PAGE} most recent segments. Older ones are reachable through the API.</p>}
     </>
   )
 }
