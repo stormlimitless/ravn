@@ -79,8 +79,8 @@ test('save a segment, branch an automation on the same filter and follow the mat
   const runRow = page.getByRole('row').filter({ has: page.getByRole('link', { name: email }) })
   await expect(runRow).toBeVisible()
   await expect(runRow.getByText('completed', { exact: true })).toBeVisible()
-  // One-based, so this is the then arm's send followed by the exit rather than the otherwise arm.
-  await expect(runRow.getByText('2 → 3')).toBeVisible()
+  // One-based: the branch, then the then arm's send, then the exit. The otherwise arm is step 4.
+  await expect(runRow.getByText('1 → 2 → 3')).toBeVisible()
 
   await page.goto(`/contacts?search=branch-${stamp}`)
   await page.getByRole('link', { name: email }).click()
