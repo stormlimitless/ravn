@@ -11,7 +11,7 @@ export default async function NewCampaignPage() {
       <PageHeader title="New campaign" />
       <CampaignEditor
         mode="create"
-        initial={{ id: '', name: '', subject: '', from: org.defaultFrom ?? '', fromName: org.defaultFromName ?? '', replyTo: '', listId: data.lists[0]?.id ?? '', tagFilter: '', templateId: '', html: STARTER_HTML, text: '' }}
+        initial={{ id: '', name: '', subject: '', from: org.defaultFrom ?? '', fromName: org.defaultFromName ?? '', replyTo: '', listId: data.lists[0]?.id ?? '', segmentId: '', tagFilter: '', templateId: '', html: STARTER_HTML, text: '' }}
         {...data}
       />
     </>

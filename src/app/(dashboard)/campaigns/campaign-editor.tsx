@@ -10,11 +10,11 @@ import { LivePreview } from '@/components/live-preview'
 import { previewContext } from '@/lib/campaigns/sample'
 import { audienceCountAction, saveCampaignAction, sendCampaignTestAction, type FormState } from './actions'
 
-export type EditorValues = { id: string; name: string; subject: string; from: string; fromName: string; replyTo: string; listId: string; tagFilter: string; templateId: string; html: string; text: string }
+export type EditorValues = { id: string; name: string; subject: string; from: string; fromName: string; replyTo: string; listId: string; segmentId: string; tagFilter: string; templateId: string; html: string; text: string }
 export type EditorTemplate = { id: string; name: string; html: string; text: string | null }
-type Props = { mode: 'create' | 'edit'; initial: EditorValues; lists: Array<{ id: string; name: string }>; templates: EditorTemplate[]; identities: string[] }
+type Props = { mode: 'create' | 'edit'; initial: EditorValues; lists: Array<{ id: string; name: string }>; segments: Array<{ id: string; name: string }>; templates: EditorTemplate[]; identities: string[] }
 
-export function CampaignEditor({ mode, initial, lists, templates, identities }: Props) {
+export function CampaignEditor({ mode, initial, lists, segments, templates, identities }: Props) {
   const [form, setForm] = useState(initial)
   const [contentMode, setContentMode] = useState<'html' | 'template'>(initial.templateId ? 'template' : 'html')
   const [scheduledAt, setScheduledAt] = useState('')
@@ -26,14 +26,14 @@ export function CampaignEditor({ mode, initial, lists, templates, identities }: 
     if (!form.listId) return
     let stale = false
     const handle = setTimeout(async () => {
-      const n = await audienceCountAction(form.listId, form.tagFilter, '')
+      const n = await audienceCountAction(form.listId, form.tagFilter, form.segmentId)
       if (!stale) setCount(n)
     }, 300)
     return () => {
       stale = true
       clearTimeout(handle)
     }
-  }, [form.listId, form.tagFilter])
+  }, [form.listId, form.tagFilter, form.segmentId])
 
   const template = templates.find((t) => t.id === form.templateId)
   const previewHtml = contentMode === 'template' ? template?.html ?? '' : form.html
@@ -56,12 +56,19 @@ export function CampaignEditor({ mode, initial, lists, templates, identities }: 
         </div>
         <p className="text-xs text-muted-foreground">Verified: {identities.length > 0 ? identities.join(', ') : 'none yet'}</p>
         <div className="space-y-1"><Label htmlFor="replyTo">Reply-to (optional)</Label><Input id="replyTo" name="replyTo" type="email" {...field('replyTo')} /></div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <div className="space-y-1">
             <Label htmlFor="listId">List</Label>
             <select id="listId" name="listId" className={select} {...field('listId')} required>
               <option value="">Choose a list</option>
               {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="segmentId">Narrow by segment (optional)</Label>
+            <select id="segmentId" name="segmentId" className={select} {...field('segmentId')}>
+              <option value="">Everyone on the list</option>
+              {segments.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </div>
           <div className="space-y-1"><Label htmlFor="tagFilter">Only contacts with tag (optional)</Label><Input id="tagFilter" name="tagFilter" placeholder="vip" {...field('tagFilter')} /></div>

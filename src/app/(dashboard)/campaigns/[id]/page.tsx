@@ -23,7 +23,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
         {q.error && <Alert variant="destructive" className="mb-4"><AlertTitle>Could not send</AlertTitle><AlertDescription>{q.error}</AlertDescription></Alert>}
         <CampaignEditor
           mode="edit"
-          initial={{ id: campaign.id, name: campaign.name, subject: campaign.subject, from: campaign.from, fromName: campaign.fromName ?? '', replyTo: campaign.replyTo ?? '', listId: campaign.listId, tagFilter: campaign.tagFilter ?? '', templateId: campaign.templateId ?? '', html: campaign.html ?? '', text: campaign.text ?? '' }}
+          initial={{ id: campaign.id, name: campaign.name, subject: campaign.subject, from: campaign.from, fromName: campaign.fromName ?? '', replyTo: campaign.replyTo ?? '', listId: campaign.listId, segmentId: campaign.segmentId ?? '', tagFilter: campaign.tagFilter ?? '', templateId: campaign.templateId ?? '', html: campaign.html ?? '', text: campaign.text ?? '' }}
           {...data}
         />
       </>
