@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { EVENT_NAME } from '@/lib/events/events'
+import { EVENT_NAME } from '@/lib/events/name'
 
 export const MAX_FILTER_DEPTH = 3
 export const MAX_FILTER_CONDITIONS = 20

@@ -6,8 +6,9 @@ import { normalizeEmail } from '@/lib/email/suppression'
 import { upsertContact } from '@/lib/contacts/contacts'
 import type { Queue } from '@/lib/queue/queue'
 import { startRuns } from '@/lib/automations/triggers'
+import { EVENT_NAME } from './name'
 
-export const EVENT_NAME = /^[a-z][a-z0-9_.]{0,63}$/
+export { EVENT_NAME }
 export const MAX_PROPERTIES_BYTES = 16_384
 
 export const EventInputSchema = z.object({

@@ -9,6 +9,7 @@ const LINKS = [
   { href: '/templates', label: 'Templates' },
   { href: '/contacts', label: 'Contacts' },
   { href: '/lists', label: 'Lists' },
+  { href: '/segments', label: 'Segments' },
   { href: '/campaigns', label: 'Campaigns' },
   { href: '/automations', label: 'Automations' },
   { href: '/webhooks', label: 'Webhooks' },
