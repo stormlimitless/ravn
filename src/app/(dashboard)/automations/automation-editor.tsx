@@ -9,6 +9,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { LivePreview } from '@/components/live-preview'
 import { previewRunContext } from '@/lib/campaigns/sample'
 import type { SendStep, Step } from '@/lib/automations/schemas'
+import { remapDelete, remapInsert, remapMove } from '@/lib/automations/remap'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { blankCondition, FilterBuilder } from '../segments/filter-builder'
 import { saveAutomationAction, type FormState } from './actions'
 
 export type EditorValues = { id: string; name: string; triggerType: 'event' | 'list_subscribed'; triggerEvent: string; triggerListId: string; reentry: 'once' | 'always'; steps: Step[] }
@@ -16,6 +19,7 @@ export type EditorTemplate = { id: string; name: string; html: string; text: str
 type Props = { mode: 'create' | 'edit'; initial: EditorValues; lists: Array<{ id: string; name: string }>; templates: EditorTemplate[]; identities: string[]; defaultFrom: string; starterHtml: string }
 type Unit = 'minutes' | 'hours' | 'days'
 const UNIT_SECONDS: Record<Unit, number> = { minutes: 60, hours: 3600, days: 86_400 }
+const STEP_LABELS: Record<Step['type'], string> = { wait: 'Wait', send: 'Send email', branch: 'Branch', exit: 'Exit' }
 
 function splitSeconds(seconds: number): { amount: number; unit: Unit } {
   if (seconds % 86_400 === 0) return { amount: seconds / 86_400, unit: 'days' }
@@ -26,24 +30,39 @@ function splitSeconds(seconds: number): { amount: number; unit: Unit } {
 export function AutomationEditor({ mode, initial, lists, templates, identities, defaultFrom, starterHtml }: Props) {
   const [form, setForm] = useState(initial)
   const [previewIndex, setPreviewIndex] = useState<number>(() => initial.steps.findIndex((s) => s.type === 'send'))
+  const [stepError, setStepError] = useState<string | null>(null)
   const [state, action, pending] = useActionState<FormState, FormData>(saveAutomationAction, {})
   const select = 'h-9 rounded-md border bg-background px-2 text-sm'
 
   const setStep = (index: number, step: Step) => setForm({ ...form, steps: form.steps.map((s, i) => (i === index ? step : s)) })
-  const removeStep = (index: number) => setForm({ ...form, steps: form.steps.filter((_, i) => i !== index) })
-  const moveStep = (index: number, delta: number) => {
-    const target = index + delta
-    if (target < 0 || target >= form.steps.length) return
-    const steps = [...form.steps]
-    ;[steps[index], steps[target]] = [steps[target], steps[index]]
-    setForm({ ...form, steps })
+
+  // Branch targets are absolute indices, so every structural change goes through the remap module,
+  // which refuses a change that would orphan a target rather than silently repointing it.
+  const applyRemap = (result: { steps: Step[]; ok: boolean }, message: string) => {
+    if (!result.ok) {
+      setStepError(message)
+      return
+    }
+    setStepError(null)
+    setForm({ ...form, steps: result.steps })
   }
+
+  const removeStep = (index: number) =>
+    applyRemap(remapDelete(form.steps, index), 'A branch points at that step. Repoint the branch before deleting it.')
+
+  const moveStep = (index: number, delta: number) =>
+    applyRemap(remapMove(form.steps, index, index + delta), 'That move would leave a branch pointing backwards.')
+
+  const appendStep = (step: Step) => applyRemap(remapInsert(form.steps, form.steps.length, step), 'That step could not be added.')
+
   const addSend = () => {
     const newIndex = form.steps.length
-    setForm({ ...form, steps: [...form.steps, { type: 'send', subject: '', from: defaultFrom, fromName: null, replyTo: null, templateId: null, html: starterHtml, text: null }] })
+    appendStep({ type: 'send', subject: '', from: defaultFrom, fromName: null, replyTo: null, templateId: null, html: starterHtml, text: null })
     if (form.steps[previewIndex]?.type !== 'send') setPreviewIndex(newIndex)
   }
-  const addWait = () => setForm({ ...form, steps: [...form.steps, { type: 'wait', seconds: 60 }] })
+  const addWait = () => appendStep({ type: 'wait', seconds: 60 })
+  const addBranch = () => appendStep({ type: 'branch', filter: { all: [blankCondition('tag', lists[0]?.id ?? 'placeholder')] }, then: form.steps.length + 1, otherwise: form.steps.length + 1 })
+  const addExit = () => appendStep({ type: 'exit' })
 
   const previewStep = form.steps[previewIndex]?.type === 'send' ? (form.steps[previewIndex] as SendStep) : undefined
   const previewTemplate = templates.find((t) => t.id === previewStep?.templateId)
@@ -87,12 +106,13 @@ export function AutomationEditor({ mode, initial, lists, templates, identities, 
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium">Steps</legend>
           {form.steps.length === 0 && <p className="text-sm text-muted-foreground">No steps yet. Add at least one send step before activating.</p>}
+          {stepError && <Alert variant="destructive"><AlertDescription>{stepError}</AlertDescription></Alert>}
           {form.steps.map((step, i) => {
             const n = i + 1
             return (
               <div key={i} className="rounded border p-3 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">Step {n}: {step.type === 'wait' ? 'Wait' : 'Send email'}</span>
+                  <span className="text-sm font-medium">Step {n}: {STEP_LABELS[step.type]}</span>
                   <div className="flex gap-1">
                     <Button type="button" size="sm" variant="ghost" aria-label={`Move step ${n} up`} onClick={() => moveStep(i, -1)} disabled={i === 0}>↑</Button>
                     <Button type="button" size="sm" variant="ghost" aria-label={`Move step ${n} down`} onClick={() => moveStep(i, 1)} disabled={i === form.steps.length - 1}>↓</Button>
@@ -108,13 +128,33 @@ export function AutomationEditor({ mode, initial, lists, templates, identities, 
                   </div>
                 ) : step.type === 'send' ? (
                   <SendStepFields n={n} step={step} templates={templates} onChange={(s) => setStep(i, s)} onPreview={() => setPreviewIndex(i)} />
-                ) : null}
+                ) : step.type === 'exit' ? (
+                  <p className="text-sm text-muted-foreground">End the run here.</p>
+                ) : (
+                  <div className="space-y-3">
+                    <FilterBuilder value={step.filter} onChange={(filter) => setStep(i, { ...step, filter })} lists={lists} />
+                    <div className="flex items-center gap-3">
+                      <Label htmlFor={`then-${i}`}>If it matches, go to</Label>
+                      <select id={`then-${i}`} className={select} value={step.then} onChange={(e) => setStep(i, { ...step, then: Number(e.target.value) })}>
+                        {form.steps.map((_, j) => j).filter((j) => j > i).map((j) => <option key={j} value={j}>Step {j + 1}</option>)}
+                        <option value={form.steps.length}>End of automation</option>
+                      </select>
+                      <Label htmlFor={`else-${i}`}>Otherwise</Label>
+                      <select id={`else-${i}`} className={select} value={step.otherwise} onChange={(e) => setStep(i, { ...step, otherwise: Number(e.target.value) })}>
+                        {form.steps.map((_, j) => j).filter((j) => j > i).map((j) => <option key={j} value={j}>Step {j + 1}</option>)}
+                        <option value={form.steps.length}>End of automation</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
               </div>
             )
           })}
           <div className="flex gap-2">
             <Button type="button" variant="outline" size="sm" onClick={addSend}>Add send step</Button>
             <Button type="button" variant="outline" size="sm" onClick={addWait}>Add wait step</Button>
+            <Button type="button" variant="outline" size="sm" onClick={addBranch}>Add branch step</Button>
+            <Button type="button" variant="outline" size="sm" onClick={addExit}>Add exit step</Button>
           </div>
           <p className="text-xs text-muted-foreground">Variables: contact.email, contact.firstName, contact.lastName, contact attributes, event.name, event.properties.*, automation.name, unsubscribeUrl (list triggers only).</p>
         </fieldset>
