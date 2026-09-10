@@ -1,0 +1,101 @@
+import { Prisma, type ContactStatus, type Segment } from '@prisma/client'
+import { prisma } from '@/lib/db/prisma'
+import { cursorPage } from '@/lib/api/pagination'
+import { slugify } from '@/lib/contacts/lists'
+import { SLUG_PATTERN } from '@/lib/email/templates'
+import { compileFilter } from './compile'
+import type { Filter, SegmentInput } from './schemas'
+
+export const PREVIEW_LIMIT = 25
+const UNFINISHED: Array<'draft' | 'scheduled' | 'sending'> = ['draft', 'scheduled', 'sending']
+
+export class SegmentError extends Error {
+  constructor(public code: 'slug_taken' | 'invalid_slug' | 'not_found' | 'segment_in_use') {
+    super(code)
+  }
+}
+
+export type SegmentContact = { id: string; email: string; firstName: string | null; lastName: string | null; status: ContactStatus }
+
+function base(organizationId: string, filter: Filter): Prisma.Sql {
+  return Prisma.sql`FROM "Contact" c WHERE c."organizationId" = ${organizationId} AND ${compileFilter(filter)}`
+}
+
+export async function createSegment(organizationId: string, createdById: string, input: SegmentInput): Promise<Segment> {
+  const slug = input.slug ?? slugify(input.name)
+  if (!SLUG_PATTERN.test(slug)) throw new SegmentError('invalid_slug')
+  try {
+    return await prisma.segment.create({ data: { organizationId, createdById, name: input.name, slug, filter: input.filter as Prisma.InputJsonValue } })
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new SegmentError('slug_taken')
+    throw err
+  }
+}
+
+export async function updateSegment(organizationId: string, id: string, input: SegmentInput): Promise<Segment> {
+  const slug = input.slug ?? slugify(input.name)
+  if (!SLUG_PATTERN.test(slug)) throw new SegmentError('invalid_slug')
+  try {
+    const result = await prisma.segment.updateMany({ where: { id, organizationId }, data: { name: input.name, slug, filter: input.filter as Prisma.InputJsonValue } })
+    if (result.count === 0) throw new SegmentError('not_found')
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new SegmentError('slug_taken')
+    throw err
+  }
+  return prisma.segment.findFirstOrThrow({ where: { id, organizationId } })
+}
+
+export async function getSegment(organizationId: string, id: string): Promise<Segment | null> {
+  return prisma.segment.findFirst({ where: { id, organizationId } })
+}
+
+export async function getSegmentBySlug(organizationId: string, slug: string): Promise<Segment | null> {
+  return prisma.segment.findUnique({ where: { organizationId_slug: { organizationId, slug } } })
+}
+
+export async function listSegments(organizationId: string, opts: { cursor?: string; limit?: number } = {}) {
+  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 100)
+  if (opts.cursor) {
+    const owned = await prisma.segment.findFirst({ where: { id: opts.cursor, organizationId }, select: { id: true } })
+    if (!owned) return { items: [] as Segment[], nextCursor: null }
+  }
+  const rows = await prisma.segment.findMany({
+    where: { organizationId },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: limit + 1,
+    ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
+  })
+  return cursorPage(rows, limit)
+}
+
+export async function deleteSegment(organizationId: string, id: string): Promise<void> {
+  const segment = await getSegment(organizationId, id)
+  if (!segment) throw new SegmentError('not_found')
+  const inUse = await prisma.campaign.count({ where: { organizationId, segmentId: id, state: { in: UNFINISHED } } })
+  if (inUse > 0) throw new SegmentError('segment_in_use')
+  await prisma.segment.deleteMany({ where: { id, organizationId } })
+}
+
+export async function countSegment(organizationId: string, filter: Filter): Promise<number> {
+  const rows = await prisma.$queryRaw<Array<{ count: number }>>(Prisma.sql`SELECT COUNT(*)::int AS count ${base(organizationId, filter)}`)
+  return rows[0]?.count ?? 0
+}
+
+export async function previewSegment(organizationId: string, filter: Filter, opts: { after?: string | null; limit?: number } = {}): Promise<SegmentContact[]> {
+  const limit = Math.min(Math.max(opts.limit ?? PREVIEW_LIMIT, 1), 100)
+  const after = opts.after ?? null
+  return prisma.$queryRaw<SegmentContact[]>(Prisma.sql`
+    SELECT c.id, c.email, c."firstName", c."lastName", c.status
+    ${base(organizationId, filter)}
+      AND (${after}::text IS NULL OR c.id > ${after})
+    ORDER BY c.id
+    LIMIT ${limit}`)
+}
+
+// The single-contact question is the set question with one more clause, so a branch and a preview can never
+// disagree about what a filter means.
+export async function matchesFilter(organizationId: string, contactId: string, filter: Filter): Promise<boolean> {
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT c.id ${base(organizationId, filter)} AND c.id = ${contactId} LIMIT 1`)
+  return rows.length > 0
+}
