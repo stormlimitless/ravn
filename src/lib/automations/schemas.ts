@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { TriggerType } from '@prisma/client'
-import { EVENT_NAME } from '@/lib/events/events'
+import { EVENT_NAME } from '@/lib/events/name'
 import { FilterSchema } from '@/lib/segments/schemas'
 
 export const MIN_WAIT_SECONDS = 60
