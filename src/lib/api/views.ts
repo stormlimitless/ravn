@@ -99,6 +99,14 @@ export function stepCountOf(stepsSnapshot: unknown): number {
   }
 }
 
+// A run's path records where it moved to, so the steps it actually visited are the first step
+// followed by each destination. A destination equal to the step count is the end of the automation
+// rather than a step, and would otherwise be shown as a step number that does not exist.
+export function visitedSteps(path: number[], stepCount: number): number[] {
+  if (path.length === 0) return []
+  return [0, ...path].filter((index) => index < stepCount)
+}
+
 export function runView(r: AutomationRun & { contact: { id: string; email: string }; automation: { id: string; name: string } }) {
   return {
     id: r.id,

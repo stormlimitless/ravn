@@ -6,7 +6,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/ca
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EMPTY_RUN_COUNTS, getRunCounts } from '@/lib/automations/automations'
 import { listRuns } from '@/lib/automations/runs'
-import { stepCountOf } from '@/lib/api/views'
+import { stepCountOf, visitedSteps } from '@/lib/api/views'
 
 const STATES: RunState[] = ['running', 'completed', 'stopped', 'failed']
 
@@ -52,7 +52,7 @@ export async function AutomationRuns({ organizationId, automation, state, cursor
                 <TableCell><Link className="underline" href={`/contacts/${r.contact.id}`}>{r.contact.email}</Link></TableCell>
                 <TableCell><StateBadge value={r.state} /></TableCell>
                 <TableCell className="text-xs">{Math.min(r.stepIndex, stepCount)} of {stepCount}</TableCell>
-                <TableCell className="text-xs text-muted-foreground">{r.path.length > 0 ? r.path.map((i) => i + 1).join(' → ') : '—'}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">{visitedSteps(r.path, stepCount).map((i) => i + 1).join(' → ') || '—'}</TableCell>
                 <TableCell className="text-xs">{r.state === 'running' && r.nextAt ? r.nextAt.toLocaleString() : '—'}</TableCell>
                 <TableCell className="text-xs">{r.startedAt.toLocaleString()}</TableCell>
                 <TableCell className="text-xs">{r.finishedAt ? r.finishedAt.toLocaleString() : '—'}</TableCell>
