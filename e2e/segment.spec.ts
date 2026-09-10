@@ -49,6 +49,60 @@ test('the filter builder survives the operators that hide their own input', asyn
   expect(crashes).toEqual([])
 })
 
+test('narrow a campaign by a segment, then be refused deleting the segment it uses', async ({ page }) => {
+  const stamp = Date.now()
+  const plan = `pro-${stamp}`
+  const listName = `Narrow ${stamp}`
+  const segmentName = `Narrowed ${stamp}`
+
+  await page.goto('/lists')
+  await page.getByLabel('List name').fill(listName)
+  await page.getByRole('button', { name: 'Create list' }).click()
+  await expect(page).toHaveURL(new RegExp(`/lists/narrow-${stamp}$`))
+
+  await page.goto('/contacts/import')
+  const csv = `email,plan\npro-${stamp}@example.com,${plan}\nfree-${stamp}@example.com,free`
+  await page.getByLabel('CSV file').setInputFiles({ name: 'contacts.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  await page.getByRole('button', { name: 'Upload' }).click()
+  await expect(page).toHaveURL(/\/contacts\/import\/[a-z0-9]+$/)
+  await page.getByLabel('Import plan as').selectOption('attribute')
+  await page.getByLabel('Target list').selectOption({ label: listName })
+  await page.getByRole('button', { name: 'Start import' }).click()
+  runJobs()
+  await page.reload()
+  await expect(page.getByText('Imported 2 contacts.')).toBeVisible()
+
+  await page.goto('/segments/new')
+  await page.getByLabel('Name', { exact: true }).fill(segmentName)
+  await page.getByRole('button', { name: 'Add condition' }).click()
+  await page.getByLabel('Condition kind').selectOption('attribute')
+  await page.getByLabel('Attribute path').fill('plan')
+  await page.getByLabel('Attribute value').fill(plan)
+  await expect(page.getByText('1 matching contacts')).toBeVisible()
+  await page.getByRole('button', { name: 'Save segment' }).click()
+  await expect(page).toHaveURL(new RegExp(`/segments/narrowed-${stamp}$`))
+
+  // The list is the audience and the segment only narrows it: two on the list, one in the segment.
+  await page.goto('/campaigns/new')
+  await page.getByLabel('Name', { exact: true }).fill(`Narrowed campaign ${stamp}`)
+  await page.getByLabel('Subject', { exact: true }).fill('Hello')
+  await page.getByLabel('List', { exact: true }).selectOption({ label: listName })
+  await expect(page.getByText('2 eligible recipients')).toBeVisible()
+  await page.getByLabel('Narrow by segment (optional)').selectOption({ label: segmentName })
+  await expect(page.getByText('1 eligible recipient', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page).toHaveURL(/\/campaigns\/[a-z0-9]+$/)
+  // Reopening the draft must still be narrowed: an empty value here means "everyone on the list".
+  await expect(page.getByLabel('Narrow by segment (optional)')).not.toHaveValue('')
+  await expect(page.getByText('1 eligible recipient', { exact: true })).toBeVisible()
+
+  await page.goto('/segments')
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: segmentName }) })
+  await row.getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByText('A draft, scheduled or sending campaign still uses this segment.')).toBeVisible()
+  await expect(page.getByRole('link', { name: segmentName })).toBeVisible()
+})
+
 test('save a segment, branch an automation on the same filter and follow the matching arm', async ({ page }) => {
   const stamp = Date.now()
   const plan = `pro-${stamp}`
