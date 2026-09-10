@@ -15,6 +15,40 @@ test.beforeEach(async ({ page }) => {
   await expect(page).toHaveURL(/\/overview/)
 })
 
+// Both of these crashed or dead-ended the builder before, and neither is reachable except by
+// driving the controls. Nothing is saved, so the spec leaves no residue behind.
+test('the filter builder survives the operators that hide their own input', async ({ page }) => {
+  // React re-renders through a throwing change handler well enough that the controls stay on screen,
+  // so the crash is only visible as an uncaught error in the page.
+  const crashes: string[] = []
+  page.on('pageerror', (err) => crashes.push(err.message))
+  await page.goto('/segments/new')
+  await page.getByRole('button', { name: 'Add condition' }).click()
+  await page.getByLabel('Condition kind').selectOption('attribute')
+  await page.getByLabel('Attribute path').fill('plan')
+  await page.getByLabel('Attribute value').fill('pro')
+  await expect(page.getByText(/\d+ matching contacts/)).toBeVisible()
+
+  // The value input disappears here, so a value left behind by the previous operator could never
+  // be cleared, and the filter would refuse to count or save.
+  await page.getByLabel('Attribute operator').selectOption('exists')
+  await expect(page.getByLabel('Attribute value')).toHaveCount(0)
+  await expect(page.getByText(/\d+ matching contacts/)).toBeVisible()
+
+  await page.getByLabel('Attribute operator').selectOption('eq')
+  await expect(page.getByLabel('Attribute value')).toBeVisible()
+
+  // Clearing a date input reports an empty value, which used to throw inside the change handler
+  // and take the whole builder down with it.
+  await page.getByLabel('Condition kind').selectOption('created')
+  await page.getByLabel('Created operator').selectOption('before')
+  await page.getByLabel('Date').fill('')
+  await expect(page.getByLabel('Condition kind')).toBeVisible()
+  await page.getByLabel('Date').fill('2026-01-01')
+  await expect(page.getByText(/\d+ matching contacts/)).toBeVisible()
+  expect(crashes).toEqual([])
+})
+
 test('save a segment, branch an automation on the same filter and follow the matching arm', async ({ page }) => {
   const stamp = Date.now()
   const plan = `pro-${stamp}`
