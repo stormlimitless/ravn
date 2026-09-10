@@ -50,6 +50,20 @@ test('returns the matching contacts, paged', async () => {
   expect(body.nextCursor).toBeNull()
 })
 
+// The route over-fetches by one to learn whether a next page exists, so the preview has to be
+// willing to return one more row than the largest page a caller may ask for.
+test('a full page of contacts still reports a next page', async () => {
+  await testPrisma.contact.createMany({
+    data: Array.from({ length: 101 }, (_, i) => ({ organizationId: orgId, email: `bulk-${String(i).padStart(3, '0')}@x.io`, attributes: { plan: 'pro' } })),
+  })
+  const created = await createSegmentRoute(req('http://x/api/v1/segments', { method: 'POST', body: JSON.stringify({ name: 'Pro', filter: proOnly }) }))
+  const { id } = await created.json()
+  const res = await segmentContactsRoute(req(`http://x/api/v1/segments/${id}/contacts?limit=100`), { params: Promise.resolve({ id }) })
+  const body = await res.json()
+  expect(body.data).toHaveLength(100)
+  expect(body.nextCursor).toBe(body.data[99].id)
+})
+
 test('rejects an invalid filter with a validation error rather than a 500', async () => {
   const res = await createSegmentRoute(req('http://x/api/v1/segments', { method: 'POST', body: JSON.stringify({ name: 'Bad', filter: { all: [{ kind: 'attribute', path: 'a.b.c.d', op: 'exists' }] } }) }))
   expect(res.status).toBe(400)
