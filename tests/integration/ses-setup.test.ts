@@ -81,9 +81,12 @@ test('event publishing setup is idempotent and stores arns', async () => {
   expect(subscribe.input.Endpoint).toBe(`https://ravn.example.com/api/ses/events/${orgId}/${config.webhookSecret}`)
   const destination = calls.find((c) => c.name === 'CreateConfigurationSetEventDestinationCommand')!
   expect((destination.input.EventDestination as { MatchingEventTypes: string[] }).MatchingEventTypes).toEqual(['SEND', 'DELIVERY', 'BOUNCE', 'COMPLAINT', 'REJECT', 'OPEN', 'CLICK', 'RENDERING_FAILURE'])
-  const topicPolicy = calls.find((c) => c.name === 'SetTopicAttributesCommand')!
+  const attributes = calls.filter((c) => c.name === 'SetTopicAttributesCommand')
+  const topicPolicy = attributes.find((c) => c.input.AttributeName === 'Policy')!
   expect(topicPolicy.input.AttributeValue as string).toContain('ses.amazonaws.com')
   expect(topicPolicy.input.AttributeValue as string).toContain('123')
+  // Version 1 signs with SHA-1, which a host running a modern crypto policy cannot verify.
+  expect(attributes.find((c) => c.input.AttributeName === 'SignatureVersion')!.input.AttributeValue).toBe('2')
 
   const again = await setupEventPublishing(orgId, deps)
   expect(again.webhookSecret).toBe(config.webhookSecret)

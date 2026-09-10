@@ -1,4 +1,4 @@
-import { createVerify } from 'node:crypto'
+import { createSign, createVerify, generateKeyPairSync } from 'node:crypto'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import type { Queue } from '@/lib/queue/queue'
@@ -80,6 +80,37 @@ let certificateFetcherOverride: ((url: string) => Promise<string>) | null = null
 
 export function setCertificateFetcher(fetcher: ((url: string) => Promise<string>) | null) {
   certificateFetcherOverride = fetcher
+}
+
+let sha1Probe: boolean | null = null
+
+// RHEL- and Fedora-family hosts disable SHA-1 signatures in the OpenSSL crypto policy, where
+// verification returns false rather than throwing: every signature version 1 notification looks
+// forged. Probed with a throwaway key, once, and only on the rejection path, so a rejected message
+// can say why instead of leaving an operator staring at a 403.
+export function sha1SignaturesAvailable(): boolean {
+  if (sha1Probe === null) {
+    try {
+      const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+      const signer = createSign('RSA-SHA1')
+      signer.update('probe')
+      const signature = signer.sign(privateKey)
+      const verifier = createVerify('RSA-SHA1')
+      verifier.update('probe')
+      sha1Probe = verifier.verify(publicKey, signature)
+    } catch {
+      sha1Probe = false
+    }
+  }
+  return sha1Probe
+}
+
+export const SHA1_UNAVAILABLE =
+  'This host refuses SHA-1 signatures, so Amazon SNS signature version 1 cannot be verified. Re-run the Amazon SES setup to move the topic to signature version 2.'
+
+// Distinguishes "we cannot check this signature here" from "this signature is wrong".
+export function signatureUnverifiableHere(msg: SnsMessage): boolean {
+  return msg.SignatureVersion === '1' && !sha1SignaturesAvailable()
 }
 
 export async function verifySnsSignature(

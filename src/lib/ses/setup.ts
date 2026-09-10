@@ -153,6 +153,9 @@ export async function setupEventPublishing(organizationId: string, deps: SetupDe
       ],
     }
     await sns.send(new SetTopicAttributesCommand({ TopicArn: topic.TopicArn, AttributeName: 'Policy', AttributeValue: JSON.stringify(topicPolicy) }))
+    // Signature version 1 signs with SHA-1, which OpenSSL refuses on hosts running a modern crypto
+    // policy: verification there fails for every notification. Version 2 signs with SHA-256.
+    await sns.send(new SetTopicAttributesCommand({ TopicArn: topic.TopicArn, AttributeName: 'SignatureVersion', AttributeValue: '2' }))
     try {
       await ses.send(
         new CreateConfigurationSetEventDestinationCommand({
