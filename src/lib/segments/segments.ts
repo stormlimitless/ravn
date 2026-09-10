@@ -7,6 +7,10 @@ import { compileFilter } from './compile'
 import type { Filter, SegmentInput } from './schemas'
 
 export const PREVIEW_LIMIT = 25
+export const MAX_PREVIEW_LIMIT = 100
+// One past the largest page a caller may ask for, so a caller that over-fetches by one to detect a
+// next page is not silently cut back to its own page size and told there is nothing more.
+const PREVIEW_CEILING = MAX_PREVIEW_LIMIT + 1
 const UNFINISHED: Array<'draft' | 'scheduled' | 'sending'> = ['draft', 'scheduled', 'sending']
 
 export class SegmentError extends Error {
@@ -82,7 +86,7 @@ export async function countSegment(organizationId: string, filter: Filter): Prom
 }
 
 export async function previewSegment(organizationId: string, filter: Filter, opts: { after?: string | null; limit?: number } = {}): Promise<SegmentContact[]> {
-  const limit = Math.min(Math.max(opts.limit ?? PREVIEW_LIMIT, 1), 100)
+  const limit = Math.min(Math.max(opts.limit ?? PREVIEW_LIMIT, 1), PREVIEW_CEILING)
   const after = opts.after ?? null
   return prisma.$queryRaw<SegmentContact[]>(Prisma.sql`
     SELECT c.id, c.email, c."firstName", c."lastName", c.status
