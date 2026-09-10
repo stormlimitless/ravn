@@ -59,7 +59,7 @@ export function campaignView(c: Campaign, stats: CampaignStats) {
     unsubscribed: rateOf(stats.unsubscribed, stats.sent),
   }
   return {
-    id: c.id, name: c.name, subject: c.subject, from: c.from, fromName: c.fromName, replyTo: c.replyTo, listId: c.listId, tagFilter: c.tagFilter, templateId: c.templateId,
+    id: c.id, name: c.name, subject: c.subject, from: c.from, fromName: c.fromName, replyTo: c.replyTo, listId: c.listId, segmentId: c.segmentId, tagFilter: c.tagFilter, templateId: c.templateId,
     state: c.state, recipientCount: c.recipientCount, skippedCount: c.skippedCount,
     scheduledAt: c.scheduledAt, startedAt: c.startedAt, completedAt: c.completedAt, createdAt: c.createdAt, updatedAt: c.updatedAt,
     stats: { ...stats, rates },

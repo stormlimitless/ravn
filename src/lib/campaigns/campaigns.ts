@@ -7,6 +7,8 @@ import { renderTemplate, TemplateRenderError } from '@/lib/email/render'
 import { resolveFrom, SendError } from '@/lib/email/send'
 import { normalizeEmail } from '@/lib/email/suppression'
 import { countAudience } from '@/lib/contacts/audience'
+import { getSegment } from '@/lib/segments/segments'
+import { parseFilter } from '@/lib/segments/schemas'
 import { campaignContext, ensureUnsubscribeLink } from './content'
 import { CAMPAIGN_SEND_EXPIRY_SECONDS } from './expand'
 import { SAMPLE_CONTACT } from './sample'
@@ -19,6 +21,7 @@ export const CampaignInputSchema = z
     fromName: z.string().max(100).nullable().optional(),
     replyTo: z.email().max(320).nullable().optional(),
     listId: z.string().min(1),
+    segmentId: z.string().min(1).max(64).nullable().optional(),
     tagFilter: z.string().min(1).max(64).nullable().optional(),
     templateId: z.string().min(1).nullable().optional(),
     html: z.string().min(1).max(2_000_000).nullable().optional(),
@@ -29,7 +32,7 @@ export const CampaignInputSchema = z
   })
 
 export type CampaignInput = z.infer<typeof CampaignInputSchema>
-export type CampaignErrorCode = 'not_found' | 'invalid_state' | 'list_not_found' | 'template_not_found' | 'invalid_from' | 'render_error' | 'empty_audience' | 'invalid_schedule'
+export type CampaignErrorCode = 'not_found' | 'invalid_state' | 'list_not_found' | 'segment_not_found' | 'template_not_found' | 'invalid_from' | 'render_error' | 'empty_audience' | 'invalid_schedule'
 export type CampaignContent = { subject: string; html: string; text: string | null; templateVersionId: string | null }
 
 export class CampaignError extends Error {
@@ -41,6 +44,10 @@ export class CampaignError extends Error {
 async function assertReferences(organizationId: string, input: CampaignInput) {
   const list = await prisma.list.findFirst({ where: { id: input.listId, organizationId }, select: { id: true } })
   if (!list) throw new CampaignError('list_not_found', 'The selected list does not exist.')
+  if (input.segmentId) {
+    const segment = await getSegment(organizationId, input.segmentId)
+    if (!segment) throw new CampaignError('segment_not_found', 'The selected segment does not exist.')
+  }
   if (input.templateId) {
     const template = await prisma.template.findFirst({ where: { id: input.templateId, organizationId }, select: { id: true } })
     if (!template) throw new CampaignError('template_not_found', 'The selected template does not exist.')
@@ -55,6 +62,7 @@ function toData(input: CampaignInput) {
     fromName: input.fromName ?? null,
     replyTo: input.replyTo ? normalizeEmail(input.replyTo) : null,
     listId: input.listId,
+    segmentId: input.segmentId ?? null,
     tagFilter: input.tagFilter ?? null,
     templateId: input.templateId ?? null,
     html: input.templateId ? null : input.html ?? null,
@@ -127,7 +135,13 @@ export async function scheduleCampaign(organizationId: string, id: string, sched
     if (err instanceof TemplateRenderError) throw new CampaignError('render_error', err.message)
     throw err
   }
-  const audience = await countAudience({ organizationId, listId: campaign.listId, tagFilter: campaign.tagFilter })
+  const segment = campaign.segmentId ? await getSegment(organizationId, campaign.segmentId) : null
+  const audience = await countAudience({
+    organizationId,
+    listId: campaign.listId,
+    tagFilter: campaign.tagFilter,
+    segmentFilter: segment ? parseFilter(segment.filter) : null,
+  })
   if (audience === 0) throw new CampaignError('empty_audience', 'No eligible recipients in the selected audience.')
 
   const claimed = await prisma.campaign.updateMany({

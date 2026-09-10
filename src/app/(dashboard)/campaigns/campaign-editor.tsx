@@ -26,7 +26,7 @@ export function CampaignEditor({ mode, initial, lists, templates, identities }: 
     if (!form.listId) return
     let stale = false
     const handle = setTimeout(async () => {
-      const n = await audienceCountAction(form.listId, form.tagFilter)
+      const n = await audienceCountAction(form.listId, form.tagFilter, '')
       if (!stale) setCount(n)
     }, 300)
     return () => {

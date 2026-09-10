@@ -1,8 +1,10 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
+import { compileFilter } from '@/lib/segments/compile'
+import type { Filter } from '@/lib/segments/schemas'
 import type { Db } from './memberships'
 
-export type AudienceFilter = { organizationId: string; listId: string; tagFilter: string | null }
+export type AudienceFilter = { organizationId: string; listId: string; tagFilter: string | null; segmentFilter: Filter | null }
 export type AudienceContact = { id: string; email: string; firstName: string | null; lastName: string | null; attributes: Record<string, unknown>; tags: string[] }
 
 // Suppression has no relation to Contact (it joins on email), so this stays raw SQL.
@@ -13,6 +15,7 @@ function fromWhere(filter: AudienceFilter): Prisma.Sql {
     WHERE c."organizationId" = ${filter.organizationId}
       AND c.status = 'active'
       AND (${filter.tagFilter}::text IS NULL OR c.tags @> ARRAY[${filter.tagFilter}]::text[])
+      AND ${filter.segmentFilter === null ? Prisma.sql`TRUE` : compileFilter(filter.segmentFilter)}
       AND NOT EXISTS (SELECT 1 FROM "Suppression" s WHERE s."organizationId" = c."organizationId" AND s.email = c.email)`
 }
 
