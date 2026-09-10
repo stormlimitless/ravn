@@ -104,6 +104,10 @@ export function stepCountOf(stepsSnapshot: unknown): number {
 // rather than a step, and would otherwise be shown as a step number that does not exist.
 export function visitedSteps(path: number[], stepCount: number): number[] {
   if (path.length === 0) return []
+  // A count of 0 is stepCountOf giving up on an unreadable snapshot, not an automation with no
+  // steps: nothing is known about which destinations are real, so showing the path it recorded
+  // beats hiding it from exactly the degraded run an operator most needs to read.
+  if (stepCount === 0) return [0, ...path]
   return [0, ...path].filter((index) => index < stepCount)
 }
 
