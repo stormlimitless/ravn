@@ -108,6 +108,7 @@ export function runView(r: AutomationRun & { contact: { id: string; email: strin
     email: r.contact.email,
     state: r.state,
     stepIndex: r.stepIndex,
+    path: r.path,
     stepCount: stepCountOf(r.stepsSnapshot),
     nextAt: r.nextAt,
     startedAt: r.startedAt,
