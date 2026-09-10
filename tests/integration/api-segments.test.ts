@@ -1,0 +1,90 @@
+import { beforeEach, expect, test } from 'vitest'
+import { testPrisma, resetDatabase } from '../helpers/db'
+import { createTestOrg } from '../helpers/org'
+import { createApiKey } from '@/lib/auth/api-keys'
+import { GET as listSegmentsRoute, POST as createSegmentRoute } from '@/app/api/v1/segments/route'
+import { DELETE as deleteSegmentRoute, GET as getSegmentRoute, PUT as putSegmentRoute } from '@/app/api/v1/segments/[id]/route'
+import { GET as segmentContactsRoute } from '@/app/api/v1/segments/[id]/contacts/route'
+
+let orgId = ''
+let key = ''
+
+const proOnly = { all: [{ kind: 'attribute', path: 'plan', op: 'eq', value: 'pro' }] }
+
+function req(url: string, init: RequestInit = {}) {
+  return new Request(url, { ...init, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(init.headers ?? {}) } })
+}
+
+beforeEach(async () => {
+  await resetDatabase()
+  const { org } = await createTestOrg({ slug: 'seg', email: 'seg@example.com' })
+  orgId = org.id
+  key = (await createApiKey(orgId, 'test', ['read', 'write'])).token
+  await testPrisma.contact.create({ data: { organizationId: orgId, email: 'pro@x.io', attributes: { plan: 'pro' } } })
+  await testPrisma.contact.create({ data: { organizationId: orgId, email: 'free@x.io', attributes: { plan: 'free' } } })
+})
+
+test('creates, reads, updates and deletes a segment', async () => {
+  const created = await createSegmentRoute(req('http://x/api/v1/segments', { method: 'POST', body: JSON.stringify({ name: 'Pro', filter: proOnly }) }))
+  expect(created.status).toBe(201)
+  const body = await created.json()
+  expect(body).toMatchObject({ name: 'Pro', slug: 'pro' })
+  expect(body.filter).toEqual(proOnly)
+
+  const read = await getSegmentRoute(req(`http://x/api/v1/segments/${body.id}`), { params: Promise.resolve({ id: body.id }) })
+  expect((await read.json()).name).toBe('Pro')
+
+  const updated = await putSegmentRoute(req(`http://x/api/v1/segments/${body.id}`, { method: 'PUT', body: JSON.stringify({ name: 'Pro plans', filter: proOnly }) }), { params: Promise.resolve({ id: body.id }) })
+  expect(await updated.json()).toMatchObject({ name: 'Pro plans', slug: 'pro-plans' })
+
+  const removed = await deleteSegmentRoute(req(`http://x/api/v1/segments/${body.id}`, { method: 'DELETE' }), { params: Promise.resolve({ id: body.id }) })
+  expect(removed.status).toBe(204)
+})
+
+test('returns the matching contacts, paged', async () => {
+  const created = await createSegmentRoute(req('http://x/api/v1/segments', { method: 'POST', body: JSON.stringify({ name: 'Pro', filter: proOnly }) }))
+  const { id } = await created.json()
+  const res = await segmentContactsRoute(req(`http://x/api/v1/segments/${id}/contacts`), { params: Promise.resolve({ id }) })
+  const body = await res.json()
+  expect(body.data.map((c: { email: string }) => c.email)).toEqual(['pro@x.io'])
+  expect(body.nextCursor).toBeNull()
+})
+
+test('rejects an invalid filter with a validation error rather than a 500', async () => {
+  const res = await createSegmentRoute(req('http://x/api/v1/segments', { method: 'POST', body: JSON.stringify({ name: 'Bad', filter: { all: [{ kind: 'attribute', path: 'a.b.c.d', op: 'exists' }] } }) }))
+  expect(res.status).toBe(400)
+  expect((await res.json()).error.code).toBe('validation_error')
+})
+
+test('a foreign segment is not found rather than returned', async () => {
+  const other = await createTestOrg({ slug: 'other', email: 'other@example.com' })
+  const theirs = await testPrisma.segment.create({ data: { organizationId: other.org.id, createdById: other.user.id, name: 'Theirs', slug: 'theirs', filter: proOnly } })
+  const res = await getSegmentRoute(req(`http://x/api/v1/segments/${theirs.id}`), { params: Promise.resolve({ id: theirs.id }) })
+  expect(res.status).toBe(404)
+})
+
+test('a cursor belonging to another organization yields an empty page', async () => {
+  const other = await createTestOrg({ slug: 'other', email: 'other@example.com' })
+  const theirs = await testPrisma.segment.create({ data: { organizationId: other.org.id, createdById: other.user.id, name: 'Theirs', slug: 'theirs', filter: proOnly } })
+  await createSegmentRoute(req('http://x/api/v1/segments', { method: 'POST', body: JSON.stringify({ name: 'Pro', filter: proOnly }) }))
+  const res = await listSegmentsRoute(req(`http://x/api/v1/segments?cursor=${theirs.id}`))
+  expect((await res.json()).data).toEqual([])
+})
+
+test('a contacts cursor is checked against the organization before it reaches the query', async () => {
+  const other = await createTestOrg({ slug: 'other', email: 'other@example.com' })
+  const foreign = await testPrisma.contact.create({ data: { organizationId: other.org.id, email: 'theirs@x.io', attributes: { plan: 'pro' } } })
+  const created = await createSegmentRoute(req('http://x/api/v1/segments', { method: 'POST', body: JSON.stringify({ name: 'Pro', filter: proOnly }) }))
+  const { id } = await created.json()
+  const res = await segmentContactsRoute(req(`http://x/api/v1/segments/${id}/contacts?cursor=${foreign.id}`), { params: Promise.resolve({ id }) })
+  expect((await res.json()).data).toEqual([])
+})
+
+test('a read-scoped key cannot create and a send-scoped key cannot read', async () => {
+  const readKey = (await createApiKey(orgId, 'r', ['read'])).token
+  const denied = await createSegmentRoute(new Request('http://x/api/v1/segments', { method: 'POST', headers: { authorization: `Bearer ${readKey}`, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Pro', filter: proOnly }) }))
+  expect(denied.status).toBe(403)
+  const sendKey = (await createApiKey(orgId, 's', ['send'])).token
+  const listDenied = await listSegmentsRoute(new Request('http://x/api/v1/segments', { headers: { authorization: `Bearer ${sendKey}` } }))
+  expect(listDenied.status).toBe(403)
+})

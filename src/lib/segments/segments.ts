@@ -21,7 +21,7 @@ function base(organizationId: string, filter: Filter): Prisma.Sql {
   return Prisma.sql`FROM "Contact" c WHERE c."organizationId" = ${organizationId} AND ${compileFilter(filter)}`
 }
 
-export async function createSegment(organizationId: string, createdById: string, input: SegmentInput): Promise<Segment> {
+export async function createSegment(organizationId: string, createdById: string | null, input: SegmentInput): Promise<Segment> {
   const slug = input.slug ?? slugify(input.name)
   if (!SLUG_PATTERN.test(slug)) throw new SegmentError('invalid_slug')
   try {
