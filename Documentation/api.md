@@ -139,6 +139,20 @@ existed.
 `POST /lists/{slug}/contacts` returns 409 `previously_unsubscribed` if the
 email had unsubscribed from that list before.
 
+### Segments
+
+    GET    /segments                list; cursor page                         read
+    POST   /segments                create: `name`, `filter`                  write
+    GET    /segments/{id}           one segment with its filter               read
+    PUT    /segments/{id}           replace `name` and `filter`               write
+    DELETE /segments/{id}           remove; 409 `segment_in_use`              write
+    GET    /segments/{id}/contacts  matching contacts; cursor page            read
+
+The slug is derived from the name unless you pass one. An invalid filter is a
+400 `validation_error`, a duplicate slug a 409 `slug_taken`, and deleting a
+segment a draft, scheduled or sending campaign still uses a 409
+`segment_in_use`. `segments.md` describes the filter grammar.
+
 ### Campaigns
 
     GET    /campaigns                campaigns with delivery, open, click    read
@@ -146,7 +160,8 @@ email had unsubscribed from that list before.
     GET    /campaigns/{id}           one campaign                           read
 
 Campaigns are read-only through the API; creating and scheduling a campaign
-is a dashboard action.
+is a dashboard action. A campaign carries `segmentId`, which is the segment
+narrowing its audience, or null.
 
 ### Events
 
