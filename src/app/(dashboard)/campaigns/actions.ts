@@ -9,6 +9,8 @@ import { campaignContext, ensureUnsubscribeLink } from '@/lib/campaigns/content'
 import { SAMPLE_CONTACT } from '@/lib/campaigns/sample'
 import { countAudience } from '@/lib/contacts/audience'
 import { getListById } from '@/lib/contacts/lists'
+import { getSegment } from '@/lib/segments/segments'
+import { parseFilter } from '@/lib/segments/schemas'
 import { createMessage, SendError } from '@/lib/email/send'
 import { getQueue } from '@/lib/queue/queue'
 
@@ -22,6 +24,7 @@ const Fields = z.object({
   fromName: z.string().max(100).optional(),
   replyTo: z.union([z.email('Enter a valid reply-to address'), z.literal('')]).optional(),
   listId: z.string().min(1, 'Choose a list'),
+  segmentId: z.string().optional(),
   tagFilter: z.string().max(64).optional(),
   contentMode: z.enum(['html', 'template']),
   templateId: z.string().optional(),
@@ -43,6 +46,7 @@ export async function saveCampaignAction(_prev: FormState, formData: FormData): 
     fromName: v.fromName?.trim() || null,
     replyTo: v.replyTo || null,
     listId: v.listId,
+    segmentId: v.segmentId || null,
     tagFilter: v.tagFilter?.trim() || null,
     templateId: v.contentMode === 'template' ? v.templateId || null : null,
     html: v.contentMode === 'html' ? v.html || null : null,
@@ -91,11 +95,12 @@ export async function sendCampaignTestAction(_prev: FormState, formData: FormDat
   return { ok: true }
 }
 
-export async function audienceCountAction(listId: string, tagFilter: string): Promise<number | null> {
+export async function audienceCountAction(listId: string, tagFilter: string, segmentId: string): Promise<number | null> {
   const { org } = await requireOrg()
   const list = await getListById(org.id, listId)
   if (!list) return null
-  return countAudience({ organizationId: org.id, listId: list.id, tagFilter: tagFilter.trim() || null })
+  const segment = segmentId ? await getSegment(org.id, segmentId) : null
+  return countAudience({ organizationId: org.id, listId: list.id, tagFilter: tagFilter.trim() || null, segmentFilter: segment ? parseFilter(segment.filter) : null })
 }
 
 export async function cancelCampaignAction(formData: FormData) {

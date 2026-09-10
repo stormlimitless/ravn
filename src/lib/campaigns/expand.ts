@@ -2,6 +2,8 @@ import { prisma } from '@/lib/db/prisma'
 import type { Queue } from '@/lib/queue/queue'
 import { createMessage, resolveFrom, SendError } from '@/lib/email/send'
 import { audiencePage } from '@/lib/contacts/audience'
+import { getSegment } from '@/lib/segments/segments'
+import { parseFilter, type Filter } from '@/lib/segments/schemas'
 import { campaignView } from '@/lib/api/views'
 import { recordWebhookEvent } from '@/lib/webhooks/events'
 import { campaignContext, ensureUnsubscribeLink, listUnsubscribeHeaders } from './content'
@@ -24,6 +26,9 @@ export async function claimCampaign(campaignId: string): Promise<boolean> {
 // One transaction per page: slot reservation, messages and recipient rows commit together, and the email.send jobs are enqueued only after the commit so a worker can never pick up a message that does not exist yet.
 export async function expandCampaign(campaignId: string, deps: ExpandDeps): Promise<void> {
   const pageSize = deps.pageSize ?? EXPANSION_PAGE_SIZE
+  // Resolved on the first page and reused for the rest: loading it per page would add a query per page
+  // and could change mid-expansion. undefined means not yet resolved, null means no segment.
+  let segmentFilter: Filter | null | undefined
   for (;;) {
     const campaign = await prisma.campaign.findUnique({ where: { id: campaignId } })
     if (!campaign || campaign.state !== 'sending' || campaign.expansionDone) return
@@ -31,7 +36,11 @@ export async function expandCampaign(campaignId: string, deps: ExpandDeps): Prom
     const html = campaign.html
     const config = await prisma.sesConfiguration.findUnique({ where: { organizationId: campaign.organizationId }, select: { sandbox: true, maxSendRate: true } })
     const rate = effectiveRate(config)
-    const contacts = await audiencePage({ organizationId: campaign.organizationId, listId: campaign.listId, tagFilter: campaign.tagFilter }, { after: campaign.expansionCursor, limit: pageSize })
+    if (segmentFilter === undefined) {
+      const segment = campaign.segmentId ? await getSegment(campaign.organizationId, campaign.segmentId) : null
+      segmentFilter = segment ? parseFilter(segment.filter) : null
+    }
+    const contacts = await audiencePage({ organizationId: campaign.organizationId, listId: campaign.listId, tagFilter: campaign.tagFilter, segmentFilter }, { after: campaign.expansionCursor, limit: pageSize })
     if (contacts.length === 0) {
       await prisma.campaign.updateMany({ where: { id: campaignId, state: 'sending' }, data: { expansionDone: true } })
       return
