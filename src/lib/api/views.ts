@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Automation, AutomationRun, Campaign, Contact, Event, List, ListMembership, WebhookDelivery, WebhookEndpoint } from '@prisma/client'
+import type { Automation, AutomationRun, Campaign, Contact, Event, List, ListMembership, Segment, WebhookDelivery, WebhookEndpoint } from '@prisma/client'
 import { SLUG_PATTERN, type TemplateWithVersion } from '@/lib/email/templates'
 import type { ListWithCounts } from '@/lib/contacts/lists'
 import { rateOf, type CampaignStats } from '@/lib/campaigns/stats'
@@ -144,4 +144,8 @@ export function webhookDeliveryView(d: WebhookDelivery) {
     deliveredAt: d.deliveredAt,
     createdAt: d.createdAt,
   }
+}
+
+export function segmentView(s: Segment) {
+  return { id: s.id, name: s.name, slug: s.slug, filter: s.filter, createdAt: s.createdAt, updatedAt: s.updatedAt }
 }

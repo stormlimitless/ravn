@@ -457,11 +457,12 @@ model Segment {
   name           String
   slug           String
   filter         Json
-  createdById    String
+  // An API key has no user behind it, so a segment created over the API records no author.
+  createdById    String?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  createdBy      User         @relation(fields: [createdById], references: [id])
+  createdBy      User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
   campaigns      Campaign[]
 
   @@unique([organizationId, slug])
