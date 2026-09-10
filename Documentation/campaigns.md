@@ -43,9 +43,24 @@ redone on retry; the unique `(campaignId, contactId)` constraint and the
 idempotency key make that safe.
 
 The audience is every `active` contact with a `subscribed` membership on the
-campaign's list, optionally filtered by one tag, minus every email on the
-suppression list. Contacts that hard-bounced or complained are excluded
-because their status is no longer `active`.
+campaign's list, optionally filtered by one tag and by one segment, minus
+every email on the suppression list. Contacts that hard-bounced or complained
+are excluded because their status is no longer `active`.
+
+### Narrowing by a segment
+
+A campaign can carry a `segmentId` as well as its list. The list is still the
+audience: the segment intersects it and never widens it, so a contact who
+matches the segment but is not subscribed to the list is not sent to. A tag
+filter, when set, applies alongside rather than instead, and suppression and
+contact status still win over both. Leave the segment unset to send to
+everyone on the list.
+
+The segment is read live rather than snapshotted, so editing a segment
+changes who a scheduled campaign reaches when it expands. Because of that,
+and because a segment's own count ignores suppression and status, a segment's
+count will generally be larger than the campaign's eligible-recipient count.
+Segments are described in `segments.md`.
 
 Cancel from `scheduled` simply marks the campaign cancelled; the job exits
 when it sees the state. Cancel from `sending` also fails every message still

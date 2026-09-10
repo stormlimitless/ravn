@@ -7,9 +7,12 @@ templates in one place, and see per message what SES did with it: delivered,
 bounced, complained, opened, clicked. Hard bounces and complaints go on a
 suppression list automatically so you stop sending to them. Import contacts,
 keep them in lists, and send paced campaigns with one-click unsubscribe from
-the same engine. Record events from your application and let automations
-send timed sequences from them or from list sign-ups. Add a webhook endpoint
-and your application can be told what happened instead of polling the API.
+the same engine. Save a segment — a filter over attributes, tags, lists,
+events and engagement — to narrow a campaign to part of a list. Record events
+from your application and let automations send timed sequences from them or
+from list sign-ups, branching on the same filters so one automation can send
+two different things. Add a webhook endpoint and your application can be told
+what happened instead of polling the API.
 
 ## Quick start
 
@@ -67,9 +70,10 @@ Errors are `{ "error": { "code": "...", "message": "..." } }`.
 
 ## Documentation
 
-`Documentation/` has the full REST reference in `api.md` and the webhook
-guide, signing included, in `webhooks.md`, plus architecture, local
-development, deployment and the Amazon SES setup guide.
+`Documentation/` has the full REST reference in `api.md`, the webhook guide,
+signing included, in `webhooks.md`, and the segment filter grammar in
+`segments.md`, plus architecture, local development, deployment and the
+Amazon SES setup guide.
 
 ## License
 

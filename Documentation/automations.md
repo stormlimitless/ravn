@@ -33,17 +33,37 @@ an event by name, such as `order.created`, or a contact becoming subscribed
 to a list, whether through the API, an import, `POST /lists/{slug}/contacts`
 or the dashboard.
 
-Steps are either a wait (60 seconds to 90 days) or an email (a template or
-inline HTML, with the subject on the step), up to 50 steps per automation.
-Activation checks every send step the way campaign scheduling does: the from
-address must belong to a verified identity, the template must exist, and the
-content must render with a sample contact.
+Steps are a wait (60 seconds to 90 days), an email (a template or inline
+HTML, with the subject on the step), a branch, or an exit, up to 50 steps per
+automation. Activation checks every send step the way campaign scheduling
+does: the from address must belong to a verified identity, the template must
+exist, and the content must render with a sample contact.
+
+A branch step carries a filter — the same filter grammar segments use, see
+`segments.md` — and two targets: where the run goes when the contact matches,
+and where it goes when the contact does not. Both targets are absolute step
+numbers and must point **forward**, at most to one past the last step, which
+means "the end of the automation". Forward-only targets are what guarantee a
+run terminates: a run can only ever move further down the steps, never back.
+Editing an automation's steps repoints existing branches to follow the change,
+and a deletion that would orphan a branch's target is refused rather than
+silently repointed.
+
+An exit step ends the run there and marks it completed. A branch costs no
+wait: the run evaluates the filter and carries straight on at the target.
 
 Each contact moving through an automation is a run. A run remembers the
 steps it started with, so editing an automation only changes runs that start
-afterwards. Templates are the exception: a send step that references a
-template renders the template's current version at send time, so a fix to
-the template reaches runs already in progress.
+afterwards. That includes a branch's filter, which is copied into the
+snapshot with the rest of the steps — rewriting the filter cannot change a
+run already in flight. Templates are the exception: a send step that
+references a template renders the template's current version at send time, so
+a fix to the template reaches runs already in progress.
+
+A run records the steps it moved to, in order. The automation's page shows
+that path as arrow-separated step numbers, so you can see which arm of a
+branch a given contact took; the API returns the same thing as `path` on a
+run.
 
 Re-entry is `once` by default: a contact runs an automation at most once,
 ever. With `always` the contact can run it again after the previous run
