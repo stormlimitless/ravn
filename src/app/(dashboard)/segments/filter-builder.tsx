@@ -35,6 +35,17 @@ export function blankCondition(kind: ConditionKind, firstListId = 'placeholder')
   }
 }
 
+type AttributeCondition = Extract<Condition, { kind: 'attribute' }>
+export type AttributeOp = AttributeCondition['op']
+
+// Rebuilt rather than patched: an existence operator must carry no value at all, and the input that
+// would clear a leftover one is hidden for exactly those operators, so patching strands the user
+// with a condition that will not validate and cannot be corrected.
+export function withAttributeOp(condition: AttributeCondition, op: AttributeOp): Condition {
+  if (op === 'exists' || op === 'not_exists') return { kind: 'attribute', path: condition.path, op }
+  return { kind: 'attribute', path: condition.path, op, value: condition.value ?? '' }
+}
+
 function isGroup(node: Node): node is Filter {
   return 'all' in node || 'any' in node
 }
@@ -56,6 +67,10 @@ type RowProps = { value: Condition; onChange: (c: Condition) => void; lists: Arr
 function ConditionRow({ value, onChange, lists }: RowProps) {
   const select = 'h-9 rounded-md border bg-background px-2 text-sm'
   const set = (patch: Partial<Condition>) => onChange({ ...value, ...patch } as Condition)
+  // With no lists to choose from, a list condition can only be saved against a made-up id that
+  // matches nobody and that the empty dropdown gives the user no way to correct. One already
+  // saved stays offered so an existing filter still shows what it says.
+  const kinds = KINDS.filter((k) => k.kind !== 'list' || lists.length > 0 || value.kind === 'list')
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -65,7 +80,7 @@ function ConditionRow({ value, onChange, lists }: RowProps) {
         value={value.kind}
         onChange={(e) => onChange(blankCondition(e.target.value as ConditionKind, lists[0]?.id ?? 'placeholder'))}
       >
-        {KINDS.map((k) => (
+        {kinds.map((k) => (
           <option key={k.kind} value={k.kind}>{k.label}</option>
         ))}
       </select>
@@ -73,7 +88,12 @@ function ConditionRow({ value, onChange, lists }: RowProps) {
       {value.kind === 'attribute' && (
         <>
           <Input aria-label="Attribute path" className="w-40" value={value.path} onChange={(e) => set({ path: e.target.value })} />
-          <select aria-label="Attribute operator" className={select} value={value.op} onChange={(e) => set({ op: e.target.value as typeof value.op })}>
+          <select
+            aria-label="Attribute operator"
+            className={select}
+            value={value.op}
+            onChange={(e) => onChange(withAttributeOp(value, e.target.value as AttributeOp))}
+          >
             {['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'exists', 'not_exists'].map((op) => (
               <option key={op} value={op}>{op}</option>
             ))}
@@ -137,7 +157,18 @@ function ConditionRow({ value, onChange, lists }: RowProps) {
           {value.op === 'within_days' ? (
             <Input aria-label="Days" type="number" className="w-24" value={value.days} onChange={(e) => set({ days: Number(e.target.value) })} />
           ) : (
-            <Input aria-label="Date" type="date" className="w-40" value={value.at.slice(0, 10)} onChange={(e) => set({ at: new Date(e.target.value).toISOString() })} />
+            // A date input reports an empty value while it is being cleared or retyped, and
+            // new Date('').toISOString() throws, which would take the whole builder down.
+            <Input
+              aria-label="Date"
+              type="date"
+              className="w-40"
+              value={value.at.slice(0, 10)}
+              onChange={(e) => {
+                const at = new Date(e.target.value)
+                if (!Number.isNaN(at.getTime())) set({ at: at.toISOString() })
+              }}
+            />
           )}
         </>
       )}
