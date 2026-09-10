@@ -70,6 +70,30 @@ test('rejects an invalid filter with a validation error rather than a 500', asyn
   expect((await res.json()).error.code).toBe('validation_error')
 })
 
+test('a duplicate name is a conflict rather than a second segment', async () => {
+  const body = JSON.stringify({ name: 'Pro', filter: proOnly })
+  await createSegmentRoute(req('http://x/api/v1/segments', { method: 'POST', body }))
+  const again = await createSegmentRoute(req('http://x/api/v1/segments', { method: 'POST', body }))
+  expect(again.status).toBe(409)
+  expect((await again.json()).error.code).toBe('slug_taken')
+  expect(await testPrisma.segment.count({ where: { organizationId: orgId } })).toBe(1)
+})
+
+test('deleting a segment an unfinished campaign uses is a conflict', async () => {
+  const created = await createSegmentRoute(req('http://x/api/v1/segments', { method: 'POST', body: JSON.stringify({ name: 'Pro', filter: proOnly }) }))
+  const { id } = await created.json()
+  const { user } = await createTestOrg({ slug: 'author', email: 'author@example.com' })
+  const list = await testPrisma.list.create({ data: { organizationId: orgId, name: 'News', slug: 'news' } })
+  await testPrisma.campaign.create({
+    data: { organizationId: orgId, name: 'C', subject: 's', from: 'a@b.io', listId: list.id, segmentId: id, createdById: user.id, state: 'sending' },
+  })
+  const res = await deleteSegmentRoute(req(`http://x/api/v1/segments/${id}`, { method: 'DELETE' }), { params: Promise.resolve({ id }) })
+  expect(res.status).toBe(409)
+  expect((await res.json()).error.code).toBe('segment_in_use')
+  // The refusal must leave the segment intact, not half-delete it.
+  expect(await testPrisma.segment.findUnique({ where: { id } })).not.toBeNull()
+})
+
 test('a foreign segment is not found rather than returned', async () => {
   const other = await createTestOrg({ slug: 'other', email: 'other@example.com' })
   const theirs = await testPrisma.segment.create({ data: { organizationId: other.org.id, createdById: other.user.id, name: 'Theirs', slug: 'theirs', filter: proOnly } })
