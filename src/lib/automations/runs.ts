@@ -5,6 +5,7 @@ import { cursorPage } from '@/lib/api/pagination'
 import { runView } from '@/lib/api/views'
 import { recordWebhookEvent } from '@/lib/webhooks/events'
 import { createMessage, resolveFrom, SendError } from '@/lib/email/send'
+import { matchesFilter } from '@/lib/segments/segments'
 import { AutomationError, resolveStepContent, resumeKey } from './automations'
 import { runContext, stepSource } from './context'
 import { parseSteps, type SendStep, type Step } from './schemas'
@@ -48,8 +49,13 @@ async function emitRunWebhook(runId: string, type: 'automation.run.completed' | 
 }
 
 // Only the invocation that still sees the expected stepIndex may advance the run, so a retried job cannot skip a step.
-async function advance(runId: string, stepIndex: number, nextAt: Date | null): Promise<boolean> {
-  const result = await prisma.automationRun.updateMany({ where: { id: runId, state: 'running', stepIndex }, data: { stepIndex: stepIndex + 1, nextAt } })
+// Only the invocation that still sees the expected stepIndex may advance the run, so a retried job cannot skip a
+// step. Targets are forward-only, so stepIndex stays monotonic and this guard covers branches unchanged.
+async function advance(runId: string, stepIndex: number, target: number, nextAt: Date | null): Promise<boolean> {
+  const result = await prisma.automationRun.updateMany({
+    where: { id: runId, state: 'running', stepIndex },
+    data: { stepIndex: target, nextAt, path: { push: target } },
+  })
   return result.count > 0
 }
 
@@ -101,9 +107,20 @@ export async function executeRun(runId: string, deps: RunDeps): Promise<void> {
     const step = steps[stepIndex]
     if (step.type === 'wait') {
       const nextAt = new Date(Date.now() + step.seconds * 1000)
-      if (!(await advance(run.id, stepIndex, nextAt))) return
+      if (!(await advance(run.id, stepIndex, stepIndex + 1, nextAt))) return
       await deps.queue.enqueue('automation.step', { runId: run.id }, { startAfter: nextAt, singletonKey: `${run.id}:${stepIndex + 1}` })
       return
+    }
+    if (step.type === 'exit') {
+      const done = await prisma.automationRun.updateMany({ where: { id: run.id, state: 'running', stepIndex }, data: { state: 'completed', finishedAt: new Date(), nextAt: null } })
+      if (done.count > 0) await emitRunWebhook(run.id, 'automation.run.completed')
+      return
+    }
+    if (step.type === 'branch') {
+      const target = (await matchesFilter(run.organizationId, run.contactId, step.filter)) ? step.then : step.otherwise
+      if (!(await advance(run.id, stepIndex, target, new Date()))) return
+      stepIndex = target
+      continue
     }
     try {
       await sendStep(run, step, stepIndex, deps)
@@ -111,7 +128,7 @@ export async function executeRun(runId: string, deps: RunDeps): Promise<void> {
       if (err instanceof SendError || err instanceof AutomationError) return failRun(run.id, `${err.code}: ${err.message}`)
       throw err
     }
-    if (!(await advance(run.id, stepIndex, new Date()))) return
+    if (!(await advance(run.id, stepIndex, stepIndex + 1, new Date()))) return
     stepIndex++
   }
   const result = await prisma.automationRun.updateMany({ where: { id: run.id, state: 'running', stepIndex: steps.length }, data: { state: 'completed', finishedAt: new Date(), nextAt: null } })
