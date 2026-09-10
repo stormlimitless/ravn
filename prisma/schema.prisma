@@ -127,47 +127,49 @@ enum WebhookDeliveryState {
 }
 
 model User {
-  id           String       @id @default(cuid())
-  email        String       @unique
+  id           String          @id @default(cuid())
+  email        String          @unique
   passwordHash String
   name         String
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
   memberships  Membership[]
   sessions     Session[]
   campaigns    Campaign[]
   imports      ContactImport[]
   automations  Automation[]
+  segments     Segment[]
 }
 
 model Organization {
-  id              String            @id @default(cuid())
-  name            String
-  slug            String            @unique
-  defaultFrom     String?
-  defaultFromName String?
-  sendSlotCursor  DateTime?
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
-  memberships     Membership[]
-  invitations     Invitation[]
-  apiKeys         ApiKey[]
-  awsCredential   AwsCredential?
-  identities      SendingIdentity[]
-  sesConfig       SesConfiguration?
-  templates       Template[]
-  messages        Message[]
-  rawEvents       SesEventRaw[]
-  suppressions    Suppression[]
-  contacts        Contact[]
-  lists           List[]
-  listMemberships ListMembership[]
-  campaigns       Campaign[]
-  recipients      CampaignRecipient[]
-  imports         ContactImport[]
-  events          Event[]
-  automations     Automation[]
-  automationRuns  AutomationRun[]
+  id                String              @id @default(cuid())
+  name              String
+  slug              String              @unique
+  defaultFrom       String?
+  defaultFromName   String?
+  sendSlotCursor    DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  memberships       Membership[]
+  invitations       Invitation[]
+  apiKeys           ApiKey[]
+  awsCredential     AwsCredential?
+  identities        SendingIdentity[]
+  sesConfig         SesConfiguration?
+  templates         Template[]
+  messages          Message[]
+  rawEvents         SesEventRaw[]
+  suppressions      Suppression[]
+  contacts          Contact[]
+  lists             List[]
+  segments          Segment[]
+  listMemberships   ListMembership[]
+  campaigns         Campaign[]
+  recipients        CampaignRecipient[]
+  imports           ContactImport[]
+  events            Event[]
+  automations       Automation[]
+  automationRuns    AutomationRun[]
   webhookEndpoints  WebhookEndpoint[]
   webhookDeliveries WebhookDelivery[]
 }
@@ -293,16 +295,16 @@ model Template {
 }
 
 model TemplateVersion {
-  id         String    @id @default(cuid())
+  id         String     @id @default(cuid())
   templateId String
   version    Int
   subject    String
   html       String
   text       String?
   sampleData Json?
-  createdAt  DateTime  @default(now())
-  template   Template  @relation("Versions", fields: [templateId], references: [id], onDelete: Cascade)
-  currentOf  Template? @relation("CurrentVersion")
+  createdAt  DateTime   @default(now())
+  template   Template   @relation("Versions", fields: [templateId], references: [id], onDelete: Cascade)
+  currentOf  Template?  @relation("CurrentVersion")
   messages   Message[]
   campaigns  Campaign[]
 
@@ -310,13 +312,13 @@ model TemplateVersion {
 }
 
 model Message {
-  id                String           @id @default(cuid())
+  id                String             @id @default(cuid())
   organizationId    String
   templateVersionId String?
   idempotencyKey    String?
   to                String[]
-  cc                String[]         @default([])
-  bcc               String[]         @default([])
+  cc                String[]           @default([])
+  bcc               String[]           @default([])
   from              String
   fromName          String?
   replyTo           String?
@@ -324,28 +326,28 @@ model Message {
   html              String
   text              String
   metadata          Json?
-  tags              String[]         @default([])
-  state             MessageState     @default(queued)
+  tags              String[]           @default([])
+  state             MessageState       @default(queued)
   sesMessageId      String?
   error             String?
-  requeueCount      Int              @default(0)
+  requeueCount      Int                @default(0)
   campaignId        String?
   contactId         String?
   headers           Json?
   scheduledFor      DateTime?
   automationRunId   String?
-  queuedAt          DateTime         @default(now())
+  queuedAt          DateTime           @default(now())
   sentAt            DateTime?
   deliveredAt       DateTime?
   failedAt          DateTime?
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
-  organization      Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  templateVersion   TemplateVersion? @relation(fields: [templateVersionId], references: [id])
-  campaign          Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
-  contact           Contact?         @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  templateVersion   TemplateVersion?   @relation(fields: [templateVersionId], references: [id])
+  campaign          Campaign?          @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  contact           Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
   recipient         CampaignRecipient?
-  automationRun     AutomationRun?   @relation(fields: [automationRunId], references: [id], onDelete: SetNull)
+  automationRun     AutomationRun?     @relation(fields: [automationRunId], references: [id], onDelete: SetNull)
   events            MessageEvent[]
 
   @@unique([organizationId, idempotencyKey])
@@ -355,6 +357,7 @@ model Message {
   @@index([tags], type: Gin)
   @@index([campaignId])
   @@index([contactId])
+  @@index([contactId, createdAt(sort: Desc)])
   @@index([automationRunId])
 }
 
@@ -448,6 +451,23 @@ model List {
   @@unique([organizationId, slug])
 }
 
+model Segment {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  slug           String
+  filter         Json
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy      User         @relation(fields: [createdById], references: [id])
+  campaigns      Campaign[]
+
+  @@unique([organizationId, slug])
+  @@index([organizationId, createdAt(sort: Desc)])
+}
+
 model ListMembership {
   id             String           @id @default(cuid())
   organizationId String
@@ -473,6 +493,7 @@ model Campaign {
   fromName          String?
   replyTo           String?
   listId            String
+  segmentId         String?
   tagFilter         String?
   templateId        String?
   templateVersionId String?
@@ -491,6 +512,7 @@ model Campaign {
   updatedAt         DateTime            @updatedAt
   organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   list              List                @relation(fields: [listId], references: [id])
+  segment           Segment?            @relation(fields: [segmentId], references: [id], onDelete: SetNull)
   template          Template?           @relation(fields: [templateId], references: [id], onDelete: SetNull)
   templateVersion   TemplateVersion?    @relation(fields: [templateVersionId], references: [id], onDelete: SetNull)
   createdBy         User                @relation(fields: [createdById], references: [id])
@@ -591,6 +613,7 @@ model AutomationRun {
   sequence       Int          @default(0)
   stepsSnapshot  Json
   stepIndex      Int          @default(0)
+  path           Int[]        @default([])
   state          RunState     @default(running)
   stopReason     String?
   error          String?
