@@ -67,6 +67,32 @@ test('a numeric comparison skips a value that merely starts and ends with digits
   expect(await matching({ all: [{ kind: 'attribute', path: 'seats', op: 'lt', value: '100' }] })).toEqual(['free@x.io', 'pro@x.io'])
 })
 
+// One stored value that reaches the cast takes down the whole query for every contact, so the
+// guard is asserted over the shapes a JSON attribute can actually hold rather than one example.
+test('no stored value can make a numeric comparison raise', async () => {
+  const hostile = ['many', '3 4', '12x3', '5-7', '1.2.3', '', '   ', '-', '.', '-.', '1e5', 'NaN', 'Infinity', '0x10', ' 7 ', '+5', '1,5', 'null', '9'.repeat(400), '007', '-0']
+  await testPrisma.contact.createMany({
+    data: hostile.map((seats, i) => ({ organizationId: orgId, email: `h${String(i).padStart(3, '0')}@x.io`, attributes: { seats } })),
+  })
+  for (const op of ['gt', 'gte', 'lt', 'lte'] as const) {
+    await expect(matching({ all: [{ kind: 'attribute', path: 'seats', op, value: '5' }] }), op).resolves.toBeInstanceOf(Array)
+  }
+})
+
+test('a numeric comparison matches only values that are entirely a number', async () => {
+  await testPrisma.contact.createMany({
+    data: [
+      { organizationId: orgId, email: 'plain@x.io', attributes: { seats: '7' } },
+      { organizationId: orgId, email: 'decimal@x.io', attributes: { seats: '7.5' } },
+      { organizationId: orgId, email: 'negative@x.io', attributes: { seats: '-7' } },
+      { organizationId: orgId, email: 'trailing@x.io', attributes: { seats: '7 seats' } },
+    ],
+  })
+  // pro@x.io stores the number 12, which jsonb renders as "12".
+  expect(await matching({ all: [{ kind: 'attribute', path: 'seats', op: 'gt', value: '5' }] })).toEqual(['decimal@x.io', 'plain@x.io', 'pro@x.io'])
+  expect(await matching({ all: [{ kind: 'attribute', path: 'seats', op: 'lt', value: '0' }] })).toEqual(['negative@x.io'])
+})
+
 test('exists and not_exists distinguish a missing key from an empty object', async () => {
   expect(await matching({ all: [{ kind: 'attribute', path: 'plan', op: 'exists' }] })).toEqual(['free@x.io', 'pro@x.io'])
   expect(await matching({ all: [{ kind: 'attribute', path: 'plan', op: 'not_exists' }] })).toEqual(['bare@x.io', 'bounced@x.io', 'old@x.io'])
