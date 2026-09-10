@@ -106,9 +106,9 @@ export function AutomationEditor({ mode, initial, lists, templates, identities, 
                       <option value="minutes">minutes</option><option value="hours">hours</option><option value="days">days</option>
                     </select>
                   </div>
-                ) : (
+                ) : step.type === 'send' ? (
                   <SendStepFields n={n} step={step} templates={templates} onChange={(s) => setStep(i, s)} onPreview={() => setPreviewIndex(i)} />
-                )}
+                ) : null}
               </div>
             )
           })}

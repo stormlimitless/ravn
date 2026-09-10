@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { TriggerType } from '@prisma/client'
 import { EVENT_NAME } from '@/lib/events/events'
+import { FilterSchema } from '@/lib/segments/schemas'
 
 export const MIN_WAIT_SECONDS = 60
 export const MAX_WAIT_SECONDS = 90 * 86_400
@@ -22,12 +23,31 @@ const SendStepSchema = z
     if (!!s.templateId === !!s.html) ctx.addIssue({ code: 'custom', message: 'A send step needs either a template or HTML content', path: ['html'] })
   })
 
-export const StepSchema = z.union([WaitStepSchema, SendStepSchema])
-export const StepsSchema = z.array(StepSchema).max(50)
+const BranchStepSchema = z.object({ type: z.literal('branch'), filter: FilterSchema, then: z.number().int().min(0).max(50), otherwise: z.number().int().min(0).max(50) })
+const ExitStepSchema = z.object({ type: z.literal('exit') })
+
+export const StepSchema = z.union([WaitStepSchema, SendStepSchema, BranchStepSchema, ExitStepSchema])
+
+export const StepsSchema = z.array(StepSchema).max(50).superRefine((steps, ctx) => {
+  steps.forEach((step, index) => {
+    if (step.type !== 'branch') return
+    for (const key of ['then', 'otherwise'] as const) {
+      const target = step[key]
+      // Forward-only targets keep stepIndex monotonic, which is what lets the executor's conditional-advance
+      // guard stay correct for branches and what guarantees every run terminates.
+      if (target <= index || target > steps.length) {
+        ctx.addIssue({ code: 'custom', message: 'A branch target must point forward, at most to the end of the automation', path: [index, key] })
+      }
+    }
+  })
+})
 
 export type WaitStep = z.infer<typeof WaitStepSchema>
 export type SendStep = z.infer<typeof SendStepSchema>
+export type BranchStep = z.infer<typeof BranchStepSchema>
+export type ExitStep = z.infer<typeof ExitStepSchema>
 export type Step = z.infer<typeof StepSchema>
+export type { Filter } from '@/lib/segments/schemas'
 
 export const TriggerSchema = z.union([
   z.object({ type: z.literal('event'), name: z.string().regex(EVENT_NAME, 'Event names are lowercase letters, digits, underscores and dots, starting with a letter') }),
