@@ -34,14 +34,17 @@ function attribute(c: Extract<Condition, { kind: 'attribute' }>): Prisma.Sql {
     case 'contains':
       return Prisma.sql`${text} ILIKE '%' || ${c.value} || '%'`
     default: {
-      // Guarded so a stored value that is not a number yields no match rather than raising for the whole query.
-      const numeric = Prisma.sql`(${text} ~ '^-?[0-9]+(\.[0-9]+)?$')`
+      // Guarded so a stored value that is not a number yields no match rather than raising for the whole
+      // query. The dot needs two backslashes: this is a template literal, so one is eaten before Postgres
+      // ever sees the regex, and an unescaped dot would admit "3 4" and raise on the cast it guards.
+      // CASE rather than AND because Postgres does not promise to evaluate AND left to right.
+      const numeric = Prisma.sql`${text} ~ '^-?[0-9]+(\\.[0-9]+)?$'`
       const lhs = Prisma.sql`${text}::numeric`
       const rhs = Prisma.sql`${c.value}::numeric`
-      if (c.op === 'gt') return Prisma.sql`(${numeric} AND ${lhs} > ${rhs})`
-      if (c.op === 'gte') return Prisma.sql`(${numeric} AND ${lhs} >= ${rhs})`
-      if (c.op === 'lt') return Prisma.sql`(${numeric} AND ${lhs} < ${rhs})`
-      return Prisma.sql`(${numeric} AND ${lhs} <= ${rhs})`
+      if (c.op === 'gt') return Prisma.sql`(CASE WHEN ${numeric} THEN ${lhs} > ${rhs} ELSE false END)`
+      if (c.op === 'gte') return Prisma.sql`(CASE WHEN ${numeric} THEN ${lhs} >= ${rhs} ELSE false END)`
+      if (c.op === 'lt') return Prisma.sql`(CASE WHEN ${numeric} THEN ${lhs} < ${rhs} ELSE false END)`
+      return Prisma.sql`(CASE WHEN ${numeric} THEN ${lhs} <= ${rhs} ELSE false END)`
     }
   }
 }

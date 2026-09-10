@@ -59,6 +59,14 @@ test('a numeric comparison skips a non-numeric stored value instead of raising',
   expect(await matching({ all: [{ kind: 'attribute', path: 'seats', op: 'lte', value: '2' }] })).toEqual(['free@x.io'])
 })
 
+// "many" fails the guard on its first character. A digits-junk-digits value is the case that gets
+// through a guard whose dot is unescaped, and it takes the whole query down with it.
+test('a numeric comparison skips a value that merely starts and ends with digits', async () => {
+  await testPrisma.contact.create({ data: { organizationId: orgId, email: 'messy@x.io', attributes: { seats: '3 4' } } })
+  expect(await matching({ all: [{ kind: 'attribute', path: 'seats', op: 'gt', value: '5' }] })).toEqual(['pro@x.io'])
+  expect(await matching({ all: [{ kind: 'attribute', path: 'seats', op: 'lt', value: '100' }] })).toEqual(['free@x.io', 'pro@x.io'])
+})
+
 test('exists and not_exists distinguish a missing key from an empty object', async () => {
   expect(await matching({ all: [{ kind: 'attribute', path: 'plan', op: 'exists' }] })).toEqual(['free@x.io', 'pro@x.io'])
   expect(await matching({ all: [{ kind: 'attribute', path: 'plan', op: 'not_exists' }] })).toEqual(['bare@x.io', 'bounced@x.io', 'old@x.io'])
