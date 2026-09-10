@@ -61,7 +61,9 @@ export function AutomationEditor({ mode, initial, lists, templates, identities, 
     if (form.steps[previewIndex]?.type !== 'send') setPreviewIndex(newIndex)
   }
   const addWait = () => appendStep({ type: 'wait', seconds: 60 })
-  const addBranch = () => appendStep({ type: 'branch', filter: { all: [blankCondition('tag', lists[0]?.id ?? 'placeholder')] }, then: form.steps.length + 1, otherwise: form.steps.length + 1 })
+  // Targets are given in pre-insert coordinates, which remapInsert shifts along with every other target,
+  // so steps.length here lands on the end of the automation: carry straight on down either arm.
+  const addBranch = () => appendStep({ type: 'branch', filter: { all: [blankCondition('tag', lists[0]?.id ?? 'placeholder')] }, then: form.steps.length, otherwise: form.steps.length })
   const addExit = () => appendStep({ type: 'exit' })
 
   const previewStep = form.steps[previewIndex]?.type === 'send' ? (form.steps[previewIndex] as SendStep) : undefined
