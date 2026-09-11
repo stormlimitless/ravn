@@ -101,6 +101,8 @@ enum AutomationState {
 enum TriggerType {
   event
   list_subscribed
+  segment_entered
+  segment_exited
 }
 
 enum Reentry {
@@ -163,6 +165,8 @@ model Organization {
   contacts          Contact[]
   lists             List[]
   segments          Segment[]
+  segmentMembers    SegmentMembership[]
+  segmentSnapshots  SegmentSnapshot[]
   listMemberships   ListMembership[]
   campaigns         Campaign[]
   recipients        CampaignRecipient[]
@@ -410,23 +414,24 @@ model RateLimitBucket {
 }
 
 model Contact {
-  id             String              @id @default(cuid())
-  organizationId String
-  email          String
-  firstName      String?
-  lastName       String?
-  attributes     Json                @default("{}")
-  tags           String[]            @default([])
-  status         ContactStatus       @default(active)
-  source         ContactSource       @default(api)
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
-  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  memberships    ListMembership[]
-  messages       Message[]
-  recipients     CampaignRecipient[]
-  events         Event[]
-  automationRuns AutomationRun[]
+  id                String              @id @default(cuid())
+  organizationId    String
+  email             String
+  firstName         String?
+  lastName          String?
+  attributes        Json                @default("{}")
+  tags              String[]            @default([])
+  status            ContactStatus       @default(active)
+  source            ContactSource       @default(api)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships       ListMembership[]
+  segmentMembership SegmentMembership[]
+  messages          Message[]
+  recipients        CampaignRecipient[]
+  events            Event[]
+  automationRuns    AutomationRun[]
 
   @@unique([organizationId, email])
   @@index([organizationId, status])
@@ -452,21 +457,60 @@ model List {
 }
 
 model Segment {
-  id             String       @id @default(cuid())
+  id             String              @id @default(cuid())
   organizationId String
   name           String
   slug           String
   filter         Json
   // An API key has no user behind it, so a segment created over the API records no author.
   createdById    String?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  createdBy      User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  tracked        Boolean             @default(false)
+  // Null means the next sweep is a seed: it populates membership and fires nothing.
+  seededAt       DateTime?
+  lastSweptAt    DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy      User?               @relation(fields: [createdById], references: [id], onDelete: SetNull)
   campaigns      Campaign[]
+  automations    Automation[]
+  memberships    SegmentMembership[]
+  snapshots      SegmentSnapshot[]
 
   @@unique([organizationId, slug])
   @@index([organizationId, createdAt(sort: Desc)])
+}
+
+// The pair is the identity and nothing references a row by id, so a composite key
+// lets the entry statement conflict on the primary key with no id to generate.
+model SegmentMembership {
+  organizationId String
+  segmentId      String
+  contactId      String
+  enteredAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  segment        Segment      @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+  contact        Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@id([segmentId, contactId])
+  @@index([organizationId, segmentId])
+  @@index([contactId])
+}
+
+model SegmentSnapshot {
+  id             String       @id @default(cuid())
+  organizationId String
+  segmentId      String
+  at             DateTime     @default(now())
+  size           Int
+  // The sweep's own counts, so "added this week" is a sum rather than a difference
+  // of sizes, which would be wrong for a sweep that both added and removed.
+  entered        Int
+  exited         Int
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  segment        Segment      @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+
+  @@index([segmentId, at(sort: Desc)])
 }
 
 model ListMembership {
@@ -582,27 +626,30 @@ model Event {
 }
 
 model Automation {
-  id             String          @id @default(cuid())
-  organizationId String
-  name           String
-  state          AutomationState @default(draft)
-  triggerType    TriggerType
-  triggerEvent   String?
-  triggerListId  String?
-  steps          Json
-  reentry        Reentry         @default(once)
-  createdById    String
-  activatedAt    DateTime?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  triggerList    List?           @relation(fields: [triggerListId], references: [id], onDelete: Restrict)
-  createdBy      User            @relation(fields: [createdById], references: [id])
-  runs           AutomationRun[]
+  id               String          @id @default(cuid())
+  organizationId   String
+  name             String
+  state            AutomationState @default(draft)
+  triggerType      TriggerType
+  triggerEvent     String?
+  triggerListId    String?
+  triggerSegmentId String?
+  steps            Json
+  reentry          Reentry         @default(once)
+  createdById      String
+  activatedAt      DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  organization     Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  triggerList      List?           @relation(fields: [triggerListId], references: [id], onDelete: Restrict)
+  triggerSegment   Segment?        @relation(fields: [triggerSegmentId], references: [id], onDelete: Restrict)
+  createdBy        User            @relation(fields: [createdById], references: [id])
+  runs             AutomationRun[]
 
   @@index([organizationId, state])
   @@index([organizationId, triggerEvent, state])
   @@index([triggerListId, state])
+  @@index([triggerSegmentId, state])
 }
 
 model AutomationRun {
