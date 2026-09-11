@@ -12,6 +12,8 @@ export const TABLES = [
   'Event',
   'Automation',
   'Campaign',
+  'SegmentSnapshot',
+  'SegmentMembership',
   'Segment',
   'ContactImport',
   'ListMembership',
