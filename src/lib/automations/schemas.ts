@@ -52,6 +52,8 @@ export type { Filter } from '@/lib/segments/schemas'
 export const TriggerSchema = z.union([
   z.object({ type: z.literal('event'), name: z.string().regex(EVENT_NAME, 'Event names are lowercase letters, digits, underscores and dots, starting with a letter') }),
   z.object({ type: z.literal('list_subscribed'), listId: z.string().min(1) }),
+  z.object({ type: z.literal('segment_entered'), segmentId: z.string().min(1) }),
+  z.object({ type: z.literal('segment_exited'), segmentId: z.string().min(1) }),
 ])
 
 export type Trigger = z.infer<typeof TriggerSchema>
@@ -69,6 +71,13 @@ export function parseSteps(json: unknown): Step[] {
   return StepsSchema.parse(json)
 }
 
-export function triggerOf(a: { triggerType: TriggerType; triggerEvent: string | null; triggerListId: string | null }): Trigger {
-  return a.triggerType === 'event' ? { type: 'event', name: a.triggerEvent ?? '' } : { type: 'list_subscribed', listId: a.triggerListId ?? '' }
+export function triggerOf(a: { triggerType: TriggerType; triggerEvent: string | null; triggerListId: string | null; triggerSegmentId: string | null }): Trigger {
+  switch (a.triggerType) {
+    case 'event':
+      return { type: 'event', name: a.triggerEvent ?? '' }
+    case 'list_subscribed':
+      return { type: 'list_subscribed', listId: a.triggerListId ?? '' }
+    default:
+      return { type: a.triggerType, segmentId: a.triggerSegmentId ?? '' }
+  }
 }

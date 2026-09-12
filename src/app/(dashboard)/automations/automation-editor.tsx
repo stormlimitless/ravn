@@ -14,9 +14,19 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { blankCondition, FilterBuilder } from '../segments/filter-builder'
 import { saveAutomationAction, type FormState } from './actions'
 
-export type EditorValues = { id: string; name: string; triggerType: 'event' | 'list_subscribed'; triggerEvent: string; triggerListId: string; reentry: 'once' | 'always'; steps: Step[] }
+export type EditorTriggerType = 'event' | 'list_subscribed' | 'segment_entered' | 'segment_exited'
+export type EditorValues = { id: string; name: string; triggerType: EditorTriggerType; triggerEvent: string; triggerListId: string; triggerSegmentId: string; reentry: 'once' | 'always'; steps: Step[] }
 export type EditorTemplate = { id: string; name: string; html: string; text: string | null }
-type Props = { mode: 'create' | 'edit'; initial: EditorValues; lists: Array<{ id: string; name: string }>; templates: EditorTemplate[]; identities: string[]; defaultFrom: string; starterHtml: string }
+type Props = {
+  mode: 'create' | 'edit'
+  initial: EditorValues
+  lists: Array<{ id: string; name: string }>
+  segments: Array<{ id: string; name: string }>
+  templates: EditorTemplate[]
+  identities: string[]
+  defaultFrom: string
+  starterHtml: string
+}
 type Unit = 'minutes' | 'hours' | 'days'
 const UNIT_SECONDS: Record<Unit, number> = { minutes: 60, hours: 3600, days: 86_400 }
 const STEP_LABELS: Record<Step['type'], string> = { wait: 'Wait', send: 'Send email', branch: 'Branch', exit: 'Exit' }
@@ -27,7 +37,7 @@ function splitSeconds(seconds: number): { amount: number; unit: Unit } {
   return { amount: Math.max(1, Math.round(seconds / 60)), unit: 'minutes' }
 }
 
-export function AutomationEditor({ mode, initial, lists, templates, identities, defaultFrom, starterHtml }: Props) {
+export function AutomationEditor({ mode, initial, lists, segments, templates, identities, defaultFrom, starterHtml }: Props) {
   const [form, setForm] = useState(initial)
   const [previewIndex, setPreviewIndex] = useState<number>(() => initial.steps.findIndex((s) => s.type === 'send'))
   const [stepError, setStepError] = useState<string | null>(null)
@@ -79,14 +89,16 @@ export function AutomationEditor({ mode, initial, lists, templates, identities, 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
             <Label htmlFor="triggerType">Trigger</Label>
-            <select id="triggerType" name="triggerType" className={`${select} w-full`} value={form.triggerType} onChange={(e) => setForm({ ...form, triggerType: e.target.value as EditorValues['triggerType'] })}>
+            <select id="triggerType" name="triggerType" className={`${select} w-full`} value={form.triggerType} onChange={(e) => setForm({ ...form, triggerType: e.target.value as EditorTriggerType })}>
               <option value="event">An event is recorded</option>
               <option value="list_subscribed">A contact subscribes to a list</option>
+              <option value="segment_entered">A contact enters a segment</option>
+              <option value="segment_exited">A contact leaves a segment</option>
             </select>
           </div>
           {form.triggerType === 'event' ? (
             <div className="space-y-1"><Label htmlFor="triggerEvent">Event name</Label><Input id="triggerEvent" name="triggerEvent" placeholder="order.created" value={form.triggerEvent} onChange={(e) => setForm({ ...form, triggerEvent: e.target.value })} /></div>
-          ) : (
+          ) : form.triggerType === 'list_subscribed' ? (
             <div className="space-y-1">
               <Label htmlFor="triggerListId">List</Label>
               <select id="triggerListId" name="triggerListId" className={`${select} w-full`} value={form.triggerListId} onChange={(e) => setForm({ ...form, triggerListId: e.target.value })}>
@@ -94,8 +106,19 @@ export function AutomationEditor({ mode, initial, lists, templates, identities, 
                 {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
             </div>
+          ) : (
+            <div className="space-y-1">
+              <Label htmlFor="triggerSegmentId">Segment</Label>
+              <select id="triggerSegmentId" name="triggerSegmentId" className={`${select} w-full`} value={form.triggerSegmentId} onChange={(e) => setForm({ ...form, triggerSegmentId: e.target.value })}>
+                <option value="">Choose a segment</option>
+                {segments.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
           )}
         </div>
+        {(form.triggerType === 'segment_entered' || form.triggerType === 'segment_exited') && (
+          <p className="text-xs text-muted-foreground">Membership is swept every few minutes, so this starts within a few minutes of the change rather than instantly.</p>
+        )}
         <div className="space-y-1">
           <Label htmlFor="reentry">Re-entry</Label>
           <select id="reentry" name="reentry" className={`${select} w-full`} value={form.reentry} onChange={(e) => setForm({ ...form, reentry: e.target.value as EditorValues['reentry'] })}>

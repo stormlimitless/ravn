@@ -7,10 +7,12 @@ import { requireOrg } from '@/lib/auth/current-user'
 import { getAutomation } from '@/lib/automations/automations'
 import { parseSteps, triggerOf } from '@/lib/automations/schemas'
 import { listLists } from '@/lib/contacts/lists'
+import { getSegment } from '@/lib/segments/segments'
 import { activateAutomationAction, archiveAutomationAction, pauseAutomationAction } from '../actions'
 import { AutomationEditor } from '../automation-editor'
 import { editorData, STARTER_HTML } from '../editor-data'
 import { AutomationRuns } from '../runs'
+import { triggerDescription } from '../trigger-text'
 
 export default async function AutomationPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ state?: string; cursor?: string; error?: string }> }) {
   const { id } = await params
@@ -20,7 +22,11 @@ export default async function AutomationPage({ params, searchParams }: { params:
   if (!automation) notFound()
   const trigger = triggerOf(automation)
   const lists = await listLists(org.id)
-  const triggerText = trigger.type === 'event' ? `Starts when event ${trigger.name} is recorded` : `Starts when a contact subscribes to ${lists.find((l) => l.id === trigger.listId)?.name ?? 'a list'}`
+  const triggerSegment = automation.triggerSegmentId ? await getSegment(org.id, automation.triggerSegmentId) : null
+  const triggerText = triggerDescription(trigger, {
+    lists: new Map(lists.map((l) => [l.id, l.name])),
+    segments: new Map(triggerSegment ? [[triggerSegment.id, triggerSegment.name] as const] : []),
+  })
   const actions = (
     <div className="flex items-center gap-2">
       <StateBadge value={automation.state} />
@@ -32,7 +38,7 @@ export default async function AutomationPage({ params, searchParams }: { params:
   const errorAlert = q.error && <Alert variant="destructive" className="mb-4"><AlertTitle>Could not apply</AlertTitle><AlertDescription>{q.error}</AlertDescription></Alert>
 
   if (automation.state === 'draft' || automation.state === 'paused') {
-    const data = await editorData(org.id)
+    const data = await editorData(org.id, automation.triggerSegmentId)
     return (
       <>
         <PageHeader title={automation.name} description={triggerText} actions={actions} />
@@ -40,8 +46,18 @@ export default async function AutomationPage({ params, searchParams }: { params:
         {automation.state === 'paused' && <p className="text-sm text-muted-foreground mb-4">Runs are frozen while paused. Edits apply to new runs only; Resume continues the frozen ones.</p>}
         <AutomationEditor
           mode="edit"
-          initial={{ id: automation.id, name: automation.name, triggerType: trigger.type, triggerEvent: trigger.type === 'event' ? trigger.name : '', triggerListId: trigger.type === 'list_subscribed' ? trigger.listId : '', reentry: automation.reentry, steps: parseSteps(automation.steps) }}
+          initial={{
+            id: automation.id,
+            name: automation.name,
+            triggerType: trigger.type,
+            triggerEvent: trigger.type === 'event' ? trigger.name : '',
+            triggerListId: trigger.type === 'list_subscribed' ? trigger.listId : '',
+            triggerSegmentId: automation.triggerSegmentId ?? '',
+            reentry: automation.reentry,
+            steps: parseSteps(automation.steps),
+          }}
           lists={data.lists}
+          segments={data.segments}
           templates={data.templates}
           identities={data.identities}
           defaultFrom={data.defaultFrom}

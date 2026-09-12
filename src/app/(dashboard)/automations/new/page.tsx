@@ -11,8 +11,9 @@ export default async function NewAutomationPage() {
       <PageHeader title="New automation" />
       <AutomationEditor
         mode="create"
-        initial={{ id: '', name: '', triggerType: 'list_subscribed', triggerEvent: '', triggerListId: data.lists[0]?.id ?? '', reentry: 'once', steps: [] }}
+        initial={{ id: '', name: '', triggerType: 'list_subscribed', triggerEvent: '', triggerListId: data.lists[0]?.id ?? '', triggerSegmentId: '', reentry: 'once', steps: [] }}
         lists={data.lists}
+        segments={data.segments}
         templates={data.templates}
         identities={data.identities}
         defaultFrom={data.defaultFrom}

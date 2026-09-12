@@ -2,17 +2,30 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import { getQueue, type Queue } from '@/lib/queue/queue'
 
-export type TriggerFire = { type: 'event'; name: string; eventId: string } | { type: 'list_subscribed'; listId: string }
+export type TriggerFire =
+  | { type: 'event'; name: string; eventId: string }
+  | { type: 'list_subscribed'; listId: string }
+  | { type: 'segment_entered'; segmentId: string }
+  | { type: 'segment_exited'; segmentId: string }
+
+function listeningFor(organizationId: string, fire: TriggerFire) {
+  switch (fire.type) {
+    case 'event':
+      return { organizationId, state: 'active', triggerType: 'event', triggerEvent: fire.name } as const
+    case 'list_subscribed':
+      return { organizationId, state: 'active', triggerType: 'list_subscribed', triggerListId: fire.listId } as const
+    default:
+      return { organizationId, state: 'active', triggerType: fire.type, triggerSegmentId: fire.segmentId } as const
+  }
+}
 
 export async function startRuns(organizationId: string, contactId: string, fire: TriggerFire, queue: Queue): Promise<string[]> {
   const contact = await prisma.contact.findFirst({ where: { id: contactId, organizationId }, select: { status: true } })
   if (!contact || contact.status === 'bounced' || contact.status === 'complained') return []
-  if (fire.type === 'list_subscribed' && contact.status !== 'active') return []
+  // Leaving a segment is what a lapsed-contact automation is for, so only entry carries the active-only rule.
+  if ((fire.type === 'list_subscribed' || fire.type === 'segment_entered') && contact.status !== 'active') return []
   const automations = await prisma.automation.findMany({
-    where:
-      fire.type === 'event'
-        ? { organizationId, state: 'active', triggerType: 'event', triggerEvent: fire.name }
-        : { organizationId, state: 'active', triggerType: 'list_subscribed', triggerListId: fire.listId },
+    where: listeningFor(organizationId, fire),
     select: { id: true, steps: true, reentry: true },
   })
   const started: string[] = []
