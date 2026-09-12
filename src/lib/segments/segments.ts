@@ -1,10 +1,11 @@
+import { isDeepStrictEqual } from 'node:util'
 import { Prisma, type ContactStatus, type Segment } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import { cursorPage } from '@/lib/api/pagination'
 import { slugify } from '@/lib/contacts/lists'
 import { SLUG_PATTERN } from '@/lib/email/templates'
 import { compileFilter } from './compile'
-import type { Filter, SegmentInput } from './schemas'
+import { parseFilter, type Filter, type SegmentInput } from './schemas'
 
 export const PREVIEW_LIMIT = 25
 export const MAX_PREVIEW_LIMIT = 100
@@ -37,11 +38,29 @@ export async function createSegment(organizationId: string, createdById: string 
   }
 }
 
+// Parsed rather than compared as stored JSON, so reordered keys and defaults that zod fills in are not
+// mistaken for a new definition.
+function sameFilter(stored: Prisma.JsonValue, incoming: Filter): boolean {
+  try {
+    return isDeepStrictEqual(parseFilter(stored), parseFilter(incoming))
+  } catch {
+    return false
+  }
+}
+
 export async function updateSegment(organizationId: string, id: string, input: SegmentInput): Promise<Segment> {
   const slug = input.slug ?? slugify(input.name)
   if (!SLUG_PATTERN.test(slug)) throw new SegmentError('invalid_slug')
+  const existing = await prisma.segment.findFirst({ where: { id, organizationId }, select: { filter: true } })
+  if (!existing) throw new SegmentError('not_found')
+  // A rewritten filter moves contacts because the definition changed, not because they did, so the next
+  // sweep re-seeds and fires nothing.
+  const reseed = !sameFilter(existing.filter, input.filter)
   try {
-    const result = await prisma.segment.updateMany({ where: { id, organizationId }, data: { name: input.name, slug, filter: input.filter as Prisma.InputJsonValue } })
+    const result = await prisma.segment.updateMany({
+      where: { id, organizationId },
+      data: { name: input.name, slug, filter: input.filter as Prisma.InputJsonValue, ...(reseed ? { seededAt: null } : {}) },
+    })
     if (result.count === 0) throw new SegmentError('not_found')
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new SegmentError('slug_taken')

@@ -2,6 +2,7 @@ import { beforeEach, expect, test } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
 import { createTestOrg } from '../helpers/org'
 import { sweepSegment } from '@/lib/segments/membership'
+import { updateSegment } from '@/lib/segments/segments'
 import type { Filter } from '@/lib/segments/schemas'
 
 let orgId = ''
@@ -99,6 +100,31 @@ test('a sweep never reads or writes another organization', async () => {
   await sweepSegment(other.id, theirSegment.id)
   expect(await membersOf(theirSegment.id)).toEqual([theirs.id])
   expect(await membersOf(segment.id)).toEqual([mine.id])
+})
+
+// Entry means the contact changed, not the definition. A new filter can move thousands at once,
+// so it re-seeds silently rather than firing for every one of them.
+test('editing a filter clears the seed, so the next sweep is a silent re-seed', async () => {
+  const segment = await trackedSegment(proOnly)
+  await sweepSegment(orgId, segment.id)
+
+  await updateSegment(orgId, segment.id, { name: 'pro', slug: 'pro', filter: { all: [{ kind: 'attribute', path: 'plan', op: 'eq', value: 'free' }] } })
+
+  expect((await testPrisma.segment.findUniqueOrThrow({ where: { id: segment.id } })).seededAt).toBeNull()
+  await contact('free@x.io', { plan: 'free' })
+  expect(await sweepSegment(orgId, segment.id)).toMatchObject({ seeded: true, entered: [], exited: [] })
+})
+
+test('renaming a segment leaves the seed alone, whatever the key order of the filter', async () => {
+  const segment = await trackedSegment(proOnly)
+  await sweepSegment(orgId, segment.id)
+  const seededAt = (await testPrisma.segment.findUniqueOrThrow({ where: { id: segment.id } })).seededAt
+
+  await updateSegment(orgId, segment.id, { name: 'Pro plan', slug: 'pro', filter: { all: [{ op: 'eq', value: 'pro', kind: 'attribute', path: 'plan' }] } as Filter })
+
+  const after = await testPrisma.segment.findUniqueOrThrow({ where: { id: segment.id } })
+  expect(after.name).toBe('Pro plan')
+  expect(after.seededAt).toEqual(seededAt)
 })
 
 test('two sweeps racing insert one row, not two', async () => {
