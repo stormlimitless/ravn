@@ -8,6 +8,11 @@ import { FilterSchema, SegmentInputSchema } from '@/lib/segments/schemas'
 
 export type FormState = { error?: string }
 
+const DELETE_REFUSALS: Partial<Record<SegmentError['code'], string>> = {
+  segment_in_use: 'A draft, scheduled or sending campaign still uses this segment.',
+  segment_is_trigger: 'An automation is triggered by this segment. Point it elsewhere or archive it first.',
+}
+
 export async function saveSegmentAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const { org, user } = await requireOrg()
   const id = String(formData.get('id') ?? '')
@@ -42,7 +47,7 @@ export async function deleteSegmentAction(formData: FormData): Promise<void> {
     await deleteSegment(org.id, id)
   } catch (err) {
     if (!(err instanceof SegmentError)) throw err
-    error = err.code === 'segment_in_use' ? 'A draft, scheduled or sending campaign still uses this segment.' : 'Segment not found.'
+    error = DELETE_REFUSALS[err.code] ?? 'Segment not found.'
   }
   revalidatePath('/segments')
   if (error) redirect(`/segments?error=${encodeURIComponent(error)}`)
