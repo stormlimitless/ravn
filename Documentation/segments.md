@@ -1,11 +1,15 @@
 # Segments
 
-A segment is a saved filter over your contacts, not a saved list of them.
-Nothing is stored about who matches: the filter is compiled to SQL and
-evaluated every time it is used, so a contact who changes today is in or out
-of the segment today. A segment is used in three places — its own page shows
-a live count and a sample, a campaign can be narrowed by one, and an
-automation can branch on the same kind of filter.
+A segment is a saved filter over your contacts, not a saved list of them. The
+filter is compiled to SQL and evaluated every time it is used, so a contact
+who changes today is in or out of the segment today. A segment is used in
+three places — its own page shows a live count and a sample, a campaign can be
+narrowed by one, and an automation can branch on the same kind of filter.
+
+Turn **tracking** on and ravn additionally keeps the current membership as a
+stored set, which is what makes a segment's size chartable and what lets an
+automation start when a contact enters or leaves it. See "Tracking membership"
+below.
 
 ## The filter tree
 
@@ -113,15 +117,74 @@ A branch step is the opposite: its filter is copied into the run's snapshot
 when the run starts, so editing the automation cannot change a run already in
 flight.
 
+## Tracking membership
+
+An untracked segment stores nothing about who matches, and costs nothing.
+Turning tracking on — from the segment's page, or automatically by activating
+an automation triggered on the segment — makes ravn maintain the current
+membership as a stored set.
+
+The set is maintained by a **sweep** that runs on the same per-organization
+pass as the rest of ravn's background work, every five minutes. Each pass
+takes the least recently swept segment first. So membership, the member count
+on the segment page, and any automation triggered by the segment all follow a
+change within a sweep interval rather than instantly.
+
+A sweep is periodic rather than triggered by writes because three condition
+kinds change their answer with no write at all: `created` with `within_days`,
+`event` with a `withinDays` window, and every `engagement` condition. A
+contact matching "created in the last 30 days" leaves that segment on the
+thirty-first day because the clock moved, and no write could have told us.
+
+An organization may track at most **20** segments. The twenty-first is
+refused with a message rather than quietly degrading the sweep.
+
+Untracking a segment discards its stored membership and its sweep timestamps.
+Its size history is kept, and tracking it again starts a fresh set.
+
+### Seeding: entry means the contact changed, not the definition
+
+The first sweep after tracking is turned on is a **seed**. It populates
+membership, records the starting size, and starts **no** automation runs —
+otherwise every contact already matching would look like a new entry and an
+entry-triggered automation would fire for the entire existing membership.
+
+The same applies to an edit. Rewriting a filter can move thousands of contacts
+across the boundary at once, and those contacts did not change — the
+definition did. So **changing a segment's filter re-seeds it silently**: the
+next sweep updates membership and starts nothing. Renaming a segment does not
+re-seed it, and neither does saving the same filter with its keys in a
+different order.
+
+As a backstop, a single sweep that moves more than **1000** contacts into a
+segment maintains membership but starts no runs at all, and says so in the
+worker log. A thousand simultaneous entries is a data event, not customer
+behaviour.
+
+### Size history
+
+Each sweep that moved a contact records a snapshot: the size afterwards, and
+how many contacts entered and left in that sweep. A sweep that moved nobody
+records one snapshot a day, so a flat week still charts as a flat line. The
+entered and exited figures are the sweep's own counts rather than differences
+between sizes, so a sweep that swapped two contacts for two others reports
+`2` and `2` rather than `0`.
+
+History starts when tracking starts. There is no backfill, because there is
+nothing to backfill from.
+
 ## Deleting
 
-Deleting a segment is refused while a draft, scheduled or sending campaign
-still uses it; the API answers `409 segment_in_use`. Once every campaign
-using it has been sent or cancelled, deleting succeeds and those campaigns
-keep their history with the segment reference cleared.
+Deleting a segment is refused while any automation is triggered on it,
+whatever that automation's state; the API answers `409 segment_is_trigger`.
+It is also refused while a draft, scheduled or sending campaign still uses it;
+the API answers `409 segment_in_use`. A segment in both situations reports the
+automation first. Once nothing needs it, deleting succeeds and sent or
+cancelled campaigns keep their history with the segment reference cleared.
 
 ## Elsewhere
 
 - Narrowing a campaign by a segment: `campaigns.md`.
-- Branching an automation on a filter: `automations.md`.
-- The six REST endpoints: `api.md`.
+- Branching an automation on a filter, and the two segment triggers:
+  `automations.md`.
+- The eight REST endpoints: `api.md`.
