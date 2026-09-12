@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
 import { listSegments, MAX_SEGMENT_PAGE } from '@/lib/segments/segments'
+import { memberCounts } from '@/lib/segments/membership'
 import { formErrorMessage } from '@/lib/form-errors'
 import { deleteSegmentAction } from './actions'
 
@@ -12,6 +13,7 @@ export default async function SegmentsPage({ searchParams }: { searchParams: Pro
   const { org } = await requireOrg()
   const q = await searchParams
   const { items, nextCursor } = await listSegments(org.id, { limit: MAX_SEGMENT_PAGE })
+  const counts = await memberCounts(org.id, items.filter((s) => s.tracked).map((s) => s.id))
   return (
     <>
       <PageHeader title="Segments" description="A saved definition of which contacts. Narrow a campaign with one, or branch an automation on one." actions={<Link href="/segments/new"><Button>New segment</Button></Link>} />
@@ -20,12 +22,14 @@ export default async function SegmentsPage({ searchParams }: { searchParams: Pro
         <p className="text-sm text-muted-foreground">No segments yet.</p>
       ) : (
         <Table>
-          <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Slug</TableHead><TableHead>Created</TableHead><TableHead></TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Slug</TableHead><TableHead>Members</TableHead><TableHead>Created</TableHead><TableHead></TableHead></TableRow></TableHeader>
           <TableBody>
             {items.map((s) => (
               <TableRow key={s.id}>
                 <TableCell><Link className="underline" href={`/segments/${s.slug}`}>{s.name}</Link></TableCell>
                 <TableCell><code className="text-xs">{s.slug}</code></TableCell>
+                {/* An em dash rather than a zero: an untracked segment is not counted, which is not the same as empty. */}
+                <TableCell className="tabular-nums">{s.tracked ? counts.get(s.id) ?? 0 : '—'}</TableCell>
                 <TableCell className="text-xs">{s.createdAt.toLocaleDateString()}</TableCell>
                 <TableCell>
                   <form action={deleteSegmentAction}>

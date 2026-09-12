@@ -3,7 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireOrg } from '@/lib/auth/current-user'
-import { countSegment, createSegment, deleteSegment, SegmentError, updateSegment } from '@/lib/segments/segments'
+import { countSegment, createSegment, deleteSegment, SegmentError, trackSegment, updateSegment } from '@/lib/segments/segments'
+import { MAX_TRACKED_SEGMENTS } from '@/lib/segments/membership'
 import { FilterSchema, SegmentInputSchema } from '@/lib/segments/schemas'
 
 export type FormState = { error?: string }
@@ -52,6 +53,21 @@ export async function deleteSegmentAction(formData: FormData): Promise<void> {
   revalidatePath('/segments')
   if (error) redirect(`/segments?error=${encodeURIComponent(error)}`)
   redirect('/segments')
+}
+
+export async function trackSegmentAction(formData: FormData): Promise<void> {
+  const { org } = await requireOrg()
+  const slug = String(formData.get('slug') ?? '')
+  let error: string | undefined
+  try {
+    await trackSegment(org.id, String(formData.get('id') ?? ''), formData.get('tracked') === 'on')
+  } catch (err) {
+    if (!(err instanceof SegmentError)) throw err
+    error = err.code === 'too_many_tracked' ? `You can track at most ${MAX_TRACKED_SEGMENTS} segments. Turn tracking off for another one first.` : 'Segment not found.'
+  }
+  revalidatePath('/segments')
+  revalidatePath(`/segments/${slug}`)
+  if (error) redirect(`/segments/${slug}?error=${encodeURIComponent(error)}`)
 }
 
 // Called from the builder on every edit, so it validates rather than trusting the client's tree.
