@@ -4,6 +4,7 @@ import { startRuns } from '@/lib/automations/triggers'
 import type { Queue } from '@/lib/queue/queue'
 import { compileFilter } from './compile'
 import { parseFilter } from './schemas'
+import { recordSnapshot } from './snapshots'
 
 export const MAX_TRACKED_SEGMENTS = 20
 export const SURGE_CAP = 1000
@@ -37,8 +38,13 @@ export async function sweepSegment(organizationId: string, segmentId: string): P
   const size = await prisma.segmentMembership.count({ where: { segmentId } })
   await prisma.segment.update({ where: { id: segmentId }, data: { lastSweptAt: new Date(), ...(seeded ? { seededAt: new Date() } : {}) } })
 
-  // A seed is not a set of edges: every existing match would look like an entry.
-  if (seeded) return { entered: [], exited: [], size, seeded: true, surged: false }
+  // A seed is not a set of edges: every existing match would look like an entry. Its snapshot still
+  // records the size, so the chart starts where tracking started rather than at zero.
+  if (seeded) {
+    await recordSnapshot(organizationId, segmentId, { size, entered: 0, exited: 0 })
+    return { entered: [], exited: [], size, seeded: true, surged: false }
+  }
+  await recordSnapshot(organizationId, segmentId, { size, entered: entered.length, exited: exited.length })
   return {
     entered: entered.map((r) => r.contactId),
     exited: exited.map((r) => r.contactId),
