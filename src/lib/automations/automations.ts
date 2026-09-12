@@ -8,7 +8,15 @@ import { normalizeEmail } from '@/lib/email/suppression'
 import { previewRunContext } from '@/lib/campaigns/sample'
 import { parseSteps, type AutomationInput, type SendStep } from './schemas'
 
-export type AutomationErrorCode = 'not_found' | 'invalid_state' | 'list_not_found' | 'template_not_found' | 'invalid_from' | 'render_error' | 'no_send_step'
+export type AutomationErrorCode =
+  | 'not_found'
+  | 'invalid_state'
+  | 'list_not_found'
+  | 'segment_not_found'
+  | 'template_not_found'
+  | 'invalid_from'
+  | 'render_error'
+  | 'no_send_step'
 export type RunCounts = { running: number; completed: number; stopped: number; failed: number }
 export const EMPTY_RUN_COUNTS: RunCounts = { running: 0, completed: 0, stopped: 0, failed: 0 }
 
@@ -51,6 +59,10 @@ async function assertReferences(organizationId: string, input: AutomationInput) 
     const list = await prisma.list.findFirst({ where: { id: input.trigger.listId, organizationId }, select: { id: true } })
     if (!list) throw new AutomationError('list_not_found', 'The selected list does not exist.')
   }
+  if ('segmentId' in input.trigger) {
+    const segment = await prisma.segment.findFirst({ where: { id: input.trigger.segmentId, organizationId }, select: { id: true } })
+    if (!segment) throw new AutomationError('segment_not_found', 'The selected segment does not exist.')
+  }
   for (const step of input.steps) {
     if (step.type !== 'send' || !step.templateId) continue
     const template = await prisma.template.findFirst({ where: { id: step.templateId, organizationId }, select: { id: true } })
@@ -65,6 +77,7 @@ function toData(input: AutomationInput) {
     triggerType: input.trigger.type,
     triggerEvent: input.trigger.type === 'event' ? input.trigger.name : null,
     triggerListId: input.trigger.type === 'list_subscribed' ? input.trigger.listId : null,
+    triggerSegmentId: 'segmentId' in input.trigger ? input.trigger.segmentId : null,
     steps: steps as Prisma.InputJsonValue,
     reentry: input.reentry,
   }

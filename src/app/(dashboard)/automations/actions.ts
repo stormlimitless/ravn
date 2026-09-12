@@ -13,9 +13,10 @@ export type FormState = { error?: string; ok?: boolean }
 const Fields = z.object({
   id: z.string().optional(),
   name: z.string().min(1, 'Enter a name').max(200),
-  triggerType: z.enum(['event', 'list_subscribed']),
+  triggerType: z.enum(['event', 'list_subscribed', 'segment_entered', 'segment_exited']),
   triggerEvent: z.string().optional(),
   triggerListId: z.string().optional(),
+  triggerSegmentId: z.string().optional(),
   reentry: z.enum(['once', 'always']),
   steps: z.string(),
   intent: z.enum(['save', 'activate']),
@@ -29,6 +30,17 @@ function parseStepsJson(raw: string): unknown {
   }
 }
 
+function triggerFrom(v: z.infer<typeof Fields>) {
+  switch (v.triggerType) {
+    case 'event':
+      return { type: 'event', name: v.triggerEvent?.trim() ?? '' }
+    case 'list_subscribed':
+      return { type: 'list_subscribed', listId: v.triggerListId ?? '' }
+    default:
+      return { type: v.triggerType, segmentId: v.triggerSegmentId ?? '' }
+  }
+}
+
 export async function saveAutomationAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const { org, user } = await requireOrg()
   const parsed = Fields.safeParse(Object.fromEntries(formData))
@@ -36,7 +48,7 @@ export async function saveAutomationAction(_prev: FormState, formData: FormData)
   const v = parsed.data
   const input = AutomationInputSchema.safeParse({
     name: v.name,
-    trigger: v.triggerType === 'event' ? { type: 'event', name: v.triggerEvent?.trim() ?? '' } : { type: 'list_subscribed', listId: v.triggerListId ?? '' },
+    trigger: triggerFrom(v),
     steps: parseStepsJson(v.steps) ?? [],
     reentry: v.reentry,
   })

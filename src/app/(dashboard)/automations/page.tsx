@@ -7,17 +7,20 @@ import { requireOrg } from '@/lib/auth/current-user'
 import { EMPTY_RUN_COUNTS, getRunCounts, listAutomations } from '@/lib/automations/automations'
 import { parseSteps, triggerOf } from '@/lib/automations/schemas'
 import { listLists } from '@/lib/contacts/lists'
+import { listSegments } from '@/lib/segments/segments'
+import { triggerSummary } from './trigger-text'
 
 export default async function AutomationsPage({ searchParams }: { searchParams: Promise<{ cursor?: string }> }) {
   const { org } = await requireOrg()
   const q = await searchParams
-  const [page, lists] = await Promise.all([listAutomations(org.id, { cursor: q.cursor, limit: 50 }), listLists(org.id)])
+  const [page, lists, segments] = await Promise.all([
+    listAutomations(org.id, { cursor: q.cursor, limit: 50 }),
+    listLists(org.id),
+    listSegments(org.id, { limit: 100 }),
+  ])
   const counts = await getRunCounts(org.id, page.items.map((a) => a.id))
-  const listName = new Map(lists.map((l) => [l.id, l.name]))
-  const describe = (a: (typeof page.items)[number]) => {
-    const t = triggerOf(a)
-    return t.type === 'event' ? `Event ${t.name}` : `Subscribed to ${listName.get(t.listId) ?? 'a list'}`
-  }
+  const names = { lists: new Map(lists.map((l) => [l.id, l.name])), segments: new Map(segments.items.map((s) => [s.id, s.name])) }
+  const describe = (a: (typeof page.items)[number]) => triggerSummary(triggerOf(a), names)
   return (
     <>
       <PageHeader title="Automations" description="Timed sequences that start when an event is recorded or a contact joins a list." actions={<Link href="/automations/new"><Button>New automation</Button></Link>} />
