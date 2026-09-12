@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
+import { startRuns } from '@/lib/automations/triggers'
+import type { Queue } from '@/lib/queue/queue'
 import { compileFilter } from './compile'
 import { parseFilter } from './schemas'
 
@@ -37,5 +39,46 @@ export async function sweepSegment(organizationId: string, segmentId: string): P
 
   // A seed is not a set of edges: every existing match would look like an entry.
   if (seeded) return { entered: [], exited: [], size, seeded: true, surged: false }
-  return { entered: entered.map((r) => r.contactId), exited: exited.map((r) => r.contactId), size, seeded: false, surged: false }
+  return {
+    entered: entered.map((r) => r.contactId),
+    exited: exited.map((r) => r.contactId),
+    size,
+    seeded: false,
+    // A thousand entries in one sweep is a data event, not a customer-behaviour event: almost always an
+    // import or a filter edit that escaped the re-seed rule, and a thousand runs is the wrong answer to it.
+    surged: entered.length > SURGE_CAP,
+  }
+}
+
+async function fire(organizationId: string, segmentId: string, result: SweepResult, queue: Queue) {
+  if (result.seeded || result.surged) return
+  for (const [type, contactIds] of [
+    ['segment_entered', result.entered],
+    ['segment_exited', result.exited],
+  ] as const) {
+    if (contactIds.length === 0) continue
+    // Counted once per direction so a segment nothing listens to never reaches the per-contact loop.
+    const listening = await prisma.automation.count({ where: { organizationId, state: 'active', triggerType: type, triggerSegmentId: segmentId } })
+    if (listening === 0) continue
+    for (const contactId of contactIds) await startRuns(organizationId, contactId, { type, segmentId }, queue)
+  }
+}
+
+export async function sweepOrganizationSegments(organizationId: string, deps: { queue: Queue }): Promise<void> {
+  // Nulls first so a segment that has never been swept is seeded on this pass rather than queueing
+  // behind every segment that already carries a timestamp.
+  const segments = await prisma.segment.findMany({
+    where: { organizationId, tracked: true },
+    orderBy: { lastSweptAt: { sort: 'asc', nulls: 'first' } },
+    select: { id: true },
+  })
+  for (const segment of segments) {
+    try {
+      const result = await sweepSegment(organizationId, segment.id)
+      if (result.surged) console.warn(`Segment ${segment.id} entered ${result.entered.length} contacts in one sweep; fired none of them`)
+      await fire(organizationId, segment.id, result, deps.queue)
+    } catch (err) {
+      console.error(`Segment sweep failed for ${segment.id}`, err)
+    }
+  }
 }
