@@ -117,7 +117,10 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
           )}
         </div>
         {(form.triggerType === 'segment_entered' || form.triggerType === 'segment_exited') && (
-          <p className="text-xs text-muted-foreground">Membership is swept every few minutes, so this starts within a few minutes of the change rather than instantly.</p>
+          <p className="text-xs text-muted-foreground">
+            Activating turns on membership tracking for this segment. Membership is swept every few minutes, so a run starts within a few
+            minutes of the change rather than instantly, and contacts already in the segment when tracking starts do not count as entering it.
+          </p>
         )}
         <div className="space-y-1">
           <Label htmlFor="reentry">Re-entry</Label>

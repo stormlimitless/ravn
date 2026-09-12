@@ -6,6 +6,8 @@ import { renderTemplate, TemplateRenderError } from '@/lib/email/render'
 import { resolveFrom, SendError } from '@/lib/email/send'
 import { normalizeEmail } from '@/lib/email/suppression'
 import { previewRunContext } from '@/lib/campaigns/sample'
+import { MAX_TRACKED_SEGMENTS } from '@/lib/segments/membership'
+import { SegmentError, trackSegment } from '@/lib/segments/segments'
 import { parseSteps, type AutomationInput, type SendStep } from './schemas'
 
 export type AutomationErrorCode =
@@ -17,6 +19,7 @@ export type AutomationErrorCode =
   | 'invalid_from'
   | 'render_error'
   | 'no_send_step'
+  | 'too_many_tracked'
 export type RunCounts = { running: number; completed: number; stopped: number; failed: number }
 export const EMPTY_RUN_COUNTS: RunCounts = { running: 0, completed: 0, stopped: 0, failed: 0 }
 
@@ -154,11 +157,28 @@ export async function validateForActivation(organizationId: string, automation: 
   }
 }
 
+// A segment trigger only fires for a segment whose membership is maintained, so activating turns tracking
+// on. At the cap, refusing is honest: activating would produce an automation that can never start a run.
+async function startTracking(organizationId: string, segmentId: string) {
+  try {
+    await trackSegment(organizationId, segmentId, true)
+  } catch (err) {
+    if (err instanceof SegmentError && err.code === 'too_many_tracked') {
+      throw new AutomationError('too_many_tracked', `This segment is not tracked and you are already tracking ${MAX_TRACKED_SEGMENTS}. Stop tracking another segment first.`)
+    }
+    if (err instanceof SegmentError && err.code === 'not_found') throw new AutomationError('segment_not_found', 'The selected segment does not exist.')
+    throw err
+  }
+}
+
 export async function activateAutomation(organizationId: string, id: string, deps: { queue: Queue }): Promise<Automation> {
   const automation = await getAutomation(organizationId, id)
   if (!automation) throw new AutomationError('not_found', 'Automation not found.')
   if (automation.state !== 'draft' && automation.state !== 'paused') throw new AutomationError('invalid_state', 'Only drafts and paused automations can be activated.')
   await validateForActivation(organizationId, automation)
+  // Before the state change, so an automation that cannot be fed is refused rather than activated into
+  // a segment nobody is sweeping.
+  if (automation.triggerSegmentId) await startTracking(organizationId, automation.triggerSegmentId)
   const claimed = await prisma.automation.updateMany({
     where: { id, organizationId, state: { in: ['draft', 'paused'] }, updatedAt: automation.updatedAt },
     data: { state: 'active', activatedAt: automation.activatedAt ?? new Date() },
