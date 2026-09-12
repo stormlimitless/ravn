@@ -5,6 +5,7 @@ import { setQueue } from '@/lib/queue/queue'
 import { runImport } from '@/lib/contacts/csv-import'
 import { completeCampaignIfDone } from '@/lib/campaigns/expand'
 import { executeRun } from '@/lib/automations/runs'
+import { sweepOrganizationSegments } from '@/lib/segments/membership'
 import { deliverWebhook } from '@/lib/webhooks/delivery'
 import type { SesSender } from '@/lib/ses/sender'
 import { handleCampaignSend } from '@/worker/handlers/campaign-send'
@@ -24,6 +25,13 @@ async function main() {
   setQueue(queue)
   for (const row of await prisma.contactImport.findMany({ where: { state: 'processing' }, select: { id: true } })) await runImport(row.id)
   for (const c of await prisma.campaign.findMany({ where: { state: { in: ['scheduled', 'sending'] } }, select: { id: true } })) await handleCampaignSend({ campaignId: c.id }, { queue })
+  // Behind a flag so a spec controls exactly when membership moves; the real sweep runs on the
+  // five-minute organization pass, which this script does not stand in for.
+  if (process.argv.includes('--sweep-segments')) {
+    for (const org of await prisma.organization.findMany({ where: { segments: { some: { tracked: true } } }, select: { id: true } })) {
+      await sweepOrganizationSegments(org.id, { queue })
+    }
+  }
   if (skipWaits) await prisma.automationRun.updateMany({ where: { state: 'running', nextAt: { gt: new Date() } }, data: { nextAt: new Date() } })
   for (const r of await prisma.automationRun.findMany({ where: { state: 'running', nextAt: { lte: new Date() }, automation: { state: 'active' } }, select: { id: true } })) await executeRun(r.id, { queue })
   for (const m of await prisma.message.findMany({ where: { state: 'queued', OR: [{ campaignId: { not: null } }, { automationRunId: { not: null } }] }, select: { id: true } })) await handleEmailSend({ messageId: m.id }, deps)
