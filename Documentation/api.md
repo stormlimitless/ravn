@@ -147,11 +147,26 @@ email had unsubscribed from that list before.
     PUT    /segments/{id}           replace `name` and `filter`               write
     DELETE /segments/{id}           remove; 409 `segment_in_use`              write
     GET    /segments/{id}/contacts  matching contacts; cursor page            read
+    GET    /segments/{id}/members   stored membership; cursor page            read
+    GET    /segments/{id}/history   size snapshots, newest first              read
 
 The slug is derived from the name unless you pass one. An invalid filter is a
-400 `validation_error`, a duplicate slug a 409 `slug_taken`, and deleting a
+400 `validation_error`, a duplicate slug a 409 `slug_taken`, deleting a
 segment a draft, scheduled or sending campaign still uses a 409
-`segment_in_use`. `segments.md` describes the filter grammar.
+`segment_in_use`, and deleting one an automation is triggered on a 409
+`segment_is_trigger`. `segments.md` describes the filter grammar.
+
+A segment carries `tracked`, `memberCount` and `lastSweptAt`. `memberCount`
+is `null` for an untracked segment, which stores no membership at all; for a
+tracked one it is the size of the stored set as of `lastSweptAt`.
+
+`/contacts` and `/members` answer different questions. `/contacts` evaluates
+the filter now and returns whoever matches. `/members` returns the stored set
+a tracked segment's sweep maintains, each row carrying `enteredAt`; for an
+untracked segment it is always empty. `/history` returns snapshots as `at`,
+`size`, `entered` and `exited`; tracking must be on for there to be any.
+Tracking is turned on from the dashboard or by activating an automation
+triggered on the segment, not through this API.
 
 ### Campaigns
 

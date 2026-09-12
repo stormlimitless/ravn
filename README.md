@@ -8,10 +8,11 @@ bounced, complained, opened, clicked. Hard bounces and complaints go on a
 suppression list automatically so you stop sending to them. Import contacts,
 keep them in lists, and send paced campaigns with one-click unsubscribe from
 the same engine. Save a segment — a filter over attributes, tags, lists,
-events and engagement — to narrow a campaign to part of a list. Record events
-from your application and let automations send timed sequences from them or
-from list sign-ups, branching on the same filters so one automation can send
-two different things. Add a webhook endpoint and your application can be told
+events and engagement — to narrow a campaign to part of a list, and track its
+membership to chart how it moves. Record events from your application and let
+automations send timed sequences from them, from list sign-ups, or from a
+contact entering or leaving a segment, branching on the same filters so one
+automation can send two different things. Add a webhook endpoint and your application can be told
 what happened instead of polling the API.
 
 ## Quick start
@@ -54,6 +55,14 @@ All endpoints live under `/api/v1` and take the API key as a bearer token.
     POST   /lists                   create
     POST   /lists/{slug}/contacts   subscribe an email (creates the contact)
     DELETE /lists/{slug}/contacts/{contactId}  unsubscribe
+    GET    /segments                saved filters over your contacts
+    POST   /segments                create
+    GET    /segments/{id}           one segment with its filter
+    PUT    /segments/{id}           replace its name and filter
+    DELETE /segments/{id}           delete
+    GET    /segments/{id}/contacts  contacts matching the filter now
+    GET    /segments/{id}/members   stored membership, for a tracked segment
+    GET    /segments/{id}/history   a tracked segment's size over time
     GET    /campaigns               campaigns with delivery, open, click and bounce stats
     GET    /campaigns/{id}          one campaign
     POST   /events                  record an event for a contact (created when missing)

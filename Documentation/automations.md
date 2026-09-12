@@ -28,10 +28,36 @@ and through `GET /api/v1/events`.
 
 ## Automations
 
-An automation is a trigger followed by ordered steps. The trigger is either
-an event by name, such as `order.created`, or a contact becoming subscribed
-to a list, whether through the API, an import, `POST /lists/{slug}/contacts`
-or the dashboard.
+An automation is a trigger followed by ordered steps. The trigger is one of
+four:
+
+- an event by name, such as `order.created`;
+- a contact becoming subscribed to a list, whether through the API, an
+  import, `POST /lists/{slug}/contacts` or the dashboard;
+- a contact **entering** a segment;
+- a contact **leaving** a segment.
+
+The two segment triggers are **not real-time**. Segment membership is
+maintained by a sweep that runs every five minutes, so a run starts within a
+sweep interval of the contact entering or leaving, not at the moment they do.
+Do not build anything that needs a run within seconds on one of them.
+
+Activating a segment-triggered automation turns membership tracking on for
+that segment, and the first sweep afterwards is a seed: contacts already in
+the segment do not count as entering it, so nothing starts for them. Editing
+the segment's filter re-seeds it the same way, so redefining a segment never
+starts a flood of runs. `segments.md` has the full rule. If you are already
+tracking the maximum of 20 segments, activation is refused rather than
+producing an automation that can never start a run.
+
+Entry follows the same status rule as a list subscription: a contact who is
+unsubscribed, bounced or complained starts no run. Leaving is different — only
+bounced and complained contacts are excluded, because an unsubscribed contact
+dropping out of a segment is exactly what a lapsed-contact automation exists
+to hear about.
+
+Deleting a segment that any automation is triggered on is refused, whatever
+that automation's state.
 
 Steps are a wait (60 seconds to 90 days), an email (a template or inline
 HTML, with the subject on the step), a branch, or an exit, up to 50 steps per
