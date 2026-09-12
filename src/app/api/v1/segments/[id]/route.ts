@@ -28,6 +28,7 @@ export const DELETE = withApiKey('write', async (_req, ctx, params) => {
   } catch (err) {
     if (err instanceof SegmentError && err.code === 'not_found') return apiError(404, 'not_found', 'Segment not found.')
     if (err instanceof SegmentError && err.code === 'segment_in_use') return apiError(409, 'segment_in_use', 'A draft, scheduled or sending campaign still uses this segment.')
+    if (err instanceof SegmentError && err.code === 'segment_is_trigger') return apiError(409, 'segment_is_trigger', 'An automation is triggered by this segment.')
     throw err
   }
 })

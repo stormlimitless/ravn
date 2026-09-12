@@ -5,6 +5,7 @@ import { cursorPage } from '@/lib/api/pagination'
 import { slugify } from '@/lib/contacts/lists'
 import { SLUG_PATTERN } from '@/lib/email/templates'
 import { compileFilter } from './compile'
+import { MAX_TRACKED_SEGMENTS } from './membership'
 import { parseFilter, type Filter, type SegmentInput } from './schemas'
 
 export const PREVIEW_LIMIT = 25
@@ -16,7 +17,7 @@ const PREVIEW_CEILING = MAX_PREVIEW_LIMIT + 1
 const UNFINISHED: Array<'draft' | 'scheduled' | 'sending'> = ['draft', 'scheduled', 'sending']
 
 export class SegmentError extends Error {
-  constructor(public code: 'slug_taken' | 'invalid_slug' | 'not_found' | 'segment_in_use') {
+  constructor(public code: 'slug_taken' | 'invalid_slug' | 'not_found' | 'segment_in_use' | 'segment_is_trigger' | 'too_many_tracked') {
     super(code)
   }
 }
@@ -92,9 +93,27 @@ export async function listSegments(organizationId: string, opts: { cursor?: stri
   return cursorPage(rows, limit)
 }
 
+// Untracking drops the set rather than freezing it: a stale membership would be read as current, and the
+// next sweep after re-tracking seeds from scratch anyway.
+export async function trackSegment(organizationId: string, id: string, tracked: boolean): Promise<Segment> {
+  const segment = await getSegment(organizationId, id)
+  if (!segment) throw new SegmentError('not_found')
+  if (tracked && !segment.tracked) {
+    const already = await prisma.segment.count({ where: { organizationId, tracked: true } })
+    if (already >= MAX_TRACKED_SEGMENTS) throw new SegmentError('too_many_tracked')
+  }
+  if (!tracked) await prisma.segmentMembership.deleteMany({ where: { organizationId, segmentId: id } })
+  await prisma.segment.update({ where: { id }, data: { tracked, ...(tracked ? {} : { seededAt: null, lastSweptAt: null }) } })
+  return prisma.segment.findFirstOrThrow({ where: { id, organizationId } })
+}
+
 export async function deleteSegment(organizationId: string, id: string): Promise<void> {
   const segment = await getSegment(organizationId, id)
   if (!segment) throw new SegmentError('not_found')
+  // Checked before the campaign case because the database will veto this one whatever the automation's
+  // state, so reporting the campaign first would send the caller to fix the wrong thing.
+  const isTrigger = await prisma.automation.count({ where: { organizationId, triggerSegmentId: id } })
+  if (isTrigger > 0) throw new SegmentError('segment_is_trigger')
   const inUse = await prisma.campaign.count({ where: { organizationId, segmentId: id, state: { in: UNFINISHED } } })
   if (inUse > 0) throw new SegmentError('segment_in_use')
   await prisma.segment.deleteMany({ where: { id, organizationId } })

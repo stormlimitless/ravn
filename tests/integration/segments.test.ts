@@ -9,8 +9,10 @@ import {
   listSegments,
   matchesFilter,
   previewSegment,
+  trackSegment,
   updateSegment,
 } from '@/lib/segments/segments'
+import { MAX_TRACKED_SEGMENTS, sweepSegment } from '@/lib/segments/membership'
 import type { Filter } from '@/lib/segments/schemas'
 
 let orgId = ''
@@ -111,4 +113,65 @@ test('matchesFilter agrees with previewSegment for every condition kind', async 
 test('matchesFilter refuses a contact belonging to another organization', async () => {
   const other = await createTestOrg({ slug: 'other', email: 'other@example.com' })
   expect(await matchesFilter(other.org.id, proId, proOnly)).toBe(false)
+})
+
+test('tracking a segment leaves it unseeded, and untracking clears what it collected', async () => {
+  const segment = await createSegment(orgId, userId, { name: 'Pro', filter: proOnly })
+
+  await trackSegment(orgId, segment.id, true)
+  expect(await getSegment(orgId, segment.id)).toMatchObject({ tracked: true, seededAt: null })
+
+  await sweepSegment(orgId, segment.id)
+  expect(await testPrisma.segmentMembership.count({ where: { segmentId: segment.id } })).toBe(1)
+
+  await trackSegment(orgId, segment.id, false)
+  expect(await getSegment(orgId, segment.id)).toMatchObject({ tracked: false, seededAt: null })
+  expect(await testPrisma.segmentMembership.count({ where: { segmentId: segment.id } })).toBe(0)
+})
+
+// The cap is what keeps the five-minute pass a cost an operator can reason about.
+test('the cap counts per organization, and the one past it is refused', async () => {
+  const ids: string[] = []
+  for (let i = 0; i < MAX_TRACKED_SEGMENTS; i++) {
+    const s = await createSegment(orgId, userId, { name: `S${i}`, filter: proOnly })
+    await trackSegment(orgId, s.id, true)
+    ids.push(s.id)
+  }
+  const extra = await createSegment(orgId, userId, { name: 'One too many', filter: proOnly })
+  await expect(trackSegment(orgId, extra.id, true)).rejects.toMatchObject({ code: 'too_many_tracked' })
+  expect(await getSegment(orgId, extra.id)).toMatchObject({ tracked: false })
+
+  // Already-tracked stays tracked: re-tracking one of the twenty is not the twenty-first.
+  await expect(trackSegment(orgId, ids[0], true)).resolves.toBeTruthy()
+
+  const other = await createTestOrg({ slug: 'other', email: 'other@example.com' })
+  const theirs = await createSegment(other.org.id, other.user.id, { name: 'Theirs', filter: proOnly })
+  await expect(trackSegment(other.org.id, theirs.id, true)).resolves.toBeTruthy()
+})
+
+// onDelete: Restrict does not care about automation state, so the library must not promise
+// something the database will veto.
+test('deleting is refused while any automation triggers on the segment, draft included', async () => {
+  for (const state of ['active', 'draft'] as const) {
+    const segment = await createSegment(orgId, userId, { name: `Trigger ${state}`, filter: proOnly })
+    const automation = await testPrisma.automation.create({
+      data: { organizationId: orgId, createdById: userId, name: state, state, triggerType: 'segment_entered', triggerSegmentId: segment.id, steps: [] },
+    })
+    await expect(deleteSegment(orgId, segment.id)).rejects.toMatchObject({ code: 'segment_is_trigger' })
+    await testPrisma.automation.delete({ where: { id: automation.id } })
+    await deleteSegment(orgId, segment.id)
+    expect(await getSegment(orgId, segment.id)).toBeNull()
+  }
+})
+
+test('a segment used by both a campaign and an automation reports the trigger first', async () => {
+  const segment = await createSegment(orgId, userId, { name: 'Both', filter: proOnly })
+  const list = await testPrisma.list.create({ data: { organizationId: orgId, name: 'News', slug: 'news' } })
+  await testPrisma.campaign.create({
+    data: { organizationId: orgId, name: 'C', subject: 's', from: 'a@b.io', listId: list.id, segmentId: segment.id, createdById: userId, state: 'draft' },
+  })
+  await testPrisma.automation.create({
+    data: { organizationId: orgId, createdById: userId, name: 'A', state: 'active', triggerType: 'segment_exited', triggerSegmentId: segment.id, steps: [] },
+  })
+  await expect(deleteSegment(orgId, segment.id)).rejects.toMatchObject({ code: 'segment_is_trigger' })
 })
