@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client'
+import { Prisma, type ContactStatus } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import { startRuns } from '@/lib/automations/triggers'
 import type { Queue } from '@/lib/queue/queue'
@@ -8,8 +8,39 @@ import { recordSnapshot } from './snapshots'
 
 export const MAX_TRACKED_SEGMENTS = 20
 export const SURGE_CAP = 1000
+export const MAX_MEMBER_PAGE = 100
+// One past the largest page a caller may ask for, so a route that over-fetches by one to detect a next
+// page is not clamped back to its own page size and told there is nothing more.
+const MEMBER_CEILING = MAX_MEMBER_PAGE + 1
 
 export type SweepResult = { entered: string[]; exited: string[]; size: number; seeded: boolean; surged: boolean }
+export type SegmentMember = { id: string; email: string; firstName: string | null; lastName: string | null; status: ContactStatus; enteredAt: Date }
+
+export async function listSegmentMembers(
+  organizationId: string,
+  segmentId: string,
+  opts: { after?: string | null; limit?: number } = {},
+): Promise<SegmentMember[]> {
+  const limit = Math.min(Math.max(opts.limit ?? 50, 1), MEMBER_CEILING)
+  const after = opts.after ?? null
+  const rows = await prisma.segmentMembership.findMany({
+    where: { organizationId, segmentId, ...(after ? { contactId: { gt: after } } : {}) },
+    orderBy: { contactId: 'asc' },
+    take: limit,
+    select: { enteredAt: true, contact: { select: { id: true, email: true, firstName: true, lastName: true, status: true } } },
+  })
+  return rows.map((r) => ({ ...r.contact, enteredAt: r.enteredAt }))
+}
+
+export async function memberCounts(organizationId: string, segmentIds: string[]): Promise<Map<string, number>> {
+  if (segmentIds.length === 0) return new Map()
+  const rows = await prisma.segmentMembership.groupBy({
+    by: ['segmentId'],
+    where: { organizationId, segmentId: { in: segmentIds } },
+    _count: { contactId: true },
+  })
+  return new Map(rows.map((r) => [r.segmentId, r._count.contactId]))
+}
 
 // Both statements return the rows they moved, so the deltas come from the statements that apply them:
 // no read-then-diff, and no window in which a second sweep sees a half-applied state.

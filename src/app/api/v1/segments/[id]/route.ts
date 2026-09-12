@@ -1,12 +1,15 @@
 import { withApiKey } from '@/lib/api/auth'
 import { apiError, json, parseBody } from '@/lib/api/respond'
 import { segmentView } from '@/lib/api/views'
+import { memberCounts } from '@/lib/segments/membership'
 import { deleteSegment, getSegment, SegmentError, updateSegment } from '@/lib/segments/segments'
 import { SegmentInputSchema } from '@/lib/segments/schemas'
 
 export const GET = withApiKey('read', async (_req, ctx, params) => {
   const segment = await getSegment(ctx.organizationId, params.id)
-  return segment ? json(segmentView(segment)) : apiError(404, 'not_found', 'Segment not found.')
+  if (!segment) return apiError(404, 'not_found', 'Segment not found.')
+  const counts = segment.tracked ? await memberCounts(ctx.organizationId, [segment.id]) : null
+  return json(segmentView(segment, counts?.get(segment.id) ?? 0))
 })
 
 export const PUT = withApiKey('write', async (req, ctx, params) => {

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Automation, AutomationRun, Campaign, Contact, Event, List, ListMembership, Segment, WebhookDelivery, WebhookEndpoint } from '@prisma/client'
+import type { Automation, AutomationRun, Campaign, Contact, Event, List, ListMembership, Segment, SegmentSnapshot, WebhookDelivery, WebhookEndpoint } from '@prisma/client'
 import { SLUG_PATTERN, type TemplateWithVersion } from '@/lib/email/templates'
 import type { ListWithCounts } from '@/lib/contacts/lists'
 import { rateOf, type CampaignStats } from '@/lib/campaigns/stats'
@@ -159,6 +159,22 @@ export function webhookDeliveryView(d: WebhookDelivery) {
   }
 }
 
-export function segmentView(s: Segment) {
-  return { id: s.id, name: s.name, slug: s.slug, filter: s.filter, createdAt: s.createdAt, updatedAt: s.updatedAt }
+// memberCount is null rather than 0 for an untracked segment: nothing is stored for one, and a zero
+// would read as "nobody matches" instead of "nobody is counting".
+export function segmentView(s: Segment, memberCount: number | null = null) {
+  return {
+    id: s.id,
+    name: s.name,
+    slug: s.slug,
+    filter: s.filter,
+    tracked: s.tracked,
+    memberCount: s.tracked ? memberCount ?? 0 : null,
+    lastSweptAt: s.lastSweptAt,
+    createdAt: s.createdAt,
+    updatedAt: s.updatedAt,
+  }
+}
+
+export function segmentSnapshotView(s: SegmentSnapshot) {
+  return { at: s.at, size: s.size, entered: s.entered, exited: s.exited }
 }
