@@ -3,6 +3,7 @@ import type { Queue } from '@/lib/queue/queue'
 import { resumeStalledRuns } from '@/lib/automations/runs'
 import { completeSendingCampaigns } from '@/lib/campaigns/expand'
 import { cleanupAbandonedImports } from '@/lib/contacts/csv-import'
+import { sweepOrganizationSegments } from '@/lib/segments/membership'
 import { expireAbandonedDeliveries, resumeStuckDeliveries } from '@/lib/webhooks/delivery'
 import { refreshAccount, refreshIdentity, type SetupDeps } from './setup'
 
@@ -49,15 +50,19 @@ export async function syncOrganization(organizationId: string, deps: SetupDeps, 
   await completeSendingCampaigns(organizationId, queue)
   await cleanupAbandonedImports(organizationId)
   await resumeStalledRuns(organizationId, queue)
+  await sweepOrganizationSegments(organizationId, { queue })
   await resumeStuckDeliveries(organizationId, queue)
   await expireAbandonedDeliveries(organizationId)
 }
 
 export async function syncAllOrganizations(deps: SetupDeps, queue: Queue) {
   // A webhook endpoint is enough on its own: an organization with no SES setup still emits automation.run.*
-  // events, and their deliveries need the sweeps this pass runs.
+  // events, and their deliveries need the sweeps this pass runs. A tracked segment is enough for the same
+  // reason: its membership only moves when this pass runs.
   const orgs = await prisma.organization.findMany({
-    where: { OR: [{ awsCredential: { isNot: null } }, { identities: { some: {} } }, { webhookEndpoints: { some: {} } }] },
+    where: {
+      OR: [{ awsCredential: { isNot: null } }, { identities: { some: {} } }, { webhookEndpoints: { some: {} } }, { segments: { some: { tracked: true } } }],
+    },
     select: { id: true },
   })
   for (const org of orgs) {

@@ -1,18 +1,21 @@
 import { beforeEach, expect, test } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
 import { createTestOrg } from '../helpers/org'
-import { sweepSegment } from '@/lib/segments/membership'
+import { MemoryQueue } from '@/lib/queue/memory'
+import { SURGE_CAP, sweepOrganizationSegments, sweepSegment } from '@/lib/segments/membership'
 import { updateSegment } from '@/lib/segments/segments'
 import type { Filter } from '@/lib/segments/schemas'
 
 let orgId = ''
+let userId = ''
 
 const proOnly: Filter = { all: [{ kind: 'attribute', path: 'plan', op: 'eq', value: 'pro' }] }
 
 beforeEach(async () => {
   await resetDatabase()
-  const { org } = await createTestOrg()
+  const { org, user } = await createTestOrg()
   orgId = org.id
+  userId = user.id
 })
 
 async function trackedSegment(filter: Filter, organizationId = orgId, slug = 'pro') {
@@ -136,4 +139,120 @@ test('two sweeps racing insert one row, not two', async () => {
 
   expect(await testPrisma.segmentMembership.count({ where: { segmentId: segment.id } })).toBe(1)
   expect(results.flatMap((r) => r.entered)).toHaveLength(1)
+})
+
+async function enteredAutomation(segmentId: string, state: 'active' | 'draft' = 'active') {
+  return testPrisma.automation.create({
+    data: {
+      organizationId: orgId,
+      createdById: userId,
+      name: 'On entry',
+      state,
+      triggerType: 'segment_entered',
+      triggerSegmentId: segmentId,
+      steps: [{ type: 'send', subject: 'Hi', from: 'news@acme.io', html: '<p>Hi</p>' }],
+    },
+  })
+}
+
+test('the organization pass sweeps tracked segments and leaves untracked ones alone', async () => {
+  await contact('pro@x.io', { plan: 'pro' })
+  const tracked = await trackedSegment(proOnly)
+  const untracked = await testPrisma.segment.create({ data: { organizationId: orgId, name: 'off', slug: 'off', filter: proOnly } })
+
+  await sweepOrganizationSegments(orgId, { queue: new MemoryQueue() })
+
+  expect(await membersOf(tracked.id)).toHaveLength(1)
+  expect(await membersOf(untracked.id)).toEqual([])
+  expect((await testPrisma.segment.findUniqueOrThrow({ where: { id: untracked.id } })).lastSweptAt).toBeNull()
+})
+
+// Nulls first so a segment that has not been swept yet goes ahead of every segment that already
+// carries a timestamp, rather than queueing behind all of them.
+test('the pass takes the least recently swept segment first, never-swept ones ahead of all', async () => {
+  const day = 24 * 60 * 60 * 1000
+  const stamps = { older: new Date(Date.now() - 2 * day), never: null, newer: new Date(Date.now() - day) }
+  const automations = new Map<string, string>()
+  for (const [slug, lastSweptAt] of Object.entries(stamps)) {
+    const segment = await trackedSegment(proOnly, orgId, slug)
+    const automation = await enteredAutomation(segment.id)
+    automations.set(automation.id, slug)
+    await sweepSegment(orgId, segment.id)
+    await testPrisma.segment.update({ where: { id: segment.id }, data: { lastSweptAt } })
+  }
+  await contact('pro@x.io', { plan: 'pro' })
+
+  const queue = new MemoryQueue()
+  await sweepOrganizationSegments(orgId, { queue })
+
+  const runIds = queue.jobs.map((j) => (j.data as { runId: string }).runId)
+  const runs = await testPrisma.automationRun.findMany({ where: { id: { in: runIds } }, select: { id: true, automationId: true } })
+  const byId = new Map(runs.map((r) => [r.id, r.automationId]))
+  expect(runIds.map((id) => automations.get(byId.get(id) ?? ''))).toEqual(['never', 'older', 'newer'])
+})
+
+test('a segment that throws does not stop the rest of the pass', async () => {
+  await contact('pro@x.io', { plan: 'pro' })
+  const broken = await testPrisma.segment.create({ data: { organizationId: orgId, name: 'broken', slug: 'broken', filter: { all: [{ kind: 'nonsense' }] }, tracked: true } })
+  const healthy = await trackedSegment(proOnly)
+
+  await sweepOrganizationSegments(orgId, { queue: new MemoryQueue() })
+
+  expect(await membersOf(healthy.id)).toHaveLength(1)
+  expect(await membersOf(broken.id)).toEqual([])
+})
+
+test('membership is maintained even when no automation is listening', async () => {
+  const segment = await trackedSegment(proOnly)
+  await enteredAutomation(segment.id, 'draft')
+  const queue = new MemoryQueue()
+  await sweepOrganizationSegments(orgId, { queue })
+  await contact('pro@x.io', { plan: 'pro' })
+
+  await sweepOrganizationSegments(orgId, { queue })
+
+  expect(await membersOf(segment.id)).toHaveLength(1)
+  expect(await testPrisma.automationRun.count()).toBe(0)
+})
+
+test('an entry after the seed starts a run through the pass', async () => {
+  const segment = await trackedSegment(proOnly)
+  const automation = await enteredAutomation(segment.id)
+  const queue = new MemoryQueue()
+  await sweepOrganizationSegments(orgId, { queue })
+  expect(await testPrisma.automationRun.count()).toBe(0)
+
+  await contact('pro@x.io', { plan: 'pro' })
+  await sweepOrganizationSegments(orgId, { queue })
+
+  expect(await testPrisma.automationRun.count({ where: { automationId: automation.id } })).toBe(1)
+})
+
+// A thousand entries in one sweep is a data event, not a customer-behaviour event. Firing them would
+// be a thousand automation runs off the back of an import or a filter edit that escaped the re-seed.
+test('a surge past the cap maintains membership but fires nothing', async () => {
+  const segment = await trackedSegment(proOnly)
+  const automation = await enteredAutomation(segment.id)
+  await sweepSegment(orgId, segment.id)
+  await testPrisma.contact.createMany({
+    data: Array.from({ length: SURGE_CAP + 1 }, (_, i) => ({ organizationId: orgId, email: `surge${i}@x.io`, attributes: { plan: 'pro' } })),
+  })
+
+  const queue = new MemoryQueue()
+  await sweepOrganizationSegments(orgId, { queue })
+
+  expect(await testPrisma.segmentMembership.count({ where: { segmentId: segment.id } })).toBe(SURGE_CAP + 1)
+  expect(await testPrisma.automationRun.count({ where: { automationId: automation.id } })).toBe(0)
+  expect(queue.jobs).toHaveLength(0)
+})
+
+test('a sweep at the cap still fires', async () => {
+  const segment = await trackedSegment(proOnly)
+  const automation = await enteredAutomation(segment.id)
+  await sweepSegment(orgId, segment.id)
+  await testPrisma.contact.createMany({ data: Array.from({ length: 3 }, (_, i) => ({ organizationId: orgId, email: `ok${i}@x.io`, attributes: { plan: 'pro' } })) })
+
+  await sweepOrganizationSegments(orgId, { queue: new MemoryQueue() })
+
+  expect(await testPrisma.automationRun.count({ where: { automationId: automation.id } })).toBe(3)
 })
