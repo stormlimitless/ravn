@@ -5,6 +5,7 @@ import { MemoryQueue } from '@/lib/queue/memory'
 import { setQueue } from '@/lib/queue/queue'
 import { activateAutomation, createAutomation } from '@/lib/automations/automations'
 import { startRuns } from '@/lib/automations/triggers'
+import { MAX_TRACKED_SEGMENTS } from '@/lib/segments/membership'
 import type { Filter } from '@/lib/segments/schemas'
 
 let f: Awaited<ReturnType<typeof createAutomationFixture>>
@@ -97,4 +98,36 @@ test('a segment trigger survives a round trip through the stored columns', async
   const a = await automation('segment_exited')
   const stored = await testPrisma.automation.findUniqueOrThrow({ where: { id: a.id } })
   expect(stored).toMatchObject({ triggerType: 'segment_exited', triggerSegmentId: segmentId, triggerListId: null, triggerEvent: null })
+})
+
+test('activating turns tracking on for the trigger segment', async () => {
+  expect((await testPrisma.segment.findUniqueOrThrow({ where: { id: segmentId } })).tracked).toBe(true)
+  await testPrisma.segment.update({ where: { id: segmentId }, data: { tracked: false } })
+
+  await automation('segment_entered')
+
+  expect(await testPrisma.segment.findUniqueOrThrow({ where: { id: segmentId } })).toMatchObject({ tracked: true, seededAt: null })
+})
+
+// Activating into an untracked segment would produce an automation that can never start a run.
+test('activation is refused, and the automation left alone, when the cap is already full', async () => {
+  await testPrisma.segment.update({ where: { id: segmentId }, data: { tracked: false } })
+  await testPrisma.segment.createMany({
+    data: Array.from({ length: MAX_TRACKED_SEGMENTS }, (_, i) => ({ organizationId: f.orgId, name: `Full ${i}`, slug: `full-${i}`, filter: proOnly, tracked: true })),
+  })
+  const draft = await automation('segment_entered', 'once', false)
+
+  await expect(activateAutomation(f.orgId, draft.id, { queue })).rejects.toMatchObject({ code: 'too_many_tracked' })
+
+  expect(await testPrisma.automation.findUniqueOrThrow({ where: { id: draft.id } })).toMatchObject({ state: 'draft' })
+  expect((await testPrisma.segment.findUniqueOrThrow({ where: { id: segmentId } })).tracked).toBe(false)
+})
+
+test('activating an automation with no segment trigger tracks nothing', async () => {
+  await testPrisma.segment.update({ where: { id: segmentId }, data: { tracked: false } })
+  const a = await createAutomation(f.orgId, f.userId, { name: 'By list', trigger: { type: 'list_subscribed', listId: f.listId }, steps: [sendStep()], reentry: 'once' })
+
+  await activateAutomation(f.orgId, a.id, { queue })
+
+  expect((await testPrisma.segment.findUniqueOrThrow({ where: { id: segmentId } })).tracked).toBe(false)
 })
