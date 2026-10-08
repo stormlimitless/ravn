@@ -6,6 +6,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { isSignupAllowed } from '@/lib/auth/users'
 import { loginAction } from '../actions'
 
+// isSignupAllowed queries the database; DATABASE_URL isn't set during the Docker build's
+// static-generation pass, so this route must never be prerendered.
+export const dynamic = 'force-dynamic'
+
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams
   const signupAllowed = await isSignupAllowed()
