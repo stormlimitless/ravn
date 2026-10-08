@@ -552,6 +552,7 @@ model Campaign {
   skippedCount      Int                 @default(0)
   expansionCursor   String?
   expansionDone     Boolean             @default(false)
+  archivedAt        DateTime?
   createdById       String
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
