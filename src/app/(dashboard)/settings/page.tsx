@@ -11,17 +11,20 @@ import { listMembers } from '@/lib/auth/members'
 import { listInvitations } from '@/lib/auth/invitations'
 import { formErrorMessage } from '@/lib/form-errors'
 import { InviteForm } from './invite-form'
-import { clearAwsCredentialsAction, removeMemberAction, saveAwsCredentialsAction, updateOrganizationAction, updateRoleAction } from './actions'
+import { clearAwsCredentialsAction, removeMemberAction, saveAwsCredentialsAction, setSignupEnabledAction, updateOrganizationAction, updateRoleAction } from './actions'
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { org, role, user } = await requireOrg()
   const { error } = await searchParams
   const canManage = role !== 'member'
-  const [members, invitations, credential] = await Promise.all([
+  const [members, invitations, credential, instanceSettings] = await Promise.all([
     listMembers(org.id),
     canManage ? listInvitations(org.id) : [],
     prisma.awsCredential.findUnique({ where: { organizationId: org.id }, select: { accessKeyId: true, region: true } }),
+    role === 'owner' ? prisma.instanceSettings.findUnique({ where: { id: 'instance' } }) : null,
   ])
+  const signupForcedOffByEnv = process.env.ALLOW_SIGNUP === 'false'
+  const signupEnabled = instanceSettings?.signupEnabled ?? true
   return (
     <>
       <PageHeader title="Settings" />
@@ -96,6 +99,29 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             )}
           </CardContent>
         </Card>
+
+        {role === 'owner' && (
+          <Card>
+            <CardHeader>
+              <CardTitle>New organization signups</CardTitle>
+              <CardDescription>
+                {signupForcedOffByEnv
+                  ? 'Disabled by the ALLOW_SIGNUP environment variable. This setting has no effect until that variable is removed.'
+                  : signupEnabled
+                    ? 'Anyone with a link to /signup can create a new organization on this deployment.'
+                    : 'New organizations cannot be created. Existing members can still log in.'}
+              </CardDescription>
+            </CardHeader>
+            {!signupForcedOffByEnv && (
+              <CardContent>
+                <form action={setSignupEnabledAction}>
+                  <input type="hidden" name="signupEnabled" value={signupEnabled ? 'false' : 'true'} />
+                  <Button type="submit" variant={signupEnabled ? 'outline' : 'default'}>{signupEnabled ? 'Disable signups' : 'Enable signups'}</Button>
+                </form>
+              </CardContent>
+            )}
+          </Card>
+        )}
       </div>
     </>
   )

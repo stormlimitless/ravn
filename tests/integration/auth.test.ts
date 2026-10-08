@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
-import { isSignupAllowed, login, signup } from '@/lib/auth/users'
+import { isSignupAllowed, login, setSignupEnabled, signup } from '@/lib/auth/users'
 import { createSession, deleteSession, getSessionUser } from '@/lib/auth/session'
 import { acceptInvitation, createInvitation } from '@/lib/auth/invitations'
 
@@ -33,6 +33,15 @@ test('signup is refused when disabled and an organization exists', async () => {
 
 test('first signup is allowed even when ALLOW_SIGNUP is false', async () => {
   process.env.ALLOW_SIGNUP = 'false'
+  expect(await isSignupAllowed()).toBe(true)
+})
+
+test('an owner can disable new signups without the env variable', async () => {
+  await signup({ email: 'a@x.io', password: 'password123', name: 'A', organizationName: 'Acme' })
+  await setSignupEnabled(false)
+  expect(await isSignupAllowed()).toBe(false)
+  await expect(signup({ email: 'b@x.io', password: 'password123', name: 'B', organizationName: 'Other' })).rejects.toMatchObject({ code: 'signup_disabled' })
+  await setSignupEnabled(true)
   expect(await isSignupAllowed()).toBe(true)
 })
 

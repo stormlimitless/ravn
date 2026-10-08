@@ -17,7 +17,7 @@ and cookies are marked Secure when `PUBLIC_URL` starts with https.
 | DATABASE_URL | yes | Postgres connection string |
 | RAVN_ENCRYPTION_KEY | yes | 32 bytes base64, encrypts stored AWS secrets. Losing it means re-entering credentials. |
 | PUBLIC_URL | yes | External URL, used for the SNS subscription endpoint and invite links |
-| ALLOW_SIGNUP | no | `false` closes open signup once the first organization exists |
+| ALLOW_SIGNUP | no | `false` closes open signup once the first organization exists. An organization owner can also toggle this at runtime from Settings; the env var wins when set to `false` |
 | AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY | no | Fallback credentials when an organization has none stored |
 | RAVN_RATE_LIMIT_PER_MINUTE | no | API requests per key per minute, default 600 |
 | WORKER_SEND_CONCURRENCY | no | Parallel sends per worker process, default 5 |
