@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { requireAdmin, requireOrg } from '@/lib/auth/current-user'
 import { createInvitation } from '@/lib/auth/invitations'
 import { MemberError, removeMember, updateMemberRole, updateOrganization } from '@/lib/auth/members'
+import { setSignupEnabled } from '@/lib/auth/users'
 import { clearAwsCredentials, saveAwsCredentials } from '@/lib/ses/setup'
 
 const OrgSchema = z.object({ name: z.string().min(1).max(100), defaultFrom: z.union([z.email(), z.literal('')]).optional(), defaultFromName: z.string().max(100).optional() })
@@ -56,6 +57,13 @@ export async function updateRoleAction(formData: FormData) {
   } catch (err) {
     if (!(err instanceof MemberError)) throw err
   }
+  revalidatePath('/settings')
+}
+
+export async function setSignupEnabledAction(formData: FormData) {
+  const { role } = await requireOrg()
+  if (role !== 'owner') return
+  await setSignupEnabled(formData.get('signupEnabled') === 'true')
   revalidatePath('/settings')
 }
 

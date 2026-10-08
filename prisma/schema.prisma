@@ -722,3 +722,10 @@ model WebhookDelivery {
   @@index([endpointId, createdAt(sort: Desc)])
   @@index([state])
 }
+
+// Single row, id fixed to "instance". Holds settings that apply to the whole deployment
+// rather than one organization, such as whether new organizations may sign up.
+model InstanceSettings {
+  id            String  @id @default("instance")
+  signupEnabled Boolean @default(true)
+}

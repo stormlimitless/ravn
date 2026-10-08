@@ -49,7 +49,15 @@ export async function addIdentity(organizationId: string, rawValue: string, deps
   const value = rawValue.trim().toLowerCase()
   const type = value.includes('@') ? 'email' : 'domain'
   const { ses } = await deps.clients(organizationId)
-  const result = await ses.send(new CreateEmailIdentityCommand({ EmailIdentity: value }))
+  // The identity can already exist in this AWS account/region from an earlier attempt or another
+  // environment pointed at the same account; adopt its current status instead of failing.
+  let result
+  try {
+    result = await ses.send(new CreateEmailIdentityCommand({ EmailIdentity: value }))
+  } catch (err) {
+    if (!isAlreadyExists(err)) throw err
+    result = await ses.send(new GetEmailIdentityCommand({ EmailIdentity: value }))
+  }
   const count = await prisma.sendingIdentity.count({ where: { organizationId } })
   return prisma.sendingIdentity.create({
     data: {
@@ -168,7 +176,8 @@ export async function setupEventPublishing(organizationId: string, deps: SetupDe
       if (!isAlreadyExists(err)) throw err
     }
     const endpoint = `${deps.publicUrl.replace(/\/$/, '')}/api/ses/events/${organizationId}/${webhookSecret}`
-    const sub = await sns.send(new SubscribeCommand({ TopicArn: topic.TopicArn, Protocol: 'https', Endpoint: endpoint, ReturnSubscriptionArn: true }))
+    const protocol = endpoint.startsWith('https://') ? 'https' : 'http'
+    const sub = await sns.send(new SubscribeCommand({ TopicArn: topic.TopicArn, Protocol: protocol, Endpoint: endpoint, ReturnSubscriptionArn: true }))
     const confirmed = !!sub.SubscriptionArn && sub.SubscriptionArn.startsWith('arn:')
     return prisma.sesConfiguration.update({
       where: { id: config.id },

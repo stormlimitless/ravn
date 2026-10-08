@@ -8,7 +8,7 @@ import { decrypt } from '@/lib/crypto/aes'
 
 type Call = { name: string; input: Record<string, unknown> }
 
-function fakeClients(responses: Record<string, (input: Record<string, unknown>) => unknown>) {
+function fakeClients(responses: Record<string, (input: Record<string, unknown>) => unknown>, publicUrl = 'https://ravn.example.com') {
   const calls: Call[] = []
   const send = async (cmd: { constructor: { name: string }; input: Record<string, unknown> }) => {
     calls.push({ name: cmd.constructor.name, input: cmd.input })
@@ -17,7 +17,7 @@ function fakeClients(responses: Record<string, (input: Record<string, unknown>) 
     return handler(cmd.input)
   }
   const clients = { ses: { send }, sns: { send }, region: 'eu-west-1' } as never
-  return { calls, deps: { clients: async () => clients, publicUrl: 'https://ravn.example.com' } }
+  return { calls, deps: { clients: async () => clients, publicUrl } }
 }
 
 let orgId: string
@@ -54,6 +54,16 @@ test('adds a domain identity, stores dkim tokens, refreshes status', async () =>
   ])
 })
 
+test('adding an identity that already exists in the AWS account adopts its current status', async () => {
+  const exists = () => { const e = new Error('exists'); e.name = 'AlreadyExistsException'; throw e }
+  const { deps } = fakeClients({
+    CreateEmailIdentityCommand: exists,
+    GetEmailIdentityCommand: () => ({ VerifiedForSendingStatus: true, DkimAttributes: { Tokens: ['t1'], Status: 'SUCCESS' } }),
+  })
+  const identity = await addIdentity(orgId, 'acme.io', deps)
+  expect(identity).toMatchObject({ type: 'domain', value: 'acme.io', status: 'verified', dkimTokens: ['t1'] })
+})
+
 test('email identity has no dkim records and second identity is not default', async () => {
   const { deps } = fakeClients({
     CreateEmailIdentityCommand: () => ({ IdentityType: 'EMAIL_ADDRESS', VerifiedForSendingStatus: false, DkimAttributes: {} }),
@@ -78,6 +88,7 @@ test('event publishing setup is idempotent and stores arns', async () => {
   expect(config).toMatchObject({ configurationSetName: 'ravn-acme', snsTopicArn: 'arn:aws:sns:eu-west-1:123:ravn-acme', status: 'pending' })
   expect(config.webhookSecret).toHaveLength(43)
   const subscribe = calls.find((c) => c.name === 'SubscribeCommand')!
+  expect(subscribe.input.Protocol).toBe('https')
   expect(subscribe.input.Endpoint).toBe(`https://ravn.example.com/api/ses/events/${orgId}/${config.webhookSecret}`)
   const destination = calls.find((c) => c.name === 'CreateConfigurationSetEventDestinationCommand')!
   expect((destination.input.EventDestination as { MatchingEventTypes: string[] }).MatchingEventTypes).toEqual(['SEND', 'DELIVERY', 'BOUNCE', 'COMPLAINT', 'REJECT', 'OPEN', 'CLICK', 'RENDERING_FAILURE'])
@@ -90,6 +101,23 @@ test('event publishing setup is idempotent and stores arns', async () => {
 
   const again = await setupEventPublishing(orgId, deps)
   expect(again.webhookSecret).toBe(config.webhookSecret)
+})
+
+test('subscribe protocol matches an http PUBLIC_URL', async () => {
+  const { calls, deps } = fakeClients(
+    {
+      CreateConfigurationSetCommand: () => ({}),
+      CreateTopicCommand: () => ({ TopicArn: 'arn:aws:sns:eu-west-1:123:ravn-acme' }),
+      SetTopicAttributesCommand: () => ({}),
+      CreateConfigurationSetEventDestinationCommand: () => ({}),
+      SubscribeCommand: () => ({ SubscriptionArn: 'pending confirmation' }),
+    },
+    'http://localhost:3000',
+  )
+  await setupEventPublishing(orgId, deps)
+  const subscribe = calls.find((c) => c.name === 'SubscribeCommand')!
+  expect(subscribe.input.Protocol).toBe('http')
+  expect(subscribe.input.Endpoint).toMatch(/^http:\/\/localhost:3000\//)
 })
 
 test('already-exists errors from AWS are tolerated', async () => {

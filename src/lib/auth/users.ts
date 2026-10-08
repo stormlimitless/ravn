@@ -20,8 +20,15 @@ async function uniqueSlug(base: string): Promise<string> {
 }
 
 export async function isSignupAllowed(): Promise<boolean> {
-  if (process.env.ALLOW_SIGNUP !== 'false') return true
-  return (await prisma.organization.count()) === 0
+  // The first organization may always be created, even if signup has been disabled since.
+  if ((await prisma.organization.count()) === 0) return true
+  if (process.env.ALLOW_SIGNUP === 'false') return false
+  const settings = await prisma.instanceSettings.findUnique({ where: { id: 'instance' } })
+  return settings?.signupEnabled ?? true
+}
+
+export async function setSignupEnabled(enabled: boolean): Promise<void> {
+  await prisma.instanceSettings.upsert({ where: { id: 'instance' }, update: { signupEnabled: enabled }, create: { id: 'instance', signupEnabled: enabled } })
 }
 
 export async function signup(input: { email: string; password: string; name: string; organizationName: string }) {
