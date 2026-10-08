@@ -10,6 +10,7 @@ import { EMPTY_STATS, getCampaignStats, percent } from '@/lib/campaigns/stats'
 import { getSegment } from '@/lib/segments/segments'
 import { getListById } from '@/lib/contacts/lists'
 import { cancelCampaignAction } from './actions'
+import { CampaignLifecycleActions } from './lifecycle-actions'
 
 const PAGE = 50
 
@@ -65,12 +66,15 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
         </CardContent>
       </Card>
 
-      {canCancel && (
-        <form action={cancelCampaignAction}>
-          <input type="hidden" name="id" value={campaign.id} />
-          <Button type="submit" variant="outline" className="text-destructive">{campaign.state === 'sending' ? 'Cancel remaining sends' : 'Cancel campaign'}</Button>
-        </form>
-      )}
+      <div className="flex gap-2">
+        {canCancel && (
+          <form action={cancelCampaignAction}>
+            <input type="hidden" name="id" value={campaign.id} />
+            <Button type="submit" variant="outline" className="text-destructive">{campaign.state === 'sending' ? 'Cancel remaining sends' : 'Cancel campaign'}</Button>
+          </form>
+        )}
+        <CampaignLifecycleActions campaign={campaign} />
+      </div>
 
       <div>
         <h2 className="text-sm font-medium text-muted-foreground mb-2">Recipients</h2>

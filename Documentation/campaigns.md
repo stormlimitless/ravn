@@ -69,6 +69,13 @@ when it sees the state. Cancel from `sending` also fails every message still
 The campaign becomes `sent` when expansion is done and no message is left in
 `queued` or `sending`. The five-minute `ses.sync` job performs that check.
 
+Archiving a `draft`, `sent` or `cancelled` campaign sets `archivedAt` and hides
+it from the default campaigns list without touching its state or history; a
+`scheduled` or `sending` campaign must be cancelled first. Deleting a campaign
+removes the row (and its `CampaignRecipient`s) outright and is restricted to
+`draft` and `cancelled`, so a campaign that actually sent mail can never lose
+its record.
+
 ## Pacing
 
 Campaign sends must not exceed the SES account send rate, and transactional

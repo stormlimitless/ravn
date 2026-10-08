@@ -3,7 +3,7 @@ import { resetDatabase, testPrisma } from '../helpers/db'
 import { createCampaignFixture } from '../helpers/campaign'
 import { MemoryQueue } from '@/lib/queue/memory'
 import { createTemplate } from '@/lib/email/templates'
-import { cancelCampaign, createCampaign, getCampaign, listCampaigns, resolveCampaignContent, scheduleCampaign, updateCampaign } from '@/lib/campaigns/campaigns'
+import { archiveCampaign, cancelCampaign, createCampaign, deleteCampaign, getCampaign, listCampaigns, resolveCampaignContent, scheduleCampaign, unarchiveCampaign, updateCampaign } from '@/lib/campaigns/campaigns'
 
 let f: Awaited<ReturnType<typeof createCampaignFixture>>
 let queue: MemoryQueue
@@ -90,10 +90,55 @@ test('cancel rejects a sent campaign and leaves its queued message untouched', a
   expect((await testPrisma.message.findUniqueOrThrow({ where: { id: queued.id } })).state).toBe('queued')
 })
 
+test('archive hides a campaign from the default list and unarchive restores it', async () => {
+  const c = await createCampaign(f.orgId, f.userId, base())
+  await expect(listCampaigns(f.orgId)).resolves.toMatchObject({ items: [{ id: c.id }] })
+
+  const archived = await archiveCampaign(f.orgId, c.id)
+  expect(archived.archivedAt).not.toBeNull()
+  await expect(listCampaigns(f.orgId)).resolves.toMatchObject({ items: [] })
+  await expect(listCampaigns(f.orgId, { archived: true })).resolves.toMatchObject({ items: [{ id: c.id }] })
+  await expect(archiveCampaign(f.orgId, c.id)).rejects.toMatchObject({ code: 'invalid_state' })
+
+  const restored = await unarchiveCampaign(f.orgId, c.id)
+  expect(restored.archivedAt).toBeNull()
+  await expect(listCampaigns(f.orgId)).resolves.toMatchObject({ items: [{ id: c.id }] })
+  await expect(unarchiveCampaign(f.orgId, c.id)).rejects.toMatchObject({ code: 'invalid_state' })
+})
+
+test('archive rejects scheduled and sending campaigns', async () => {
+  const c = await createCampaign(f.orgId, f.userId, base())
+  await scheduleCampaign(f.orgId, c.id, new Date(), { queue })
+  await expect(archiveCampaign(f.orgId, c.id)).rejects.toMatchObject({ code: 'invalid_state' })
+  await testPrisma.campaign.update({ where: { id: c.id }, data: { state: 'sending' } })
+  await expect(archiveCampaign(f.orgId, c.id)).rejects.toMatchObject({ code: 'invalid_state' })
+})
+
+test('delete removes a draft or cancelled campaign but refuses sent or scheduled ones', async () => {
+  const draft = await createCampaign(f.orgId, f.userId, base())
+  await deleteCampaign(f.orgId, draft.id)
+  expect(await getCampaign(f.orgId, draft.id)).toBeNull()
+
+  const cancelled = await createCampaign(f.orgId, f.userId, base())
+  await scheduleCampaign(f.orgId, cancelled.id, new Date(), { queue })
+  await cancelCampaign(f.orgId, cancelled.id)
+  await deleteCampaign(f.orgId, cancelled.id)
+  expect(await getCampaign(f.orgId, cancelled.id)).toBeNull()
+
+  const sent = await createCampaign(f.orgId, f.userId, base())
+  await scheduleCampaign(f.orgId, sent.id, new Date(), { queue })
+  await testPrisma.campaign.update({ where: { id: sent.id }, data: { state: 'sent' } })
+  await expect(deleteCampaign(f.orgId, sent.id)).rejects.toMatchObject({ code: 'invalid_state' })
+  await expect(deleteCampaign(f.orgId, 'missing')).rejects.toMatchObject({ code: 'not_found' })
+})
+
 test('cross-org access is rejected as not_found', async () => {
   const c = await createCampaign(f.orgId, f.userId, base())
   const other = await createCampaignFixture({ slug: 'other2' })
   await expect(updateCampaign(other.orgId, c.id, { ...base(), listId: other.listId })).rejects.toMatchObject({ code: 'not_found' })
   await expect(scheduleCampaign(other.orgId, c.id, new Date(), { queue })).rejects.toMatchObject({ code: 'not_found' })
   await expect(cancelCampaign(other.orgId, c.id)).rejects.toMatchObject({ code: 'not_found' })
+  await expect(archiveCampaign(other.orgId, c.id)).rejects.toMatchObject({ code: 'not_found' })
+  await expect(unarchiveCampaign(other.orgId, c.id)).rejects.toMatchObject({ code: 'not_found' })
+  await expect(deleteCampaign(other.orgId, c.id)).rejects.toMatchObject({ code: 'not_found' })
 })

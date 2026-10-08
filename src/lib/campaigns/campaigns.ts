@@ -90,19 +90,53 @@ export async function getCampaign(organizationId: string, id: string): Promise<C
   return prisma.campaign.findFirst({ where: { id, organizationId } })
 }
 
-export async function listCampaigns(organizationId: string, opts: { cursor?: string; limit?: number } = {}) {
+export async function listCampaigns(
+  organizationId: string,
+  opts: { cursor?: string; limit?: number; state?: Campaign['state']; archived?: boolean } = {},
+) {
   const limit = Math.min(Math.max(opts.limit ?? 50, 1), 100)
+  const where = { organizationId, ...(opts.state ? { state: opts.state } : {}), archivedAt: opts.archived ? { not: null } : null }
   if (opts.cursor) {
-    const owned = await prisma.campaign.findFirst({ where: { id: opts.cursor, organizationId }, select: { id: true } })
+    const owned = await prisma.campaign.findFirst({ where: { id: opts.cursor, ...where }, select: { id: true } })
     if (!owned) return { items: [] as Campaign[], nextCursor: null }
   }
   const rows = await prisma.campaign.findMany({
-    where: { organizationId },
+    where,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: limit + 1,
     ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
   })
   return cursorPage(rows, limit)
+}
+
+export async function archiveCampaign(organizationId: string, id: string): Promise<Campaign> {
+  const result = await prisma.campaign.updateMany({
+    where: { id, organizationId, state: { in: ['draft', 'sent', 'cancelled'] }, archivedAt: null },
+    data: { archivedAt: new Date() },
+  })
+  if (result.count === 0) {
+    const existing = await getCampaign(organizationId, id)
+    if (!existing) throw new CampaignError('not_found', 'Campaign not found.')
+    throw new CampaignError('invalid_state', existing.archivedAt ? 'The campaign is already archived.' : 'Scheduled or sending campaigns cannot be archived.')
+  }
+  return prisma.campaign.findFirstOrThrow({ where: { id, organizationId } })
+}
+
+export async function unarchiveCampaign(organizationId: string, id: string): Promise<Campaign> {
+  const result = await prisma.campaign.updateMany({ where: { id, organizationId, archivedAt: { not: null } }, data: { archivedAt: null } })
+  if (result.count === 0) {
+    if (!(await getCampaign(organizationId, id))) throw new CampaignError('not_found', 'Campaign not found.')
+    throw new CampaignError('invalid_state', 'The campaign is not archived.')
+  }
+  return prisma.campaign.findFirstOrThrow({ where: { id, organizationId } })
+}
+
+export async function deleteCampaign(organizationId: string, id: string): Promise<void> {
+  const result = await prisma.campaign.deleteMany({ where: { id, organizationId, state: { in: ['draft', 'cancelled'] } } })
+  if (result.count === 0) {
+    if (!(await getCampaign(organizationId, id))) throw new CampaignError('not_found', 'Campaign not found.')
+    throw new CampaignError('invalid_state', 'Only draft or cancelled campaigns can be deleted.')
+  }
 }
 
 export async function resolveCampaignContent(organizationId: string, campaign: Campaign): Promise<CampaignContent> {

@@ -7,6 +7,7 @@ import { getCampaign } from '@/lib/campaigns/campaigns'
 import { CampaignEditor } from '../campaign-editor'
 import { editorData } from '../editor-data'
 import { CampaignReport } from '../report'
+import { CampaignLifecycleActions } from '../lifecycle-actions'
 
 export default async function CampaignPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ cursor?: string; error?: string }> }) {
   const { id } = await params
@@ -19,20 +20,24 @@ export default async function CampaignPage({ params, searchParams }: { params: P
     const data = await editorData(org.id, campaign.segmentId)
     return (
       <>
-        <PageHeader title={campaign.name} description="Draft" actions={<StateBadge value={campaign.state} />} />
+        <PageHeader title={campaign.name} description="Draft" actions={<div className="flex gap-2"><StateBadge value={campaign.state} />{campaign.archivedAt && <StateBadge value="archived" />}</div>} />
         {q.error && <Alert variant="destructive" className="mb-4"><AlertTitle>Could not send</AlertTitle><AlertDescription>{q.error}</AlertDescription></Alert>}
         <CampaignEditor
           mode="edit"
           initial={{ id: campaign.id, name: campaign.name, subject: campaign.subject, from: campaign.from, fromName: campaign.fromName ?? '', replyTo: campaign.replyTo ?? '', listId: campaign.listId, segmentId: campaign.segmentId ?? '', tagFilter: campaign.tagFilter ?? '', templateId: campaign.templateId ?? '', html: campaign.html ?? '', text: campaign.text ?? '' }}
           {...data}
         />
+        <div className="mt-6">
+          <CampaignLifecycleActions campaign={campaign} />
+        </div>
       </>
     )
   }
 
   return (
     <>
-      <PageHeader title={campaign.name} description={campaign.subject} actions={<StateBadge value={campaign.state} />} />
+      <PageHeader title={campaign.name} description={campaign.subject} actions={<div className="flex gap-2"><StateBadge value={campaign.state} />{campaign.archivedAt && <StateBadge value="archived" />}</div>} />
+      {q.error && <Alert variant="destructive" className="mb-4"><AlertTitle>Could not delete</AlertTitle><AlertDescription>{q.error}</AlertDescription></Alert>}
       <CampaignReport organizationId={org.id} campaign={campaign} cursor={q.cursor} />
     </>
   )

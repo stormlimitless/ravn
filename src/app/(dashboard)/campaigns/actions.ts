@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireOrg } from '@/lib/auth/current-user'
-import { CampaignError, CampaignInputSchema, cancelCampaign, createCampaign, getCampaign, resolveCampaignContent, scheduleCampaign, updateCampaign } from '@/lib/campaigns/campaigns'
+import { archiveCampaign, CampaignError, CampaignInputSchema, cancelCampaign, createCampaign, deleteCampaign, getCampaign, resolveCampaignContent, scheduleCampaign, unarchiveCampaign, updateCampaign } from '@/lib/campaigns/campaigns'
 import { campaignContext, ensureUnsubscribeLink } from '@/lib/campaigns/content'
 import { SAMPLE_CONTACT } from '@/lib/campaigns/sample'
 import { countAudience } from '@/lib/contacts/audience'
@@ -113,4 +113,42 @@ export async function cancelCampaignAction(formData: FormData) {
   }
   revalidatePath('/campaigns')
   revalidatePath(`/campaigns/${id}`)
+}
+
+export async function archiveCampaignAction(formData: FormData) {
+  const { org } = await requireOrg()
+  const id = String(formData.get('id'))
+  try {
+    await archiveCampaign(org.id, id)
+  } catch (err) {
+    if (!(err instanceof CampaignError)) throw err
+  }
+  revalidatePath('/campaigns')
+  revalidatePath(`/campaigns/${id}`)
+}
+
+export async function unarchiveCampaignAction(formData: FormData) {
+  const { org } = await requireOrg()
+  const id = String(formData.get('id'))
+  try {
+    await unarchiveCampaign(org.id, id)
+  } catch (err) {
+    if (!(err instanceof CampaignError)) throw err
+  }
+  revalidatePath('/campaigns')
+  revalidatePath(`/campaigns/${id}`)
+}
+
+export async function deleteCampaignAction(formData: FormData) {
+  const { org } = await requireOrg()
+  const id = String(formData.get('id'))
+  try {
+    await deleteCampaign(org.id, id)
+  } catch (err) {
+    if (!(err instanceof CampaignError)) throw err
+    revalidatePath(`/campaigns/${id}`)
+    redirect(`/campaigns/${id}?error=${encodeURIComponent(err.message)}`)
+  }
+  revalidatePath('/campaigns')
+  redirect('/campaigns')
 }
