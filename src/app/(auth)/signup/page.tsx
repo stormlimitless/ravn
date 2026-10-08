@@ -7,6 +7,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { isSignupAllowed } from '@/lib/auth/users'
 import { signupAction } from '../actions'
 
+// isSignupAllowed queries the database; DATABASE_URL isn't set during the Docker build's
+// static-generation pass, so this route must never be prerendered.
+export const dynamic = 'force-dynamic'
+
 const ERRORS: Record<string, string> = { invalid: 'Check the fields: password needs at least 10 characters.', email_taken: 'That email is already registered.', signup_disabled: 'Signup is disabled on this install.' }
 
 export default async function SignupPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
