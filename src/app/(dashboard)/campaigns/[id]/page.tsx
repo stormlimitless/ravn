@@ -5,7 +5,7 @@ import { StateBadge } from '@/components/state-badge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { requireOrg } from '@/lib/auth/current-user'
 import { countTargetedAudience, readSetup, resolveTargeting } from '@/lib/campaigns/audience-targeting'
-import { getCampaign, resolveCampaignContent } from '@/lib/campaigns/campaigns'
+import { getCampaign } from '@/lib/campaigns/campaigns'
 import { listFolders } from '@/lib/campaigns/folders'
 import { getListById } from '@/lib/contacts/lists'
 import { formErrorMessage } from '@/lib/form-errors'
@@ -43,8 +43,6 @@ export default async function CampaignPage({ params, searchParams }: { params: P
     // The recipient figure the checklist shows is the one the send uses: the live include/exclude count.
     const filter = await resolveTargeting(org.id, campaign, setup, { getSegment })
     const recipients = list ? await countTargetedAudience(filter) : 0
-    // A draft still linked to a template has no html of its own; the design editor opens on a copy.
-    const templateHtml = campaign.html === null && campaign.templateId ? await resolveCampaignContent(org.id, campaign).then((c) => c.html, () => null) : null
 
     return (
       <>
@@ -56,7 +54,6 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           recipients={recipients}
           data={data}
           section={isSectionId(q.section) ? q.section : null}
-          templateHtml={templateHtml}
           listName={list?.name ?? null}
           includeSegmentName={includeSegment?.name ?? null}
           excludeSegmentName={excludeSegment?.name ?? null}

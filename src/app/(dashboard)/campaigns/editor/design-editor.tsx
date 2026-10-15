@@ -1,9 +1,10 @@
 'use client'
 
 import { useMemo, useState, useTransition } from 'react'
-import { ChevronDown, Eye, Monitor, Plus, Redo2, Settings2, Smartphone, Sparkles, Undo2, Wand2 } from 'lucide-react'
+import Link from 'next/link'
+import { ChevronDown, ChevronLeft, Eye, Monitor, Plus, Redo2, Settings2, Smartphone, Sparkles, Undo2, Wand2 } from 'lucide-react'
 import { LivePreview } from '@/components/live-preview'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -128,8 +129,9 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
   const saveLabel = status.state === 'error' ? (status.message ?? 'Could not save') : SAVE_LABELS[status.state]
 
   return (
-    <div className="flex h-[80vh] min-h-150 flex-col overflow-hidden rounded-xl border bg-background">
+    <div className="flex h-dvh flex-col overflow-hidden bg-background">
       <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+        <Link href={`/campaigns/${campaignId}`} aria-label="Back to the campaign" className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}><ChevronLeft /></Link>
         <p className="truncate text-sm font-semibold">{name || 'Untitled campaign'}</p>
         <button type="button" disabled title="Needs an AI service ravn is not connected to." className="flex cursor-not-allowed items-center gap-1 rounded-full border px-2.5 py-1 text-xs text-muted-foreground">
           <Wand2 className="size-3.5" /> Help me design my email
