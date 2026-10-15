@@ -1,14 +1,38 @@
 import Link from 'next/link'
 import { Check, ChevronRight } from 'lucide-react'
-import { ProgressRing } from '@/components/progress-ring'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { sectionProgress, type GuideSection } from '@/lib/setup-guide'
 import { cn } from '@/lib/utils'
 
-function overviewHref(section: string): string {
-  return `/overview?guide=${section}`
+const RING = 40
+const RING_STROKE = 3
+const RING_RADIUS = (RING - RING_STROKE) / 2
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS
+
+function ProgressRing({ done, total }: { done: number; total: number }) {
+  const fraction = total === 0 ? 0 : done / total
+  return (
+    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: RING, height: RING }}>
+      {/* Rotated so the arc starts at twelve o'clock rather than three. */}
+      <svg width={RING} height={RING} viewBox={`0 0 ${RING} ${RING}`} className="-rotate-90" aria-hidden>
+        <circle cx={RING / 2} cy={RING / 2} r={RING_RADIUS} fill="none" strokeWidth={RING_STROKE} className="stroke-muted" />
+        <circle
+          cx={RING / 2}
+          cy={RING / 2}
+          r={RING_RADIUS}
+          fill="none"
+          strokeWidth={RING_STROKE}
+          strokeLinecap="round"
+          strokeDasharray={RING_LENGTH}
+          strokeDashoffset={RING_LENGTH * (1 - fraction)}
+          className="stroke-primary"
+        />
+      </svg>
+      <span className="absolute text-[11px] font-medium tabular-nums">{done}/{total}</span>
+    </span>
+  )
 }
 
 function Tick({ done }: { done: boolean }) {
@@ -19,7 +43,6 @@ function Tick({ done }: { done: boolean }) {
   )
 }
 
-/** The left rail: one row per section, the active one lifted into a card. */
 function SectionRail({ sections, active }: { sections: GuideSection[]; active: GuideSection }) {
   return (
     <nav aria-label="Setup guide sections" className="flex shrink-0 flex-col gap-1 sm:w-56">
@@ -30,7 +53,7 @@ function SectionRail({ sections, active }: { sections: GuideSection[]; active: G
         return (
           <Link
             key={section.id}
-            href={overviewHref(section.id)}
+            href={`/overview?guide=${section.id}`}
             aria-current={current ? 'page' : undefined}
             className={cn('flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm', current ? 'border bg-card font-medium shadow-sm' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}
           >

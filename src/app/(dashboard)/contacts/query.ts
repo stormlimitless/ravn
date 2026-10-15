@@ -15,7 +15,7 @@ export const STATUS_LABELS: Record<ContactStatus, string> = {
   complained: 'Complained',
 }
 
-/** How the contact got here, phrased the way Mailchimp labels its Source column. */
+/** Phrased the way Mailchimp labels its Source column. */
 export const SOURCE_LABELS: Record<ContactSource, string> = {
   import: 'List import from CSV',
   api: 'API',
@@ -61,7 +61,7 @@ export function parseQuery(raw: RawQuery): ContactQuery {
   }
 }
 
-/** What an untouched /contacts renders — also the shape loading.tsx has to assume. */
+/** What an untouched /contacts renders. */
 export const DEFAULT_QUERY = parseQuery({})
 
 function toParams(q: ContactQuery): URLSearchParams {
@@ -85,7 +85,7 @@ export function contactsHref(current: ContactQuery, patch: Partial<ContactQuery>
   return qs ? `/contacts?${qs}` : '/contacts'
 }
 
-/** The filters as a flat record, for consumers that build their own query string. */
-export function queryRecord(q: ContactQuery, patch: Partial<ContactQuery> = {}): Record<string, string> {
-  return Object.fromEntries(toParams({ ...q, ...patch, page: patch.page ?? 1 }))
+/** The filters as a flat record, for the hidden fields a GET form has to restate. */
+export function queryRecord(q: ContactQuery): Record<string, string> {
+  return Object.fromEntries(toParams({ ...q, page: 1 }))
 }

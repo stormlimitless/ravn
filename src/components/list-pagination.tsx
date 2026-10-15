@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, type LucideIcon } from 'lucide-react'
+import { QueryFields } from '@/components/query-fields'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -15,10 +16,6 @@ function PageLink({ href, label, icon: Icon, disabled }: { href: string; label: 
   )
 }
 
-/**
- * Mailchimp's list footer: a result count on the left, first/prev/next/last and a typable page
- * number on the right.
- */
 export function ListPagination({
   page,
   hrefFor,
@@ -27,9 +24,7 @@ export function ListPagination({
 }: {
   page: PageInfo
   hrefFor: (page: number) => string
-  /** Route the page-number form submits to. */
   action: string
-  /** Filters restated as hidden fields, since a GET submit replaces the query string wholesale. */
   fields: Record<string, string>
 }) {
   const from = page.total === 0 ? 0 : (page.page - 1) * page.perPage + 1
@@ -41,7 +36,7 @@ export function ListPagination({
         <PageLink href={hrefFor(1)} label="First page" icon={ChevronsLeft} disabled={page.page <= 1} />
         <PageLink href={hrefFor(page.page - 1)} label="Previous page" icon={ChevronLeft} disabled={page.page <= 1} />
         <form action={action} className="flex items-center gap-1.5">
-          {Object.entries(fields).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+          <QueryFields fields={fields} />
           <span>Page</span>
           <Input name="page" defaultValue={String(page.page)} aria-label="Page number" className="h-7 w-12 px-1 text-center text-xs tabular-nums" />
           <span>of <span className="tabular-nums">{page.pages}</span></span>

@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { CalendarDays, List, Search } from 'lucide-react'
 import { FilterSelect, type FilterOption } from '@/components/filter-select'
 import { PageHeader } from '@/components/page-header'
+import { QueryFields } from '@/components/query-fields'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,11 +15,11 @@ import { CampaignCalendar } from './campaign-calendar'
 import { CampaignList } from './campaign-list'
 import { folderRailData } from './folder-data'
 import { CreateFolderDialog, EditFolderDialog } from './folder-dialogs'
-import { QueryFields } from './query-fields'
 import {
   archivedOf,
   campaignsHref,
   parseQuery,
+  queryRecord,
   SORT_LABELS,
   STATE_LABELS,
   STATES,
@@ -97,7 +98,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
       {error && <Alert variant="destructive" className="mb-4"><AlertTitle>Error</AlertTitle><AlertDescription>{formErrorMessage(error)}</AlertDescription></Alert>}
       <Tabs query={query} />
       <form action="/campaigns" className="relative mb-3 max-w-sm">
-        <QueryFields query={query} except={['q']} />
+        <QueryFields fields={queryRecord(query)} except={['q']} />
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input name="q" type="search" defaultValue={query.q} placeholder="Search campaigns" aria-label="Search campaigns" className="h-9 rounded-full pl-9" />
       </form>
