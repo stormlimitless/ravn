@@ -87,7 +87,7 @@ export function imageRow(src: string, alt: string, { width = CONTAINER, height =
  * Two or three equal columns using the ghost-table pattern: Outlook reads the conditional tables,
  * every other client reflows the inline-block divs and stacks them on narrow screens.
  */
-export function columns(cells: string[], { padding = `0 ${GUTTER}px`, gap = 24, bg }: RowOptions & { gap?: number } = {}): string {
+export function columns(cells: string[], { padding = `0 ${GUTTER}px`, gap = 24, bg, className }: RowOptions & { gap?: number } = {}): string {
   const width = Math.floor((CONTENT - gap * (cells.length - 1)) / cells.length)
   const open = `<!--[if mso]><table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0"><tr><td width="${width}" valign="top"><![endif]-->`
   const between = `<!--[if mso]></td><td width="${gap}">&nbsp;</td><td width="${width}" valign="top"><![endif]-->`
@@ -95,7 +95,7 @@ export function columns(cells: string[], { padding = `0 ${GUTTER}px`, gap = 24, 
   const divs = cells
     .map((cell) => `<div class="col" style="display:inline-block;width:100%;max-width:${width}px;vertical-align:top;">${cell}</div>`)
     .join(`${between}<!--[if !mso]><!--><div class="gap" style="display:inline-block;width:${gap}px;">&nbsp;</div><!--<![endif]-->`)
-  return row(`${open}${divs}${close}`, { padding, bg, align: 'left' })
+  return row(`${open}${divs}${close}`, { padding, bg, className, align: 'left' })
 }
 
 /**

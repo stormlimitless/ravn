@@ -62,3 +62,33 @@ test('inlineToText reads the markup back as plain text', () => {
   expect(inlineToText('<ul><li>a</li><li>b</li></ul>')).toBe('a\nb')
   expect(inlineToText('a &amp; b &lt;c&gt;')).toBe('a & b <c>')
 })
+
+// A URL parser removes ASCII tab/newline/CR anywhere and leading C0 controls, so a scheme can be
+// split across them and reassembled by the browser. Found by an adversarial review of this file.
+test('a scheme split by control characters is still a scheme', () => {
+  const TAB = String.fromCharCode(9)
+  const LF = String.fromCharCode(10)
+  const CR = String.fromCharCode(13)
+  const NUL = String.fromCharCode(0)
+  expect(sanitizeInline('<a href="java' + TAB + 'script:alert(1)">x</a>')).toBe('x')
+  expect(sanitizeInline('<a href="java' + LF + 'script:alert(1)">x</a>')).toBe('x')
+  expect(sanitizeInline('<a href="java' + CR + 'script:alert(1)">x</a>')).toBe('x')
+  expect(sanitizeInline('<a href="javascript' + TAB + ':alert(1)">x</a>')).toBe('x')
+  expect(sanitizeInline('<a href="' + NUL + 'javascript:alert(1)">x</a>')).toBe('x')
+  expect(sanitizeInline('<a href="data' + TAB + ':text/html,x">x</a>')).toBe('x')
+})
+
+test('href is read only from a real href attribute', () => {
+  expect(sanitizeInline('<a data-href="https://x.test">y</a>')).toBe('y')
+})
+
+// A browser emits a container on Enter. Keeping it would put a <p> inside the <p> the renderer
+// writes, which closes it early and drops the rest of the text out of the block's styling.
+test('containers become line breaks, not nested blocks', () => {
+  expect(sanitizeInline('line one<div>line two</div>')).toBe('line one<br />line two')
+  expect(sanitizeInline('<p>one</p><p>two</p>')).toBe('one<br />two')
+  expect(sanitizeInline('<div>only</div>')).toBe('only')
+  // Chromium writes an empty line as <div><br></div>, which really is a blank line.
+  expect(sanitizeInline('one<div><br></div><div>two</div>')).toBe('one<br /><br />two')
+  expect(sanitizeInline('<b>bold</b><div>after</div>')).toBe('<b>bold</b><br />after')
+})

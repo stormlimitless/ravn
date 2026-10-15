@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { assetUrl, safeHref, safeSrc } from './design-urls'
-import { sanitizeInline } from './rich-text'
+import { escapeAttr, escapeHtml, sanitizeInline, textToInline } from './rich-text'
 import {
   button as emailButton,
   columns as emailColumns,
@@ -65,25 +65,15 @@ const COLUMN_CONTENT = 536
 
 // ---------------------------------------------------------------------------- escaping & URLs
 
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-function escapeAttr(s: string): string {
-  return escapeHtml(s).replace(/"/g, '&quot;')
-}
-
 /**
  * What a text block renders as: its sanitized inline markup when the canvas has produced any,
  * otherwise the escaped plain text that every document written before inline editing carries.
  */
 function richText(block: { html: string; text: string }): string {
-  return block.html || multiline(block.text)
+  return block.html || textToInline(block.text)
 }
 
-function multiline(s: string): string {
-  return escapeHtml(s).replace(/\r?\n/g, '<br />')
-}
+
 
 export { assetUrl, safeHref, safeSrc } from './design-urls'
 
@@ -507,8 +497,13 @@ function blockFragment(block: ColumnLeaf, ctx: Ctx): string {
       const style = inlineText(t, s.text[role], block, 14)
       return `<h${block.level} style="${style}">${richText(block)}</h${block.level}>`
     }
-    case 'paragraph':
-      return `<p style="${inlineText(t, s.text.p, block, 16)}">${richText(block)}</p>`
+    case 'paragraph': {
+      const body = richText(block)
+      // A list is block-level: inside a <p> it would close it and lose the paragraph's styling,
+      // so copy carrying one is wrapped in a <div> with the same inline style instead.
+      const tag = /<(?:ul|ol)\b/i.test(body) ? 'div' : 'p'
+      return `<${tag} style="${inlineText(t, s.text.p, block, 16)}">${body}</${tag}>`
+    }
     case 'button':
       return emailButton(t, escapeHtml(block.label), escapeAttr(block.href), { align: block.align ?? s.button.align, full: block.fullWidth || s.button.fullWidth })
     case 'image': {
@@ -529,7 +524,7 @@ function blockFragment(block: ColumnLeaf, ctx: Ctx): string {
       const src = block.thumbnailAssetId ? assetUrl(ctx.baseUrl, block.thumbnailAssetId) : block.thumbnailSrc || placeholderImage('▶  Play video', block.width, height)
       const img = emailImage(escapeAttr(src), escapeAttr(block.title), block.width, height)
       const thumb = block.href ? `<a href="${escapeAttr(block.href)}">${img}</a>` : img
-      const caption = block.href ? `<p style="${inlineText(t, s.text.p, { align: block.align ?? 'center', color: null }, 0)}">${emailLink(ctx.linkTheme, multiline(block.title), escapeAttr(block.href))}</p>` : ''
+      const caption = block.href ? `<p style="${inlineText(t, s.text.p, { align: block.align ?? 'center', color: null }, 0)}">${emailLink(ctx.linkTheme, textToInline(block.title), escapeAttr(block.href))}</p>` : ''
       return `${thumb}${caption}`
     }
     case 'code':
@@ -537,7 +532,7 @@ function blockFragment(block: ColumnLeaf, ctx: Ctx): string {
       // into the dashboard as markup — the canvas and the preview both sandbox it in an iframe.
       return block.html
     case 'survey': {
-      const intro = block.intro ? `<p style="${inlineText(t, s.text.p, { align: null, color: null }, 12)}">${multiline(block.intro)}</p>` : ''
+      const intro = block.intro ? `<p style="${inlineText(t, s.text.p, { align: null, color: null }, 12)}">${textToInline(block.intro)}</p>` : ''
       const cta = block.url ? emailButton(t, escapeHtml(block.label), escapeAttr(block.url), { align: s.button.align }) : ''
       return `${intro}${cta}`
     }
@@ -548,13 +543,16 @@ function columnsRow(block: ColumnsBlock, ctx: Ctx): string {
   const cells = block.columns.map((col) => col.blocks.map((leaf) => blockFragment(leaf, ctx)).join(''))
   // The catalog divides a fixed 536px of content between cells, so narrowing the email further
   // would overflow the Outlook ghost table; columns keep at least that much room.
-  const padding = `0 ${Math.max(0, Math.round((CONTAINER - Math.max(ctx.styles.email.contentWidth, COLUMN_CONTENT)) / 2))}px`
+  const gutter = Math.max(0, Math.round((CONTAINER - Math.max(ctx.styles.email.contentWidth, COLUMN_CONTENT)) / 2))
+  const layout = block.layout
+  const padding = `${layout?.paddingTop ?? 0}px ${gutter}px ${layout?.paddingBottom ?? 0}px`
+  const options = { padding, bg: layout?.background ?? undefined, className: hideClass(layout) }
   if (cells.length === 2 && block.ratio !== 'equal') {
     const reverse = block.ratio === 'wide-left'
     const [a, b] = cells
-    return row(mediaObject(reverse ? b : a, reverse ? a : b, { imageWidth: 180, reverse }), { padding })
+    return row(mediaObject(reverse ? b : a, reverse ? a : b, { imageWidth: 180, reverse }), options)
   }
-  return emailColumns(cells, { padding, gap: block.gap })
+  return emailColumns(cells, { ...options, gap: block.gap })
 }
 
 /** The row classes that carry a layout's visibility choice; see MEDIA in the catalog's blocks. */

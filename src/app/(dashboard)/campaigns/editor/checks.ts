@@ -29,7 +29,7 @@ export function designChecks(design: CampaignDesign, text: string): DesignCheck[
   const emptyLinks = all.filter((b) => (b.type === 'button' && !b.href) || (b.type === 'video' && !b.href) || (b.type === 'survey' && !b.url))
   if (emptyLinks.length > 0) checks.push({ id: 'links', severity: 'warn', title: `${emptyLinks.length} call${emptyLinks.length === 1 ? '' : 's'} to action with no link`, detail: 'A button, video or survey without a destination does nothing when it is clicked.' })
 
-  const hasText = all.some((b) => (b.type === 'heading' || b.type === 'paragraph') && b.text.trim() !== '')
+  const hasText = all.some((b) => (b.type === 'heading' || b.type === 'paragraph') && (b.html.trim() !== '' || b.text.trim() !== ''))
   if (images.length > 0 && !hasText) checks.push({ id: 'image-only', severity: 'warn', title: 'Image-only email', detail: 'Image-only emails score badly with spam filters and are unreadable with images off. Add some copy.' })
 
   if (!text.trim()) checks.push({ id: 'plaintext', severity: 'info', title: 'No plain-text alternative', detail: 'Without one the email goes out as HTML only. Some clients and filters prefer a text part.' })

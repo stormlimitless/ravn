@@ -33,12 +33,18 @@ export function reindexed(block: DesignBlock): DesignBlock {
   return { ...block, id: newBlockId() }
 }
 
+/** Only a top-level block is a row, so a layout cannot travel into a column with its block. */
+function forTarget(block: DesignBlock, target: DropTarget): DesignBlock {
+  return target.kind === 'column' && block.layout ? { ...block, layout: undefined } : block
+}
+
 export function insertBlock(blocks: DesignBlock[], block: DesignBlock, target: DropTarget): DesignBlock[] {
   if (!canDrop(target, block.type)) return blocks
-  if (target.kind === 'root') return spliced(blocks, target.index, block)
+  const moved = forTarget(block, target)
+  if (target.kind === 'root') return spliced(blocks, target.index, moved)
   return blocks.map((b) =>
     b.id === target.columnsId && b.type === 'columns'
-      ? { ...b, columns: b.columns.map((col, i) => (i === target.column ? { blocks: spliced(col.blocks, target.index, block as ColumnLeaf) } : col)) }
+      ? { ...b, columns: b.columns.map((col, i) => (i === target.column ? { blocks: spliced(col.blocks, target.index, moved as ColumnLeaf) } : col)) }
       : b
   )
 }

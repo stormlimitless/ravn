@@ -13,6 +13,7 @@ import { sanitizeInline, textToInline } from '@/lib/campaigns/rich-text'
  * (an undo, a template change, a block duplicated).
  */
 export function RichTextBlock({
+  id,
   html,
   text,
   placeholder,
@@ -20,6 +21,7 @@ export function RichTextBlock({
   onChange,
   onEditing,
 }: {
+  id: string
   html: string
   text: string
   placeholder: string
@@ -39,6 +41,7 @@ export function RichTextBlock({
   return (
     <div
       ref={ref}
+      data-block-text={id}
       contentEditable
       suppressContentEditableWarning
       role="textbox"
@@ -48,7 +51,10 @@ export function RichTextBlock({
       onFocus={() => onEditing(true)}
       onBlur={() => {
         onEditing(false)
-        onChange(sanitizeInline(ref.current?.innerHTML ?? ''))
+        const clean = sanitizeInline(ref.current?.innerHTML ?? '')
+        onChange(clean)
+        // The browser's markup is not always the stored markup; show what was actually kept.
+        if (ref.current && ref.current.innerHTML !== clean) ref.current.innerHTML = clean
       }}
       onInput={() => onChange(sanitizeInline(ref.current?.innerHTML ?? ''))}
       onPaste={(e) => {

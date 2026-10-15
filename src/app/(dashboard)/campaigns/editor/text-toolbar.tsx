@@ -15,28 +15,37 @@ import { safeHref } from '@/lib/campaigns/design-urls'
  * Clicking a button would otherwise blur the editable and drop the selection, so every control
  * suppresses mousedown and the range is restored before the command runs.
  */
-export function TextToolbar({ onCommand }: { onCommand: () => void }) {
+export function TextToolbar({ blockId, lists, onChange }: { blockId: string; lists: boolean; onChange: (html: string) => void }) {
   const saved = useRef<Range | null>(null)
   const [linking, setLinking] = useState(false)
   const [href, setHref] = useState('')
+
+  /** The editable this toolbar belongs to, found by id rather than inferred from focus. */
+  const editable = () => document.querySelector<HTMLElement>(`[data-block-text="${CSS.escape(blockId)}"]`)
 
   const remember = () => {
     const selection = window.getSelection()
     if (selection && selection.rangeCount > 0) saved.current = selection.getRangeAt(0).cloneRange()
   }
 
-  const restore = () => {
+  /** Put the caret back where it was, or into the editable if that range is gone or foreign. */
+  const restore = (el: HTMLElement) => {
     const range = saved.current
-    if (!range) return
+    if (!range || !el.contains(range.commonAncestorContainer)) {
+      el.focus()
+      return
+    }
     const selection = window.getSelection()
     selection?.removeAllRanges()
     selection?.addRange(range)
   }
 
   const run = (command: string, value?: string) => {
-    restore()
-    document.execCommand(command, false, value)
-    onCommand()
+    const el = editable()
+    if (!el) return
+    restore(el)
+    if (!document.execCommand(command, false, value)) return
+    onChange(el.innerHTML)
   }
 
   const btn = 'flex size-6 items-center justify-center rounded-md text-foreground/70 hover:bg-muted hover:text-foreground [&_svg]:size-3.5'
@@ -46,8 +55,9 @@ export function TextToolbar({ onCommand }: { onCommand: () => void }) {
       <button type="button" className={btn} aria-label="Bold" onClick={() => run('bold')}><Bold /></button>
       <button type="button" className={btn} aria-label="Italic" onClick={() => run('italic')}><Italic /></button>
       <button type="button" className={btn} aria-label="Underline" onClick={() => run('underline')}><Underline /></button>
-      <button type="button" className={btn} aria-label="Bulleted list" onClick={() => run('insertUnorderedList')}><List /></button>
-      <button type="button" className={btn} aria-label="Numbered list" onClick={() => run('insertOrderedList')}><ListOrdered /></button>
+      {/* A list cannot live inside the <h2> a heading renders as, so it is offered on copy only. */}
+      {lists && <button type="button" className={btn} aria-label="Bulleted list" onClick={() => run('insertUnorderedList')}><List /></button>}
+      {lists && <button type="button" className={btn} aria-label="Numbered list" onClick={() => run('insertOrderedList')}><ListOrdered /></button>}
       <button type="button" className={btn} aria-label="Remove link" onClick={() => run('unlink')}><Unlink /></button>
       {linking ? (
         <span className="flex items-center gap-1">
