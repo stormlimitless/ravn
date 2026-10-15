@@ -3,17 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
-import {
-  Home,
-  Megaphone,
-  Workflow,
-  Users,
-  FileText,
-  BarChart3,
-  Plug,
-  Settings,
-  ChevronDown,
-} from 'lucide-react'
+import { Home, Megaphone, Workflow, Users, Palette, BarChart3, Plug, Settings, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 type Link_ = { href: string; label: string }
@@ -31,13 +21,26 @@ const ENTRIES: Entry[] = [
     label: 'Audience',
     icon: Users,
     links: [
-      { href: '/contacts', label: 'Contacts' },
+      { href: '/audience', label: 'Audience dashboard' },
+      { href: '/contacts', label: 'All contacts' },
       { href: '/lists', label: 'Lists' },
       { href: '/segments', label: 'Segments' },
-      { href: '/suppressions', label: 'Suppressions' },
+      { href: '/audience/tags', label: 'Tags' },
+      { href: '/forms', label: 'Signup forms' },
+      { href: '/surveys', label: 'Surveys' },
+      { href: '/suppressions', label: 'Unsubscribed' },
     ],
   },
-  { type: 'link', href: '/templates', label: 'Templates', icon: FileText },
+  {
+    type: 'group',
+    label: 'Content',
+    icon: Palette,
+    links: [
+      { href: '/content', label: 'Content studio' },
+      { href: '/templates', label: 'Email templates' },
+      { href: '/brand-kit', label: 'Brand kit' },
+    ],
+  },
   {
     type: 'group',
     label: 'Analytics',
@@ -61,13 +64,22 @@ const ENTRIES: Entry[] = [
 
 const BOTTOM = { href: '/settings', label: 'Settings', icon: Settings }
 
-function isActive(pathname: string, href: string) {
-  return pathname.startsWith(href)
+const HREFS = [TOP.href, BOTTOM.href, ...ENTRIES.flatMap((e) => (e.type === 'link' ? [e.href] : e.links.map((l) => l.href)))]
+
+// /audience is a prefix of /audience/tags, so prefix matching alone would light up both.
+// Only the longest matching href wins.
+function activeHref(pathname: string): string | undefined {
+  let best: string | undefined
+  for (const href of HREFS) {
+    const hit = pathname === href || pathname.startsWith(`${href}/`)
+    if (hit && (!best || href.length > best.length)) best = href
+  }
+  return best
 }
 
 function NavLink({ href, label, icon: Icon, indent }: { href: string; label: string; icon?: React.ComponentType<{ className?: string }>; indent?: boolean }) {
   const pathname = usePathname()
-  const active = isActive(pathname, href)
+  const active = activeHref(pathname) === href
   return (
     <Link
       href={href}
@@ -86,24 +98,27 @@ function NavLink({ href, label, icon: Icon, indent }: { href: string; label: str
 
 function NavGroup({ entry }: { entry: Extract<Entry, { type: 'group' }> }) {
   const pathname = usePathname()
-  const hasActiveChild = entry.links.some((l) => isActive(pathname, l.href))
-  const [open, setOpen] = useState(hasActiveChild)
+  const active = activeHref(pathname)
+  const hasActiveChild = entry.links.some((l) => l.href === active)
+  // null = never toggled, so the group follows the route; once toggled it stays where you put it.
+  const [open, setOpen] = useState<boolean | null>(null)
+  const expanded = open ?? hasActiveChild
   const Icon = entry.icon
   return (
     <div>
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => setOpen(!expanded)}
         className={cn(
           'flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-muted',
-          hasActiveChild && !open ? 'font-medium text-foreground' : 'text-muted-foreground'
+          hasActiveChild && !expanded ? 'font-medium text-foreground' : 'text-muted-foreground'
         )}
       >
         <Icon className="size-4 shrink-0" />
         <span className="flex-1 text-left">{entry.label}</span>
-        <ChevronDown className={cn('size-3.5 shrink-0 transition-transform', open && 'rotate-180')} />
+        <ChevronDown className={cn('size-3.5 shrink-0 transition-transform', expanded && 'rotate-180')} />
       </button>
-      {open && (
+      {expanded && (
         <div className="mt-0.5 flex flex-col gap-0.5">
           {entry.links.map((l) => (
             <NavLink key={l.href} href={l.href} label={l.label} indent />

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { requireOrg } from '@/lib/auth/current-user'
 import { archiveCampaign, CampaignError, CampaignInputSchema, cancelCampaign, createCampaign, deleteCampaign, getCampaign, resolveCampaignContent, scheduleCampaign, unarchiveCampaign, updateCampaign } from '@/lib/campaigns/campaigns'
 import { campaignContext, ensureUnsubscribeLink } from '@/lib/campaigns/content'
+import { createFolder, deleteFolder, FolderError, moveCampaignsToFolder, renameFolder } from '@/lib/campaigns/folders'
 import { SAMPLE_CONTACT } from '@/lib/campaigns/sample'
 import { countAudience } from '@/lib/contacts/audience'
 import { getListById } from '@/lib/contacts/lists'
@@ -137,6 +138,70 @@ export async function unarchiveCampaignAction(formData: FormData) {
   }
   revalidatePath('/campaigns')
   revalidatePath(`/campaigns/${id}`)
+}
+
+const FolderName = z.string().trim().min(1, 'Enter a folder name').max(100, 'Use at most 100 characters')
+
+export async function createFolderAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { org } = await requireOrg()
+  const name = FolderName.safeParse(String(formData.get('name') ?? ''))
+  if (!name.success) return { error: name.error.issues[0].message }
+  try {
+    await createFolder(org.id, name.data)
+  } catch (err) {
+    if (!(err instanceof FolderError)) throw err
+    return { error: err.message }
+  }
+  revalidatePath('/campaigns')
+  return { ok: true }
+}
+
+export async function renameFolderAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { org } = await requireOrg()
+  const name = FolderName.safeParse(String(formData.get('name') ?? ''))
+  if (!name.success) return { error: name.error.issues[0].message }
+  try {
+    await renameFolder(org.id, String(formData.get('id') ?? ''), name.data)
+  } catch (err) {
+    if (!(err instanceof FolderError)) throw err
+    return { error: err.message }
+  }
+  revalidatePath('/campaigns')
+  return { ok: true }
+}
+
+export async function deleteFolderAction(formData: FormData) {
+  const { org } = await requireOrg()
+  let error: string | undefined
+  try {
+    await deleteFolder(org.id, String(formData.get('id') ?? ''))
+  } catch (err) {
+    if (!(err instanceof FolderError)) throw err
+    error = err.message
+  }
+  revalidatePath('/campaigns')
+  // The deleted folder was very likely the active filter, so drop back to the unfiltered list
+  // rather than leaving ?folder= pointing at something that no longer exists.
+  redirect(error ? `/campaigns?error=${encodeURIComponent(error)}` : '/campaigns')
+}
+
+export async function moveCampaignsAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { org } = await requireOrg()
+  const ids = formData.getAll('ids').map(String).filter(Boolean)
+  if (ids.length === 0) return { error: 'Select at least one campaign.' }
+  // The select submits '' for "unfiled"; moveCampaignsToFolder takes null for that.
+  const folderId = String(formData.get('folderId') ?? '') || null
+  let moved: number
+  try {
+    moved = await moveCampaignsToFolder(org.id, ids, folderId)
+  } catch (err) {
+    if (!(err instanceof FolderError)) throw err
+    return { error: err.message }
+  }
+  revalidatePath('/campaigns')
+  for (const id of ids) revalidatePath(`/campaigns/${id}`)
+  if (moved === 0) return { error: 'Those campaigns could not be found.' }
+  return { ok: true }
 }
 
 export async function deleteCampaignAction(formData: FormData) {

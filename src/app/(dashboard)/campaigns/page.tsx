@@ -1,83 +1,124 @@
 import Link from 'next/link'
-import { Megaphone } from 'lucide-react'
-import type { CampaignState } from '@prisma/client'
+import { CalendarDays, List, Search } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
-import { StateBadge } from '@/components/state-badge'
-import { EmptyState } from '@/components/empty-state'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Input } from '@/components/ui/input'
 import { requireOrg } from '@/lib/auth/current-user'
-import { listCampaigns } from '@/lib/campaigns/campaigns'
-import { EMPTY_STATS, getCampaignStats, percent } from '@/lib/campaigns/stats'
+import { CAMPAIGN_SORTS } from '@/lib/campaigns/campaigns'
 import { listLists } from '@/lib/contacts/lists'
-import { archiveCampaignAction, unarchiveCampaignAction } from './actions'
+import { formErrorMessage } from '@/lib/form-errors'
+import { cn } from '@/lib/utils'
+import { CampaignCalendar } from './campaign-calendar'
+import { CampaignList } from './campaign-list'
+import { folderRailData } from './folder-data'
+import { CreateFolderDialog, EditFolderDialog } from './folder-dialogs'
+import { FilterSelect, type FilterOption } from './list-filters'
+import { QueryFields } from './query-fields'
+import {
+  archivedOf,
+  campaignsHref,
+  parseQuery,
+  SORT_LABELS,
+  STATE_LABELS,
+  STATES,
+  stateOf,
+  TABS,
+  TYPE_LABELS,
+  TYPES,
+  type CampaignQuery,
+  type RawQuery,
+} from './query'
 
-const STATES: CampaignState[] = ['draft', 'scheduled', 'sending', 'sent', 'cancelled']
+const TAB_META = { list: { label: 'List', icon: List }, calendar: { label: 'Calendar', icon: CalendarDays } } as const
 
-export default async function CampaignsPage({ searchParams }: { searchParams: Promise<{ cursor?: string; state?: string; archived?: string }> }) {
+function Tabs({ query }: { query: CampaignQuery }) {
+  return (
+    <nav aria-label="Campaign views" className="mb-4 flex items-center gap-1 border-b">
+      {TABS.map((t) => {
+        const { label, icon: Icon } = TAB_META[t]
+        const active = query.tab === t
+        return (
+          <Link
+            key={t}
+            href={campaignsHref(query, { tab: t })}
+            aria-current={active ? 'page' : undefined}
+            className={cn('-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium', active ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
+          >
+            <Icon className="size-4" />
+            {label}
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
+
+export default async function CampaignsPage({ searchParams }: { searchParams: Promise<RawQuery> }) {
   const { org } = await requireOrg()
-  const q = await searchParams
-  const state = q.state && STATES.includes(q.state as CampaignState) ? (q.state as CampaignState) : undefined
-  const archived = q.archived === '1'
-  const [page, lists] = await Promise.all([listCampaigns(org.id, { cursor: q.cursor, limit: 50, state, archived }), listLists(org.id)])
-  const stats = await getCampaignStats(org.id, page.items.map((c) => c.id))
-  const listName = new Map(lists.map((l) => [l.id, l.name]))
-  const carry = { ...(state ? { state } : {}), ...(archived ? { archived: '1' } : {}) }
-  const nextHref = page.nextCursor ? `/campaigns?${new URLSearchParams({ ...carry, cursor: page.nextCursor })}` : null
+  const raw = await searchParams
+  const parsed = parseQuery(raw)
+  const error = typeof raw.error === 'string' ? raw.error : undefined
+  const [rail, lists] = await Promise.all([folderRailData(org.id, { state: stateOf(parsed), archived: archivedOf(parsed) }), listLists(org.id)])
+  // ?folder=unfiled is a real filter (folderId: null), not the absence of one. An id we do not
+  // recognise falls back to no filter instead of silently rendering an empty list.
+  const known = parsed.folder === '' || parsed.folder === 'unfiled' || rail.folders.some((f) => f.id === parsed.folder)
+  const query: CampaignQuery = known ? parsed : { ...parsed, folder: '' }
+  const selectedFolder = rail.folders.find((f) => f.id === query.folder)
+
+  const type: FilterOption[] = [
+    { value: '', label: 'All', href: campaignsHref(query, { type: '' }) },
+    ...TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t], href: campaignsHref(query, { type: t }) })),
+  ]
+  const status: FilterOption[] = [
+    { value: '', label: 'All', href: campaignsHref(query, { status: '' }) },
+    ...STATES.map((s) => ({ value: s, label: STATE_LABELS[s], href: campaignsHref(query, { status: s }) })),
+    { value: 'archived', label: 'Archived', href: campaignsHref(query, { status: 'archived' }) },
+  ]
+  const folder: FilterOption[] = [
+    { value: '', label: 'All', href: campaignsHref(query, { folder: '' }) },
+    { value: 'unfiled', label: `Unfiled (${rail.unfiled})`, href: campaignsHref(query, { folder: 'unfiled' }) },
+    ...rail.folders.map((f) => ({ value: f.id, label: `${f.name} (${f.count})`, href: campaignsHref(query, { folder: f.id }) })),
+  ]
+  const sort: FilterOption[] = CAMPAIGN_SORTS.map((s) => ({ value: s, label: SORT_LABELS[s], href: campaignsHref(query, { sort: s }) }))
+  const filtered = Boolean(query.q || query.status || query.type || query.folder) || query.sort !== 'edited'
 
   return (
     <>
-      <PageHeader title="Campaigns" description="One email to everyone on a list, paced to your SES send rate." actions={<Link href="/campaigns/new"><Button>New campaign</Button></Link>} />
-      <form className="flex flex-wrap items-center gap-2 mb-4">
-        <Select name="state" defaultValue={state ?? ''}>
-          <SelectTrigger><SelectValue placeholder="Any state" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="">Any state</SelectItem>
-            {STATES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <label className="flex items-center gap-2 text-sm px-2">
-          <Checkbox name="archived" value="1" defaultChecked={archived} />
-          Archived only
-        </label>
-        <Button type="submit" variant="outline">Filter</Button>
+      <PageHeader
+        title="All campaigns"
+        actions={
+          <div className="flex gap-2">
+            <Link href="/overview"><Button variant="outline">View analytics</Button></Link>
+            <Link href="/campaigns/new"><Button>Create</Button></Link>
+          </div>
+        }
+      />
+      {error && <Alert variant="destructive" className="mb-4"><AlertTitle>Error</AlertTitle><AlertDescription>{formErrorMessage(error)}</AlertDescription></Alert>}
+      <Tabs query={query} />
+      <form action="/campaigns" className="relative mb-3 max-w-sm">
+        <QueryFields query={query} except={['q']} />
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input name="q" type="search" defaultValue={query.q} placeholder="Search campaigns" aria-label="Search campaigns" className="h-9 rounded-full pl-9" />
       </form>
-      {page.items.length === 0 ? (
-        <EmptyState icon={Megaphone} title={archived ? 'No archived campaigns.' : 'No campaigns match.'} />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <FilterSelect prefix="Type" value={query.type} options={type} />
+        <FilterSelect prefix="Status" value={query.status} options={status} />
+        <FilterSelect prefix="Folder" value={query.folder} options={folder} />
+        {/* EditFolderDialog's trigger only shows on hover of its group, which is the wrapper here. */}
+        <span className="group flex items-center">
+          <CreateFolderDialog />
+          {selectedFolder && <EditFolderDialog folder={{ id: selectedFolder.id, name: selectedFolder.name }} />}
+        </span>
+        {filtered && <Link href={campaignsHref(query, { q: '', status: '', type: '', folder: '', sort: 'edited' })} className="px-1 text-sm text-muted-foreground hover:text-foreground hover:underline">Clear</Link>}
+        {/* Sort is meaningless on the calendar, where the grid decides the order. */}
+        {query.tab === 'list' && <FilterSelect prefix="Sort" value={query.sort} options={sort} className="ml-auto" />}
+      </div>
+      {query.tab === 'calendar' ? (
+        <CampaignCalendar orgId={org.id} query={query} />
       ) : (
-        <Table>
-          <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>State</TableHead><TableHead>List</TableHead><TableHead>Recipients</TableHead><TableHead>Delivered</TableHead><TableHead>Opened</TableHead><TableHead>Bounced</TableHead><TableHead>When</TableHead><TableHead /></TableRow></TableHeader>
-          <TableBody>
-            {page.items.map((c) => {
-              const s = stats.get(c.id) ?? EMPTY_STATS
-              const when = c.completedAt ?? c.startedAt ?? c.scheduledAt ?? c.createdAt
-              const canArchive = !c.archivedAt && (c.state === 'draft' || c.state === 'sent' || c.state === 'cancelled')
-              return (
-                <TableRow key={c.id}>
-                  <TableCell><Link className="underline" href={`/campaigns/${c.id}`}>{c.name}</Link><div className="text-xs text-muted-foreground">{c.subject}</div></TableCell>
-                  <TableCell className="flex gap-1"><StateBadge value={c.state} />{c.archivedAt && <StateBadge value="archived" />}</TableCell>
-                  <TableCell>{listName.get(c.listId) ?? '—'}</TableCell>
-                  <TableCell className="tabular-nums">{c.recipientCount}</TableCell>
-                  <TableCell className="tabular-nums">{s.delivered} <span className="text-xs text-muted-foreground">{percent(s.delivered, s.sent)}</span></TableCell>
-                  <TableCell className="tabular-nums">{s.opened} <span className="text-xs text-muted-foreground">{percent(s.opened, s.sent)}</span></TableCell>
-                  <TableCell className="tabular-nums">{s.bounced} <span className="text-xs text-muted-foreground">{percent(s.bounced, s.sent)}</span></TableCell>
-                  <TableCell className="text-xs">{when.toLocaleString()}</TableCell>
-                  <TableCell className="text-right">
-                    {c.archivedAt ? (
-                      <form action={unarchiveCampaignAction}><input type="hidden" name="id" value={c.id} /><Button size="sm" variant="ghost" type="submit">Unarchive</Button></form>
-                    ) : (
-                      canArchive && <form action={archiveCampaignAction}><input type="hidden" name="id" value={c.id} /><Button size="sm" variant="ghost" type="submit">Archive</Button></form>
-                    )}
-                  </TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table>
+        <CampaignList orgId={org.id} query={query} folders={rail.folders.map((f) => ({ id: f.id, name: f.name }))} lists={lists.map((l) => ({ id: l.id, name: l.name }))} />
       )}
-      {nextHref && <div className="mt-4"><Link href={nextHref}><Button variant="outline">Next page</Button></Link></div>}
     </>
   )
 }
