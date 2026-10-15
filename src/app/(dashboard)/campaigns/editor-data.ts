@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/db/prisma'
 import { listLists } from '@/lib/contacts/lists'
+import { listTags } from '@/lib/contacts/tags'
 import { getSegment, listSegments } from '@/lib/segments/segments'
 
 export const STARTER_HTML = `<!doctype html>
@@ -31,5 +32,38 @@ export async function editorData(organizationId: string, selectedSegmentId?: str
     segments: segmentOptions,
     templates: templates.flatMap((t) => (t.currentVersion ? [{ id: t.id, name: t.name, html: t.currentVersion.html, text: t.currentVersion.text }] : [])),
     identities: identities.map((i) => i.value),
+  }
+}
+
+export type SetupOption = { id: string; name: string }
+export type SetupData = {
+  lists: Array<SetupOption & { subscribed: number }>
+  tags: Array<{ name: string; count: number }>
+  segments: SetupOption[]
+  senderAddresses: string[]
+  senderDomains: string[]
+}
+
+// Everything the sectioned checklist offers in its selects. Tags and segments are fetched once for
+// both the "Send to" and the "Do not send to" dropdowns, which draw from the same two groups.
+export async function setupData(organizationId: string, selectedSegmentIds: Array<string | null>): Promise<SetupData> {
+  const [lists, tags, segments, identities] = await Promise.all([
+    listLists(organizationId),
+    listTags(organizationId),
+    listSegments(organizationId, { limit: 100 }),
+    prisma.sendingIdentity.findMany({ where: { organizationId, status: 'verified' }, select: { type: true, value: true }, orderBy: { value: 'asc' } }),
+  ])
+  const segmentOptions = segments.items.map((s) => ({ id: s.id, name: s.name }))
+  for (const id of selectedSegmentIds) {
+    if (!id || segmentOptions.some((s) => s.id === id)) continue
+    const selected = await getSegment(organizationId, id)
+    if (selected) segmentOptions.push({ id: selected.id, name: selected.name })
+  }
+  return {
+    lists: lists.map((l) => ({ id: l.id, name: l.name, subscribed: l.subscribed })),
+    tags,
+    segments: segmentOptions,
+    senderAddresses: identities.flatMap((i) => (i.type === 'email' ? [i.value] : [])),
+    senderDomains: identities.flatMap((i) => (i.type === 'domain' ? [i.value] : [])),
   }
 }

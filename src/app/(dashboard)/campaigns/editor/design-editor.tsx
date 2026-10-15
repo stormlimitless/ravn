@@ -1,0 +1,284 @@
+'use client'
+
+import { useMemo, useState, useTransition } from 'react'
+import { ChevronDown, Eye, Monitor, Plus, Redo2, Settings2, Smartphone, Sparkles, Undo2, Wand2 } from 'lucide-react'
+import { LivePreview } from '@/components/live-preview'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { designFromHtml, renderDesign, type CampaignDesign, type DesignBlock } from '@/lib/campaigns/design'
+import { previewContext } from '@/lib/campaigns/sample'
+import { saveAsTemplateAction } from '../[id]/actions'
+import { TestEmailForm } from '../[id]/test-email-form'
+import { saveAndExitDesignAction, templateHtmlAction } from './actions'
+import { AddPanel } from './add-panel'
+import { duplicateBlock, insertBlock, moveBlock, nudgeBlock, removeBlock, updateBlock, type DropTarget } from './block-ops'
+import { Canvas, type DragPayload } from './canvas'
+import type { EditorResources } from './editor-resources'
+import { Inspector } from './inspector'
+import { OptimizePanel } from './optimize-panel'
+import { StylesPanel } from './styles-panel'
+import { useDesignEditor } from './use-design-editor'
+
+type Props = {
+  campaignId: string
+  name: string
+  subject: string
+  initialDesign: CampaignDesign
+  initialText: string
+  resources: EditorResources
+  templates: Array<{ id: string; name: string }>
+  /** True when the document was derived from the stored html rather than read from `design`. */
+  migrated: boolean
+}
+
+const RAIL = [
+  { id: 'add', label: 'Add', icon: Plus },
+  { id: 'styles', label: 'Styles', icon: Settings2 },
+  { id: 'optimize', label: 'Optimize', icon: Sparkles },
+] as const
+
+type PanelId = (typeof RAIL)[number]['id']
+
+const SAVE_LABELS: Record<string, string> = { clean: 'All changes saved', pending: 'Unsaved changes', saving: 'Saving…', saved: 'Changes saved' }
+
+export function DesignEditor({ campaignId, name, subject, initialDesign, initialText, resources, templates, migrated }: Props) {
+  const editor = useDesignEditor(campaignId, initialDesign, initialText, migrated)
+  const [panel, setPanel] = useState<PanelId>('add')
+  const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [drag, setDrag] = useState<DragPayload | null>(null)
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [dialog, setDialog] = useState<'preview' | 'test' | 'template' | 'change-template' | null>(null)
+  const [templateError, setTemplateError] = useState<string | null>(null)
+  const [pendingTemplate, startTemplate] = useTransition()
+
+  const { design, text, status } = editor
+  // The same render the save action performs, so Preview and "Save as a template" show the email
+  // that would actually be stored.
+  const html = useMemo(() => renderDesign(design, { baseUrl: resources.baseUrl }), [design, resources.baseUrl])
+  const previewData = useMemo(() => previewContext({ name, subject }), [name, subject])
+  const selected = useMemo(() => {
+    if (!selectedId) return null
+    const top = design.blocks.find((b) => b.id === selectedId)
+    if (top) return top
+    for (const block of design.blocks) {
+      if (block.type !== 'columns') continue
+      const leaf = block.columns.flatMap((c) => c.blocks).find((b) => b.id === selectedId)
+      if (leaf) return leaf as DesignBlock
+    }
+    return null
+  }, [design.blocks, selectedId])
+
+  const endDrag = () => {
+    setDrag(null)
+    setDropTarget(null)
+  }
+
+  const handlers = {
+    selectedId,
+    drag,
+    dropTarget,
+    onSelect: setSelectedId,
+    onDragStart: setDrag,
+    onDragEnd: endDrag,
+    onDropTarget: setDropTarget,
+    onDrop: (target: DropTarget) => {
+      if (drag?.kind === 'new') {
+        editor.setBlocks(insertBlock(design.blocks, drag.block, target))
+        setSelectedId(drag.block.id)
+      } else if (drag?.kind === 'move') {
+        editor.setBlocks(moveBlock(design.blocks, drag.id, target))
+      }
+      endDrag()
+    },
+    onNudge: (id: string, delta: -1 | 1) => editor.setBlocks(nudgeBlock(design.blocks, id, delta)),
+    onDuplicate: (id: string) => {
+      const next = duplicateBlock(design.blocks, id)
+      editor.setBlocks(next.blocks)
+      setSelectedId(next.id)
+    },
+    onRemove: (id: string) => {
+      editor.setBlocks(removeBlock(design.blocks, id))
+      setSelectedId(null)
+    },
+  }
+
+  const append = (block: DesignBlock) => {
+    editor.setBlocks(insertBlock(design.blocks, block, { kind: 'root', index: design.blocks.length }))
+    setSelectedId(block.id)
+  }
+
+  const changeTemplate = (templateId: string) => {
+    setTemplateError(null)
+    startTemplate(async () => {
+      const result = await templateHtmlAction(templateId)
+      if ('error' in result) {
+        setTemplateError(result.error)
+        return
+      }
+      editor.replaceDesign(designFromHtml(result.html))
+      setSelectedId(null)
+      setDialog(null)
+    })
+  }
+
+  const saveLabel = status.state === 'error' ? (status.message ?? 'Could not save') : SAVE_LABELS[status.state]
+
+  return (
+    <div className="flex h-[80vh] min-h-150 flex-col overflow-hidden rounded-xl border bg-background">
+      <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+        <p className="truncate text-sm font-semibold">{name || 'Untitled campaign'}</p>
+        <button type="button" disabled title="Needs an AI service ravn is not connected to." className="flex cursor-not-allowed items-center gap-1 rounded-full border px-2.5 py-1 text-xs text-muted-foreground">
+          <Wand2 className="size-3.5" /> Help me design my email
+        </button>
+        <div className="ml-auto flex items-center gap-1.5">
+          <span className={`mr-1 text-xs ${status.state === 'error' ? 'text-destructive' : 'text-muted-foreground'}`} role="status">{saveLabel}</span>
+          <Button type="button" size="icon-sm" variant="ghost" aria-label="Undo" disabled={!editor.canUndo} onClick={editor.undo}><Undo2 /></Button>
+          <Button type="button" size="icon-sm" variant="ghost" aria-label="Redo" disabled={!editor.canRedo} onClick={editor.redo}><Redo2 /></Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setDialog('preview')}><Eye /> Preview</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setDialog('test')}>Send test</Button>
+          <form action={saveAndExitDesignAction} className="relative flex">
+            <input type="hidden" name="id" value={campaignId} />
+            <input type="hidden" name="design" value={JSON.stringify(design)} />
+            <input type="hidden" name="text" value={text} />
+            <Button type="submit" size="sm" className="rounded-r-none">Save and exit</Button>
+            <Button type="button" size="sm" aria-label="More save options" className="rounded-l-none border-l border-primary-foreground/20 px-1.5" onClick={() => setMenuOpen((v) => !v)}><ChevronDown /></Button>
+            {menuOpen && (
+              <div className="absolute top-full right-0 z-30 mt-1 w-56 rounded-lg bg-popover p-1 text-sm shadow-md ring-1 ring-foreground/10">
+                <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenuOpen(false); setDialog('template') }}>Save as a template</button>
+                <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenuOpen(false); setDialog('change-template') }}>Change template</button>
+              </div>
+            )}
+          </form>
+        </div>
+      </header>
+
+      {migrated && (
+        <p className="border-b bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground">
+          This campaign was built before the visual editor. Its content has been brought across and is being saved as an editable design — nothing is lost.
+        </p>
+      )}
+
+      <div className="flex min-h-0 flex-1">
+        <nav className="flex w-14 shrink-0 flex-col items-center gap-1 border-r py-2" aria-label="Editor panels">
+          {RAIL.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={panel === item.id && !selected}
+              onClick={() => {
+                setPanel(item.id)
+                setSelectedId(null)
+              }}
+              className={`flex w-12 flex-col items-center gap-0.5 rounded-lg py-2 text-[10px] font-medium transition-colors ${panel === item.id && !selected ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60'}`}
+            >
+              <item.icon className="size-4" />
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        <aside className="w-80 shrink-0 overflow-y-auto border-r p-3">
+          {selected ? (
+            <Inspector
+              block={selected}
+              resources={resources}
+              onPatch={(patch) => editor.setBlocks(updateBlock(design.blocks, selected.id, patch))}
+              onDuplicate={() => handlers.onDuplicate(selected.id)}
+              onRemove={() => handlers.onRemove(selected.id)}
+              onClose={() => setSelectedId(null)}
+            />
+          ) : panel === 'add' ? (
+            <AddPanel onDragStart={setDrag} onDragEnd={endDrag} onAppend={append} />
+          ) : panel === 'styles' ? (
+            <StylesPanel styles={design.styles} brandColors={resources.brandColors} brandFonts={resources.brandFonts} onChange={editor.setStyles} />
+          ) : (
+            <OptimizePanel design={design} text={text} onTextChange={editor.setText} />
+          )}
+        </aside>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-center justify-center gap-1 border-b py-1.5">
+            {(['desktop', 'mobile'] as const).map((d) => {
+              const Icon = d === 'desktop' ? Monitor : Smartphone
+              return (
+                <button key={d} type="button" aria-pressed={device === d} onClick={() => setDevice(d)} className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium ${device === d ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60'}`}>
+                  <Icon className="size-3.5" /> {d === 'desktop' ? 'Desktop' : 'Mobile'}
+                </button>
+              )
+            })}
+          </div>
+          <Canvas design={design} width={device === 'desktop' ? 600 : 375} h={handlers} />
+        </div>
+      </div>
+
+      <Dialog open={dialog === 'preview'} onOpenChange={(open) => setDialog(open ? 'preview' : null)}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Preview</DialogTitle>
+            <DialogDescription>The rendered email with sample contact data substituted.</DialogDescription>
+          </DialogHeader>
+          <LivePreview subject={subject} html={html} text={text || null} data={previewData} height={460} />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dialog === 'test'} onOpenChange={(open) => setDialog(open ? 'test' : null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Send a test email</DialogTitle>
+            <DialogDescription>Tests use the draft as it is saved, so save first if you have just made a change.</DialogDescription>
+          </DialogHeader>
+          <TestEmailForm campaignId={campaignId} />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dialog === 'template'} onOpenChange={(open) => setDialog(open ? 'template' : null)}>
+        <DialogContent>
+          <form action={saveAsTemplateAction} className="space-y-4">
+            <input type="hidden" name="id" value={campaignId} />
+            <input type="hidden" name="html" value={html} />
+            <input type="hidden" name="text" value={text} />
+            <DialogHeader>
+              <DialogTitle>Save as a template</DialogTitle>
+              <DialogDescription>Reuse this design in future campaigns. The rendered design is copied; the campaign keeps its own content.</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-1">
+              <Label htmlFor="templateName">Template name</Label>
+              <Input id="templateName" name="name" defaultValue={name} required />
+            </div>
+            <DialogFooter>
+              <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+              <Button type="submit">Save template</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dialog === 'change-template'} onOpenChange={(open) => setDialog(open ? 'change-template' : null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Change template</DialogTitle>
+            <DialogDescription>Replaces everything in the canvas with the template&apos;s markup, kept as one editable Code block.</DialogDescription>
+          </DialogHeader>
+          {templates.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No saved templates yet.</p>
+          ) : (
+            <ul className="max-h-72 space-y-1 overflow-auto">
+              {templates.map((t) => (
+                <li key={t.id}>
+                  <button type="button" disabled={pendingTemplate} onClick={() => changeTemplate(t.id)} className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50">
+                    {t.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {templateError && <p className="text-sm text-destructive">{templateError}</p>}
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
