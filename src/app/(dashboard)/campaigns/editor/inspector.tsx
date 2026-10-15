@@ -73,6 +73,10 @@ const ASSET_WARNING = 'Content Studio files are served from an authenticated URL
  * Mailchimp's Layout panel: the row around the block, not the block itself. Only a top-level block
  * is a row — inside a column there is nothing to give a background or padding to.
  */
+const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
+
+const clampPad = (value: string) => Math.min(200, Math.max(0, Math.trunc(Number(value) || 0)))
+
 function LayoutSection({ layout, brandColors, onChange }: { layout: BlockLayout | undefined; brandColors: string[]; onChange: (next: BlockLayout) => void }) {
   const current: BlockLayout = layout ?? { background: null, paddingTop: 0, paddingBottom: 0, hiddenOn: null }
   const background = current.background ?? '#ffffff'
@@ -82,7 +86,9 @@ function LayoutSection({ layout, brandColors, onChange }: { layout: BlockLayout 
       <Field label="Background">
         <div className="flex items-center gap-1.5">
           <input type="color" aria-label="Layout background" value={background} onChange={(e) => onChange({ ...current, background: e.target.value })} className="size-7 cursor-pointer rounded border bg-transparent p-0.5" />
-          <Input value={current.background ?? ''} placeholder="Inherit" aria-label="Layout background hex" onChange={(e) => onChange({ ...current, background: e.target.value || null })} className="h-7 w-24 font-mono text-xs" />
+          {/* Only a value the document would keep: anything else is dropped on save, and the
+              canvas would have been showing a colour the email never gets. */}
+          <Input value={current.background ?? ''} placeholder="Inherit" aria-label="Layout background hex" onChange={(e) => onChange({ ...current, background: HEX.test(e.target.value) ? e.target.value : null })} className="h-7 w-24 font-mono text-xs" />
           {current.background && <Button type="button" size="sm" variant="ghost" onClick={() => onChange({ ...current, background: null })}>Clear</Button>}
         </div>
       </Field>
@@ -94,8 +100,8 @@ function LayoutSection({ layout, brandColors, onChange }: { layout: BlockLayout 
         </div>
       )}
       <div className="grid grid-cols-2 gap-2">
-        <Field label="Padding top"><Input type="number" min={0} max={200} value={current.paddingTop} aria-label="Padding top" onChange={(e) => onChange({ ...current, paddingTop: Number(e.target.value) || 0 })} className="h-7" /></Field>
-        <Field label="Padding bottom"><Input type="number" min={0} max={200} value={current.paddingBottom} aria-label="Padding bottom" onChange={(e) => onChange({ ...current, paddingBottom: Number(e.target.value) || 0 })} className="h-7" /></Field>
+        <Field label="Padding top"><Input type="number" min={0} max={200} value={current.paddingTop} aria-label="Padding top" onChange={(e) => onChange({ ...current, paddingTop: clampPad(e.target.value) })} className="h-7" /></Field>
+        <Field label="Padding bottom"><Input type="number" min={0} max={200} value={current.paddingBottom} aria-label="Padding bottom" onChange={(e) => onChange({ ...current, paddingBottom: clampPad(e.target.value) })} className="h-7" /></Field>
       </div>
       <Field label="Visibility">
         <Select
@@ -257,7 +263,7 @@ export function Inspector({ block, resources, topLevel, onPatch, onDuplicate, on
         </>
       )}
 
-      {topLevel && <LayoutSection layout={block.layout} brandColors={resources.brandColors} onChange={(layout) => onPatch({ layout } as Partial<DesignBlock>)} />}
+      {topLevel && block.type !== 'divider' && block.type !== 'spacer' && <LayoutSection layout={block.layout} brandColors={resources.brandColors} onChange={(layout) => onPatch({ layout } as Partial<DesignBlock>)} />}
 
       {block.type === 'columns' && (
         <>

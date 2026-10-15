@@ -115,7 +115,7 @@ function DropZone({ target, design, h, inline }: { target: DropTarget; design: C
   )
 }
 
-function Toolbar({ id, h, canUp, canDown, text }: { id: string; h: Handlers; canUp: boolean; canDown: boolean; text: boolean }) {
+function Toolbar({ id, h, canUp, canDown, text, isParagraph }: { id: string; h: Handlers; canUp: boolean; canDown: boolean; text: boolean; isParagraph: boolean }) {
   const btn = 'flex size-6 items-center justify-center rounded-md text-foreground/70 hover:bg-muted hover:text-foreground disabled:opacity-30 [&_svg]:size-3.5'
   // Clear of the block, not overlapping it: the text underneath has to stay clickable.
   return (
@@ -123,7 +123,7 @@ function Toolbar({ id, h, canUp, canDown, text }: { id: string; h: Handlers; can
       <span className="flex size-6 cursor-grab items-center justify-center text-muted-foreground [&_svg]:size-3.5"><GripVertical /></span>
       {text && (
         <>
-          <TextToolbar onCommand={() => h.onText(id, document.activeElement instanceof HTMLElement ? document.activeElement.innerHTML : '')} />
+          <TextToolbar blockId={id} lists={isParagraph} onChange={(html) => h.onText(id, html)} />
           <span className="mx-0.5 h-4 w-px bg-border" />
         </>
       )}
@@ -141,6 +141,7 @@ function LeafPreview({ block, styles, h }: { block: ColumnLeaf; styles: DesignSt
       const role = `h${block.level}` as TextRole
       return (
         <RichTextBlock
+          id={block.id}
           html={block.html}
           text={block.text}
           placeholder="Heading"
@@ -153,6 +154,7 @@ function LeafPreview({ block, styles, h }: { block: ColumnLeaf; styles: DesignSt
     case 'paragraph':
       return (
         <RichTextBlock
+          id={block.id}
           html={block.html}
           text={block.text}
           placeholder="Write something here."
@@ -280,7 +282,7 @@ function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; 
           Hidden on {block.layout?.hiddenOn}
         </span>
       )}
-      {selected && <Toolbar id={block.id} h={h} canUp={canUp} canDown={canDown} text={block.type === 'heading' || block.type === 'paragraph'} />}
+      {selected && <Toolbar id={block.id} h={h} canUp={canUp} canDown={canDown} text={block.type === 'heading' || block.type === 'paragraph'} isParagraph={block.type === 'paragraph'} />}
       {block.type === 'divider' ? (
         <div style={{ padding: `${styles.divider.spacing}px 0` }}><div style={{ height: 1, background: styles.divider.color }} /></div>
       ) : block.type === 'spacer' ? (

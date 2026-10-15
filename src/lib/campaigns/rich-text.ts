@@ -14,25 +14,33 @@ import { safeHref } from './design-urls'
 const MAX_LENGTH = 20_000
 
 /** Mapped to their shorter equivalents on the way in, so the output has one spelling of each. */
-const ALIASES: Record<string, string> = { strong: 'b', em: 'i', ins: 'u', div: 'p' }
+const ALIASES: Record<string, string> = { strong: 'b', em: 'i', ins: 'u' }
 
 const INLINE = new Set(['b', 'i', 'u', 'a'])
-const BLOCK = new Set(['p', 'ul', 'ol', 'li'])
+const LIST = new Set(['ul', 'ol', 'li'])
 const VOID = new Set(['br'])
 
-const ALLOWED = new Set([...INLINE, ...BLOCK, ...VOID])
+/**
+ * A block's markup is interpolated inside the `<p>` or `<h2>` the renderer writes, and a `<p>`
+ * inside a `<p>` closes it — the rest of the text would escape the styling. Browsers emit a
+ * container on Enter (Chromium a `<div>`, others a `<p>`), so those become the line break the
+ * author meant instead.
+ */
+const BREAKS = new Set(['p', 'div'])
+
+const ALLOWED = new Set([...INLINE, ...LIST, ...VOID, ...BREAKS])
 
 export function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-function escapeAttr(s: string): string {
+export function escapeAttr(s: string): string {
   return escapeHtml(s).replace(/"/g, '&quot;')
 }
 
 /** Only `href`, only on `a`, and only after `safeHref` has had its say. */
 function hrefOf(attrs: string): string | null {
-  const match = /\bhref\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(attrs)
+  const match = /(?:^|\s)href\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(attrs)
   if (!match) return null
   const raw = match[2] ?? match[3] ?? match[4] ?? ''
   const href = safeHref(decodeEntities(raw))
@@ -76,6 +84,11 @@ export function sanitizeInline(value: unknown): string {
       if (!closing) out += '<br />'
       continue
     }
+    if (BREAKS.has(name)) {
+      // Opening one starts a line; the first one is already on a line, and two in a row is one.
+      if (!closing && out !== '' && !out.endsWith('<br />')) out += '<br />'
+      continue
+    }
     if (closing) {
       // Unbalanced closers are dropped rather than closing something they did not open.
       const at = open.lastIndexOf(name)
@@ -96,6 +109,7 @@ export function sanitizeInline(value: unknown): string {
   text(input.slice(last))
   for (let i = open.length - 1; i >= 0; i--) out += `</${open[i]}>`
 
+  out = out.replace(/(?:<br \/>)+$/, '')
   // Markup with no words in it is not worth storing and would render as an empty block.
   return out.replace(/<[^>]*>/g, '').trim() === '' ? '' : out
 }

@@ -8,12 +8,13 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { designFromHtml, renderDesign, type CampaignDesign, type DesignBlock } from '@/lib/campaigns/design'
+import { inlineToText } from '@/lib/campaigns/rich-text'
 import { previewContext } from '@/lib/campaigns/sample'
 import { saveAsTemplateAction } from '../[id]/actions'
 import { TestEmailForm } from '../[id]/test-email-form'
 import { saveAndExitDesignAction, templateHtmlAction } from './actions'
 import { AddPanel } from './add-panel'
-import { duplicateBlock, insertBlock, moveBlock, nudgeBlock, removeBlock, updateBlock, type DropTarget } from './block-ops'
+import { duplicateBlock, findBlock, insertBlock, moveBlock, nudgeBlock, removeBlock, updateBlock, type DropTarget } from './block-ops'
 import { Canvas, type DragPayload } from './canvas'
 import type { EditorResources } from './editor-resources'
 import { Inspector } from './inspector'
@@ -87,7 +88,15 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
     selectedId,
     editingId,
     onEditing: setEditingId,
-    onText: (id: string, html: string) => editor.setBlocks(updateBlock(design.blocks, id, { html } as Partial<DesignBlock>)),
+    // `text` is the plain reading and the fallback when there is no markup, so it has to follow:
+    // otherwise clearing a block on the canvas would ship the old copy the fallback still holds.
+    onText: (id: string, html: string) => {
+      // Blur re-commits what the last keystroke already stored; without this that is a no-op
+      // history entry, and every one of them clears the redo stack.
+      const current = findBlock(design.blocks, id)
+      if (current && 'html' in current && current.html === html) return
+      editor.setBlocks(updateBlock(design.blocks, id, { html, text: inlineToText(html) } as Partial<DesignBlock>))
+    },
     drag,
     dropTarget,
     onSelect: setSelectedId,

@@ -368,3 +368,22 @@ test('layout values are clamped and a hostile one is discarded, not fatal', () =
   expect(a.layout).toEqual({ background: null, paddingTop: 200, paddingBottom: 0, hiddenOn: null })
   expect(b.layout).toBeUndefined()
 })
+
+test('control characters cannot smuggle a scheme into any href or src', () => {
+  const TAB = String.fromCharCode(9)
+  const NUL = String.fromCharCode(0)
+  expect(safeHref('java' + TAB + 'script:alert(1)')).toBe('')
+  expect(safeHref(NUL + 'javascript:alert(1)')).toBe('')
+  expect(safeSrc('java' + TAB + 'script:alert(1)')).toBe('')
+  expect(safeSrc('data' + TAB + ':text/html,x')).toBe('')
+  // The characters are stripped, not merely detected, so what is stored is what was vetted.
+  expect(safeHref('https://ok.test/' + TAB + 'a')).toBe('https://ok.test/a')
+  expect(safeHref('{{unsubscribeUrl}}')).toBe('{{unsubscribeUrl}}')
+})
+
+test('copy carrying a list is wrapped in a div, since a list closes a paragraph', () => {
+  const withList = renderDesign(design([{ id: 'p1', type: 'paragraph', text: '', html: '<ul><li>a</li><li>b</li></ul>', align: null, color: null }]))
+  expect(withList).toMatch(/<div style="[^"]*"><ul><li>a<\/li><li>b<\/li><\/ul><\/div>/)
+  const plain = renderDesign(design([{ id: 'p2', type: 'paragraph', text: '', html: '<b>just copy</b>', align: null, color: null }]))
+  expect(plain).toMatch(/<p style="[^"]*"><b>just copy<\/b><\/p>/)
+})
