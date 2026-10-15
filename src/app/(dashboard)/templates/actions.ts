@@ -5,6 +5,9 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireOrg } from '@/lib/auth/current-user'
 import { createTemplate, deleteTemplate, getTemplate, SLUG_PATTERN, TemplateError, updateTemplate } from '@/lib/email/templates'
+import { getCatalogTemplate, renderCatalogHtml } from '@/lib/email/catalog'
+import { loadBrandTheme } from '@/lib/email/catalog/brand-kit'
+import { uniqueTemplateSlug } from '@/lib/email/catalog/saved'
 import { createMessage, SendError } from '@/lib/email/send'
 import { getQueue } from '@/lib/queue/queue'
 
@@ -65,6 +68,65 @@ export async function deleteTemplateAction(formData: FormData) {
   await deleteTemplate(org.id, String(formData.get('slug')))
   revalidatePath('/templates')
   redirect('/templates')
+}
+
+export async function deleteTemplatesAction(formData: FormData) {
+  const { org } = await requireOrg()
+  const slugs = formData.getAll('slugs').map(String).filter(Boolean)
+  for (const slug of slugs) await deleteTemplate(org.id, slug)
+  revalidatePath('/templates')
+  // Staying on the list keeps the search and page the user was on.
+  redirect(formData.get('back') ? String(formData.get('back')) : '/templates')
+}
+
+function fail(to: string, message: string): never {
+  redirect(`${to}${to.includes('?') ? '&' : '?'}error=${encodeURIComponent(message)}`)
+}
+
+/**
+ * Clones one of the built-in catalog templates into the org. The slug is derived from the name and
+ * de-duplicated first, so picking the same stock template twice is an ordinary success rather than
+ * a `slug_taken` error.
+ */
+export async function createFromCatalogAction(formData: FormData) {
+  const { org } = await requireOrg()
+  const back = String(formData.get('back') || '/templates/new')
+  const entry = getCatalogTemplate(String(formData.get('catalogId') ?? ''))
+  if (!entry) fail(back, 'That template is no longer available.')
+
+  let overrides = null
+  if (formData.get('brand') === '1') {
+    const brand = await loadBrandTheme(org.id)
+    if (brand.applied) overrides = brand.overrides
+  }
+  const html = renderCatalogHtml(entry.id, overrides) ?? entry.html
+  const slug = await uniqueTemplateSlug(org.id, entry.name)
+  try {
+    await createTemplate(org.id, { slug, name: entry.name, subject: entry.subject, html, text: entry.text, sampleData: entry.sampleData })
+  } catch (err) {
+    if (err instanceof TemplateError) fail(back, 'The template could not be created. Try again.')
+    throw err
+  }
+  revalidatePath('/templates')
+  redirect(`/templates/${slug}`)
+}
+
+export async function duplicateTemplateAction(formData: FormData) {
+  const { org } = await requireOrg()
+  const back = String(formData.get('back') || '/templates')
+  const source = await getTemplate(org.id, String(formData.get('slug') ?? ''))
+  if (!source) fail(back, 'That template no longer exists.')
+  const v = source.currentVersion
+  const name = `${source.name} (copy)`.slice(0, 100)
+  const slug = await uniqueTemplateSlug(org.id, name)
+  try {
+    await createTemplate(org.id, { slug, name, subject: v.subject, html: v.html, text: v.text, sampleData: (v.sampleData as Record<string, unknown> | null) ?? null })
+  } catch (err) {
+    if (err instanceof TemplateError) fail(back, 'The copy could not be created. Try again.')
+    throw err
+  }
+  revalidatePath('/templates')
+  redirect(`/templates/${slug}`)
 }
 
 export async function sendTestAction(_prev: FormState, formData: FormData): Promise<FormState> {
