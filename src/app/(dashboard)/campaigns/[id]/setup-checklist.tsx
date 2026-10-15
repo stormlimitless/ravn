@@ -9,12 +9,11 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { MERGE_TAGS, stripSetup, type CampaignSetup } from '@/lib/campaigns/audience-targeting'
+import { MERGE_TAGS, type CampaignSetup } from '@/lib/campaigns/audience-targeting'
 import { previewContext } from '@/lib/campaigns/sample'
 import type { SetupData } from '../editor-data'
 import { CampaignLifecycleActions } from '../lifecycle-actions'
 import { saveFromSectionAction, saveSubjectSectionAction, saveToSectionAction, sendCampaignAction } from './actions'
-import { ContentSection } from './content-section'
 import { ScheduleForm } from './schedule-form'
 import { SECTION_EDIT_LABELS, SECTION_LABELS, SECTION_PROMPTS, sectionComplete, sendBlocker, type CampaignSnapshot, type SectionId } from './sections'
 import { TestEmailForm } from './test-email-form'
@@ -25,7 +24,6 @@ type Props = {
   recipients: number
   data: SetupData
   section: SectionId | null
-  templateHtml: string | null
   listName: string | null
   includeSegmentName: string | null
   excludeSegmentName: string | null
@@ -63,6 +61,7 @@ function SectionCard({
   summary,
   expanded,
   campaignId,
+  editHref,
   children,
 }: {
   id: SectionId
@@ -70,7 +69,9 @@ function SectionCard({
   summary: React.ReactNode
   expanded: boolean
   campaignId: string
-  children: React.ReactNode
+  /** Set when the step is edited on a page of its own rather than by expanding in place. */
+  editHref?: string
+  children?: React.ReactNode
 }) {
   return (
     <Card>
@@ -80,11 +81,11 @@ function SectionCard({
           <p className="font-medium">{SECTION_LABELS[id]}</p>
           <div className="mt-0.5 text-sm text-muted-foreground">{summary}</div>
         </div>
-        <Link href={expanded ? `/campaigns/${campaignId}` : `/campaigns/${campaignId}?section=${id}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-          {expanded ? 'Close' : SECTION_EDIT_LABELS[id]}
+        <Link href={editHref ?? (expanded ? `/campaigns/${campaignId}` : `/campaigns/${campaignId}?section=${id}`)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          {!editHref && expanded ? 'Close' : SECTION_EDIT_LABELS[id]}
         </Link>
       </CardContent>
-      {expanded && (
+      {!editHref && expanded && (
         <CardContent className="border-t pt-4">
           <p className="mb-4 text-sm text-muted-foreground">{SECTION_PROMPTS[id]}</p>
           {children}
@@ -103,7 +104,7 @@ function SaveRow({ campaignId }: { campaignId: string }) {
   )
 }
 
-export function SetupChecklist({ campaign, setup, recipients, data, section, templateHtml, listName, includeSegmentName, excludeSegmentName }: Props) {
+export function SetupChecklist({ campaign, setup, recipients, data, section, listName, includeSegmentName, excludeSegmentName }: Props) {
   const snapshot: CampaignSnapshot = {
     state: campaign.state,
     listId: campaign.listId,
@@ -295,6 +296,7 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, tem
         complete={complete('content')}
         expanded={section === 'content'}
         campaignId={campaign.id}
+        editHref={`/campaigns/${campaign.id}/design`}
         summary={
           campaign.templateId
             ? 'Drawn from a template · editing the design copies it onto this campaign'
@@ -302,9 +304,7 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, tem
               ? `Designed · ${campaign.text ? 'a plain-text alternative will be included' : 'no plain-text alternative'}`
               : 'Nothing designed yet'
         }
-      >
-        <ContentSection campaignId={campaign.id} name={campaign.name} subject={campaign.subject} html={stripSetup(campaign.html ?? templateHtml ?? '')} text={campaign.text ?? ''} />
-      </SectionCard>
+      />
     </div>
   )
 
@@ -328,8 +328,7 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, tem
 
       <h2 className="mb-4 text-lg font-medium">{ready ? 'Your email is ready to send!' : 'Finish these steps to send your email'}</h2>
 
-      {/* The design editor needs the full width, and carries its own preview and test-send. */}
-      {ready && section !== 'content' ? (
+      {ready ? (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           {checklist}
           <div className="space-y-4">
