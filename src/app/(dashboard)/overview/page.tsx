@@ -1,11 +1,19 @@
 import Link from 'next/link'
-import { BarChart3 } from 'lucide-react'
+import { BarChart3, Mail, Upload, Workflow, type LucideIcon } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { EmptyState } from '@/components/empty-state'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { requireOrg } from '@/lib/auth/current-user'
+import { DEFAULT_SECTION, getSetupGuide, guideComplete } from '@/lib/setup-guide'
 import { getOverviewStats, type Counts } from '@/lib/stats'
 import { SentChart } from './sent-chart'
+import { SetupGuide } from './setup-guide'
+
+const QUICK_ACTIONS: Array<{ href: string; label: string; icon: LucideIcon }> = [
+  { href: '/campaigns/new', label: 'Create email', icon: Mail },
+  { href: '/contacts/import', label: 'Import contacts', icon: Upload },
+  { href: '/automations/new', label: 'Create an automation', icon: Workflow },
+]
 
 function Stat({ label, value, sub }: { label: string; value: number | string; sub?: string }) {
   return (
@@ -31,25 +39,42 @@ function StatRow({ counts, label }: { counts: Counts; label: string }) {
   )
 }
 
-export default async function OverviewPage() {
-  const { org } = await requireOrg()
+export default async function OverviewPage({ searchParams }: { searchParams: Promise<{ guide?: string | string[] }> }) {
+  const { org, user } = await requireOrg()
   const stats = await getOverviewStats(org.id)
-  const setupDone = stats.setup.awsConnected && stats.setup.identityVerified && stats.setup.eventsConfirmed
+  const sections = await getSetupGuide(org.id, stats.setup)
+  const raw = (await searchParams).guide
+  const wanted = Array.isArray(raw) ? raw[0] : raw
+  // An unknown ?guide= falls back to the first section rather than rendering nothing.
+  const active = sections.find((s) => s.id === wanted) ?? sections.find((s) => s.id === DEFAULT_SECTION) ?? sections[0]
   const hasSent = stats.perDay.some((d) => d.sent > 0)
+  const firstName = user.name.split(' ')[0]
+
   return (
     <>
       <PageHeader title="Overview" />
-      {!setupDone && (
-        <Card className="mb-6">
-          <CardHeader><CardTitle>Finish setup</CardTitle><CardDescription>Three steps before ravn can send and track email.</CardDescription></CardHeader>
-          <CardContent className="grid md:grid-cols-3 gap-3 text-sm">
-            <Link href="/settings" className="rounded border p-3 hover:bg-muted">{stats.setup.awsConnected ? '✓' : '1.'} Connect AWS credentials</Link>
-            <Link href="/ses" className="rounded border p-3 hover:bg-muted">{stats.setup.identityVerified ? '✓' : '2.'} Verify a sending domain</Link>
-            <Link href="/ses" className="rounded border p-3 hover:bg-muted">{stats.setup.eventsConfirmed ? '✓' : '3.'} Enable event publishing</Link>
-          </CardContent>
-        </Card>
-      )}
       <div className="space-y-8">
+        {!guideComplete(sections) && (
+          <div>
+            <p className="mb-4 text-base">
+              <span className="font-semibold">Welcome, {firstName}!</span> <span className="text-muted-foreground">Let’s work through your setup guide.</span>
+            </p>
+            <SetupGuide sections={sections} active={active} />
+          </div>
+        )}
+
+        <div>
+          <h2 className="mb-2 text-sm font-medium text-muted-foreground">Quick actions</h2>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {QUICK_ACTIONS.map(({ href, label, icon: Icon }) => (
+              <Link key={href} href={href} className="flex items-center justify-center gap-2 rounded-lg border bg-card px-4 py-3 text-sm font-medium shadow-sm hover:bg-muted">
+                <Icon className="size-4 text-muted-foreground" />
+                {label}
+              </Link>
+            ))}
+          </div>
+        </div>
+
         <StatRow counts={stats.last7} label="Last 7 days" />
         <StatRow counts={stats.last30} label="Last 30 days" />
         <div>
