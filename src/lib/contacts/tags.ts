@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { prisma } from '@/lib/db/prisma'
+import { MAX_TAGS } from './contacts'
 
 export type TagWithCount = { name: string; count: number }
 
@@ -37,8 +38,10 @@ export async function listTags(organizationId: string, limit?: number): Promise<
 }
 
 /**
- * Adds one tag to many contacts. Removing before appending keeps the array free of duplicates for
- * contacts that already carry it, the same trick `renameTag` uses.
+ * Removing before appending keeps the array free of duplicates for contacts that already carry the
+ * tag, the same trick `renameTag` uses. The cardinality check keeps this path inside the same
+ * ceiling `ContactInputSchema` puts on the API and the CSV importer: a contact already at the limit
+ * is skipped rather than failing the whole batch, so the returned count is rows actually tagged.
  */
 export async function tagContacts(organizationId: string, ids: string[], name: string): Promise<number> {
   const tag = tagName(name)
@@ -46,7 +49,9 @@ export async function tagContacts(organizationId: string, ids: string[], name: s
   return prisma.$executeRaw`
     UPDATE "Contact"
     SET tags = array_append(array_remove(tags, ${tag}), ${tag}), "updatedAt" = now() AT TIME ZONE 'UTC'
-    WHERE "organizationId" = ${organizationId} AND id = ANY(${ids}::text[])
+    WHERE "organizationId" = ${organizationId}
+      AND id = ANY(${ids}::text[])
+      AND (coalesce(array_length(tags, 1), 0) < ${MAX_TAGS} OR tags @> ARRAY[${tag}]::text[])
   `
 }
 

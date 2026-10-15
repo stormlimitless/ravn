@@ -7,11 +7,12 @@ import { Input } from '@/components/ui/input'
 import { getAsset, listAssetFolders, listAssets, PER_PAGE, SORTS, type AssetPage, type FolderWithCount } from '@/lib/content/assets'
 import { prisma } from '@/lib/db/prisma'
 import { cn } from '@/lib/utils'
+import { SelectAllRows, SelectionProvider, SelectRow } from '@/components/selection'
 import { QueryFields } from './chrome'
 import { ManageFoldersDialog, RenameAssetDialog } from './dialogs'
 import { HrefSelect, type HrefOption } from './href-select'
 import { contentHref, DEFAULT_QUERY, folderIdOf, KIND_LABELS, KINDS, SORT_LABELS, type ContentQuery } from './query'
-import { AssetSelection, BulkAssetToolbar, SelectAllAssets, SelectAsset } from './selection'
+import { BulkAssetToolbar } from './selection'
 
 /** Mailchimp's own style: lower-case unit, one decimal. */
 function humanSize(bytes: number): string {
@@ -58,7 +59,7 @@ function AssetRows({ items, uploaders, selectable }: { items: Asset[]; uploaders
     <ul className="divide-y rounded-lg border">
       {items.map((a) => (
         <li key={a.id} className="group flex items-center gap-3 px-3 py-2.5">
-          {selectable && <SelectAsset id={a.id} label={a.name} />}
+          {selectable && <SelectRow id={a.id} label={a.name} />}
           <Thumb asset={a} className="size-10" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">{a.name}</p>
@@ -77,7 +78,7 @@ function AssetCards({ items, selectable }: { items: Asset[]; selectable: boolean
       {items.map((a) => (
         <li key={a.id} className="group">
           <div className="relative overflow-hidden rounded-lg border bg-muted/40">
-            {selectable && <div className="absolute top-2 left-2 z-10 rounded-sm bg-background/90 p-0.5"><SelectAsset id={a.id} label={a.name} /></div>}
+            {selectable && <div className="absolute top-2 left-2 z-10 rounded-sm bg-background/90 p-0.5"><SelectRow id={a.id} label={a.name} /></div>}
             <Thumb asset={a} className="aspect-square w-full rounded-none border-0" />
           </div>
           <div className="mt-1.5 flex items-start gap-1">
@@ -199,7 +200,7 @@ export async function Results({ orgId, query: raw }: { orgId: string; query: Con
   return (
     <>
       <ToolbarRow query={query} folders={folders} />
-      <AssetSelection>
+      <SelectionProvider rows={ids}>
         <BulkAssetToolbar folders={folders.map((f) => ({ id: f.id, name: f.name }))} />
         {page.items.length === 0 ? (
           <EmptyState icon={ImageIcon} title={query.q ? `No files match “${query.q}”.` : 'No files yet. Upload one to get started.'} />
@@ -207,14 +208,14 @@ export async function Results({ orgId, query: raw }: { orgId: string; query: Con
           <>
             {query.view === 'list' && (
               <label className="mb-2 flex w-fit items-center gap-2 px-3 text-xs text-muted-foreground">
-                <SelectAllAssets ids={ids} />
+                <SelectAllRows label="file" />
                 Select all on this page
               </label>
             )}
             {query.view === 'list' ? <AssetRows items={page.items} uploaders={uploaders} selectable /> : <AssetCards items={page.items} selectable />}
           </>
         )}
-      </AssetSelection>
+      </SelectionProvider>
       <Footer query={query} page={page} perOptions={options(query, folders).per} />
     </>
   )

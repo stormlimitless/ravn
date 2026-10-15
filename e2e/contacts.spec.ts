@@ -48,9 +48,26 @@ test('select contacts, tag them in bulk, then delete them', async ({ page }) => 
   await expect(page.getByText('1 selected')).toBeHidden()
 
   await page.getByLabel('Select every contact on this page').click()
-  await page.getByRole('button', { name: 'Delete' }).click()
-  await page.getByRole('button', { name: 'Delete', exact: true }).last().click()
+  await page.getByRole('button', { name: 'Unsubscribe' }).click()
+  // Scoped to the table: "Unsubscribed" is also a sidebar link.
+  await expect(page.locator('tbody').getByText('unsubscribed')).toBeVisible()
+
+  await page.getByLabel('Select every contact on this page').click()
+  await page.getByRole('button', { name: 'Delete selected contacts' }).click()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(page.getByText(`No contacts match “${prefix}”.`)).toBeVisible()
+})
+
+// Paging and filtering are soft navigations that keep the selection provider mounted. Without a
+// reset, a selection made here would stay armed — and deletable — while other rows are on screen.
+test('navigating to a different row set drops the selection', async ({ page }) => {
+  await page.goto('/contacts')
+  await page.getByLabel('Select every contact on this page').click()
+  await expect(page.getByText(/\d+ selected/)).toBeVisible()
+
+  await page.getByRole('link', { name: 'vip' }).first().click()
+  await expect(page).toHaveURL(/tag=vip/)
+  await expect(page.getByText(/\d+ selected/)).toBeHidden()
 })
 
 test('filters are shareable, and a search that matches nothing says so', async ({ page }) => {

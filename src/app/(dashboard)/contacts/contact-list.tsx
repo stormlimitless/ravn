@@ -7,8 +7,9 @@ import { StateBadge } from '@/components/state-badge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { SelectAllRows, SelectionProvider, SelectRow } from '@/components/selection'
 import { listContactPage } from '@/lib/contacts/contacts'
-import { BulkContactToolbar, ContactSelection, SelectAllContacts, SelectContact } from './contact-selection'
+import { BulkContactToolbar } from './contact-selection'
 import { contactsHref, queryRecord, SOURCE_LABELS, type ContactQuery } from './query'
 
 /** Keep in sync with loading.tsx. */
@@ -48,12 +49,12 @@ export async function ContactList({ orgId, query }: { orgId: string; query: Cont
 
   return (
     <>
-      <ContactSelection>
+      <SelectionProvider rows={page.items.map((c) => c.id)}>
         <BulkContactToolbar />
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-8"><SelectAllContacts ids={page.items.map((c) => c.id)} /></TableHead>
+              <TableHead className="w-8"><SelectAllRows label="contact" /></TableHead>
               <TableHead>Email address</TableHead>
               <TableHead>Name</TableHead>
               <TableHead>Status</TableHead>
@@ -68,7 +69,7 @@ export async function ContactList({ orgId, query }: { orgId: string; query: Cont
               const name = [c.firstName, c.lastName].filter(Boolean).join(' ')
               return (
                 <TableRow key={c.id}>
-                  <TableCell><SelectContact id={c.id} label={c.email} /></TableCell>
+                  <TableCell><SelectRow id={c.id} label={c.email} /></TableCell>
                   <TableCell><Link href={`/contacts/${c.id}`} className="font-medium hover:underline">{c.email}</Link></TableCell>
                   <TableCell>{name || <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell><StateBadge value={c.status} /></TableCell>
@@ -92,7 +93,7 @@ export async function ContactList({ orgId, query }: { orgId: string; query: Cont
             })}
           </TableBody>
         </Table>
-      </ContactSelection>
+      </SelectionProvider>
       <ListPagination page={page} hrefFor={(p) => contactsHref(query, { page: p })} action="/contacts" fields={queryRecord(query)} />
     </>
   )

@@ -1,91 +1,62 @@
 'use client'
 
-import { createContext, useActionState, useContext, useMemo, useState } from 'react'
+import { useActionState, useState } from 'react'
 import { Tag, Trash2, UserMinus } from 'lucide-react'
+import { HiddenIds, useSelection } from '@/components/selection'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { bulkContactsAction, type FormState } from './actions'
-
-type Selection = { ids: ReadonlySet<string>; toggle: (id: string) => void; setMany: (ids: string[], on: boolean) => void; clear: () => void }
-
-const SelectionContext = createContext<Selection | null>(null)
-
-function useSelection(): Selection {
-  const ctx = useContext(SelectionContext)
-  if (!ctx) throw new Error('Contact selection components must be rendered inside <ContactSelection>.')
-  return ctx
-}
-
-// A client provider wrapping the server-rendered table, so the page stays a server component and
-// only the checkboxes and the toolbar ship to the browser.
-export function ContactSelection({ children }: { children: React.ReactNode }) {
-  const [ids, setIds] = useState<ReadonlySet<string>>(() => new Set())
-  const value = useMemo<Selection>(
-    () => ({
-      ids,
-      toggle: (id) => setIds((prev) => { const next = new Set(prev); if (!next.delete(id)) next.add(id); return next }),
-      setMany: (list, on) => setIds((prev) => { const next = new Set(prev); for (const id of list) { if (on) next.add(id); else next.delete(id) } return next }),
-      clear: () => setIds(new Set()),
-    }),
-    [ids],
-  )
-  return <SelectionContext.Provider value={value}>{children}</SelectionContext.Provider>
-}
-
-export function SelectContact({ id, label }: { id: string; label: string }) {
-  const { ids, toggle } = useSelection()
-  return <Checkbox checked={ids.has(id)} onCheckedChange={() => toggle(id)} aria-label={`Select ${label}`} />
-}
-
-export function SelectAllContacts({ ids: pageIds }: { ids: string[] }) {
-  const { ids, setMany } = useSelection()
-  const all = pageIds.length > 0 && pageIds.every((id) => ids.has(id))
-  return <Checkbox checked={all} onCheckedChange={(on) => setMany(pageIds, on)} aria-label="Select every contact on this page" />
-}
-
-const FORM_ID = 'bulk-contacts'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { deleteContactsAction, tagContactsAction, unsubscribeContactsAction, type FormState } from './actions'
 
 export function BulkContactToolbar() {
   const { ids, clear } = useSelection()
-  const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
-    const next = await bulkContactsAction(prev, formData)
-    if (next.ok) clear()
-    return next
-  }, {})
+  const [confirming, setConfirming] = useState(false)
+  const clearing = (run: (prev: FormState, formData: FormData) => Promise<FormState>, after?: () => void) =>
+    async (prev: FormState, formData: FormData) => {
+      const next = await run(prev, formData)
+      if (next.ok) { clear(); after?.() }
+      return next
+    }
+  const [tag, tagAction, tagging] = useActionState<FormState, FormData>(clearing(tagContactsAction), {})
+  const [unsub, unsubAction, unsubscribing] = useActionState<FormState, FormData>(clearing(unsubscribeContactsAction), {})
+  const [remove, removeAction, removing] = useActionState<FormState, FormData>(clearing(deleteContactsAction, () => setConfirming(false)), {})
 
   if (ids.size === 0) return null
 
   return (
-    <div className="mb-3 rounded-lg border bg-muted/40 px-3 py-2">
-      <form id={FORM_ID} action={action} className="flex flex-wrap items-center gap-2">
-        {[...ids].map((id) => <input key={id} type="hidden" name="ids" value={id} />)}
-        <span className="text-sm tabular-nums">{ids.size} selected</span>
-        <Button type="button" size="sm" variant="ghost" onClick={clear}>Deselect</Button>
-        <span className="ml-auto flex flex-wrap items-center gap-2">
-          <Input name="tag" placeholder="Tag name" aria-label="Tag to add" className="h-8 w-36" maxLength={64} />
-          <Button type="submit" name="intent" value="tag" size="sm" variant="outline" disabled={pending}><Tag />Add tag</Button>
-          <Button type="submit" name="intent" value="unsubscribe" size="sm" variant="outline" disabled={pending}><UserMinus />Unsubscribe</Button>
-          <Dialog>
-            <DialogTrigger render={<Button type="button" size="sm" variant="outline" disabled={pending} />}><Trash2 />Delete</DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Delete {ids.size} {ids.size === 1 ? 'contact' : 'contacts'}?</DialogTitle>
-                <DialogDescription>
-                  Their messages, events and list memberships go with them. Unsubscribing instead keeps the record and the suppression.
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-                {/* Outside the form, so `form` associates it by id — that keeps one action and one set of hidden ids. */}
-                <Button type="submit" form={FORM_ID} name="intent" value="delete" variant="destructive" disabled={pending}>Delete</Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </span>
+    <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+      <span className="text-sm tabular-nums">{ids.size} selected</span>
+      <Button type="button" size="sm" variant="ghost" onClick={clear}>Deselect</Button>
+      <form action={tagAction} className="ml-auto flex items-center gap-2">
+        <HiddenIds />
+        <Input name="tag" placeholder="Tag name" aria-label="Tag to add" className="h-8 w-36" maxLength={64} />
+        <Button type="submit" size="sm" variant="outline" disabled={tagging}><Tag />Add tag</Button>
       </form>
-      {state.error && <p className="mt-2 text-sm text-destructive">{state.error}</p>}
+      <form action={unsubAction}>
+        <HiddenIds />
+        <Button type="submit" size="sm" variant="outline" disabled={unsubscribing}><UserMinus />Unsubscribe</Button>
+      </form>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogTrigger render={<Button size="sm" variant="outline" aria-label="Delete selected contacts" />}><Trash2 />Delete</DialogTrigger>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete {ids.size === 1 ? 'this contact' : `these ${ids.size} contacts`}?</DialogTitle>
+            <DialogDescription>
+              Their events, list memberships and campaign recipients go with them. Messages already queued or sent are kept
+              with the contact unlinked, so a scheduled send can still reach them. Unsubscribing instead keeps the record and
+              stops future sends.
+            </DialogDescription>
+          </DialogHeader>
+          {remove.error && <p className="text-sm text-destructive">{remove.error}</p>}
+          <DialogFooter>
+            <form action={removeAction}>
+              <HiddenIds />
+              <Button type="submit" variant="destructive" disabled={removing} className="w-full sm:w-auto">Delete</Button>
+            </form>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {(tag.error || unsub.error) && <p className="w-full text-sm text-destructive">{tag.error ?? unsub.error}</p>}
     </div>
   )
 }

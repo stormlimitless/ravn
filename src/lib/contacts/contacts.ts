@@ -8,6 +8,9 @@ import { subscribeToList, unsubscribeFromList, type Db, type SubscribeOutcome } 
 
 export const ATTRIBUTE_KEY = /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/
 
+/** The ceiling every write path honours, including the bulk tagger in ./tags. */
+export const MAX_TAGS = 50
+
 export const AttributesSchema = z
   .record(z.string().regex(ATTRIBUTE_KEY, 'Attribute keys must start with a letter and contain only letters, digits and underscores'), z.union([z.string().max(1000), z.number(), z.boolean()]))
   .refine((o) => Object.keys(o).length <= 50, 'At most 50 attributes')
@@ -17,7 +20,7 @@ export const ContactInputSchema = z.object({
   firstName: z.string().max(100).optional(),
   lastName: z.string().max(100).optional(),
   attributes: AttributesSchema.optional(),
-  tags: z.array(z.string().min(1).max(64)).max(50).optional(),
+  tags: z.array(z.string().min(1).max(64)).max(MAX_TAGS).optional(),
   lists: z.array(z.string().min(1).max(100)).max(20).optional(),
   source: z.enum(['import', 'api', 'manual', 'form']).optional(),
 })
@@ -148,9 +151,8 @@ export async function listContactPage(organizationId: string, opts: ContactPageF
 }
 
 /**
- * Unsubscribing in bulk. Same two statements as `unsubscribeContact`, batched: the contact goes
- * to `unsubscribed` and every subscribed membership follows, so nothing is left subscribed to a
- * list behind an unsubscribed contact. Returns how many contacts the organization actually owned.
+ * The same two statements as `unsubscribeContact`, batched, so no membership is left subscribed
+ * behind an unsubscribed contact. The count is contacts the organization owned, not memberships.
  */
 export async function unsubscribeContacts(organizationId: string, ids: string[]): Promise<number> {
   if (ids.length === 0) return 0
