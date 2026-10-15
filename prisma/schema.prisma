@@ -69,6 +69,7 @@ enum ContactSource {
   import
   api
   manual
+  form
 }
 
 enum MembershipStatus {
@@ -141,6 +142,7 @@ model User {
   imports      ContactImport[]
   automations  Automation[]
   segments     Segment[]
+  assets       Asset[]
 }
 
 model Organization {
@@ -176,6 +178,12 @@ model Organization {
   automationRuns    AutomationRun[]
   webhookEndpoints  WebhookEndpoint[]
   webhookDeliveries WebhookDelivery[]
+  forms             Form[]
+  surveys           Survey[]
+  campaignFolders   CampaignFolder[]
+  assets            Asset[]
+  assetFolders      AssetFolder[]
+  brandKit          BrandKit?
 }
 
 model Membership {
@@ -432,6 +440,8 @@ model Contact {
   recipients        CampaignRecipient[]
   events            Event[]
   automationRuns    AutomationRun[]
+  formSubmissions   FormSubmission[]
+  surveyResponses   SurveyResponse[]
 
   @@unique([organizationId, email])
   @@index([organizationId, status])
@@ -452,6 +462,7 @@ model List {
   campaigns      Campaign[]
   imports        ContactImport[]
   automations    Automation[]
+  forms          Form[]
 
   @@unique([organizationId, slug])
 }
@@ -544,6 +555,10 @@ model Campaign {
   templateVersionId String?
   html              String?
   text              String?
+  // Editor document (blocks + styles) for the visual builder. `html` stays the rendered
+  // output that actually ships, so a campaign built elsewhere still sends without this.
+  design            Json?
+  folderId          String?
   state             CampaignState       @default(draft)
   scheduledAt       DateTime?
   startedAt         DateTime?
@@ -561,12 +576,24 @@ model Campaign {
   segment           Segment?            @relation(fields: [segmentId], references: [id], onDelete: SetNull)
   template          Template?           @relation(fields: [templateId], references: [id], onDelete: SetNull)
   templateVersion   TemplateVersion?    @relation(fields: [templateVersionId], references: [id], onDelete: SetNull)
+  folder            CampaignFolder?     @relation(fields: [folderId], references: [id], onDelete: SetNull)
   createdBy         User                @relation(fields: [createdById], references: [id])
   messages          Message[]
   recipients        CampaignRecipient[]
 
   @@index([organizationId, createdAt(sort: Desc)])
   @@index([organizationId, state])
+}
+
+model CampaignFolder {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  campaigns      Campaign[]
+
+  @@unique([organizationId, name])
 }
 
 model CampaignRecipient {
@@ -729,4 +756,135 @@ model WebhookDelivery {
 model InstanceSettings {
   id            String  @id @default("instance")
   signupEnabled Boolean @default(true)
+}
+
+enum FormStatus {
+  draft
+  published
+}
+
+// Slug is globally unique (not scoped to organizationId, unlike List/Template/Segment) because
+// it is looked up from the public /f/[slug] route with no org context — a per-org-scoped slug
+// would make that lookup ambiguous across organizations.
+model Form {
+  id             String           @id @default(cuid())
+  organizationId String
+  slug           String           @unique
+  name           String
+  status         FormStatus       @default(draft)
+  heading        String
+  description    String?
+  fields         Json
+  listId         String?
+  redirectUrl    String?
+  submitLabel    String           @default("Subscribe")
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  list           List?            @relation(fields: [listId], references: [id], onDelete: SetNull)
+  submissions    FormSubmission[]
+
+  @@index([organizationId, status])
+}
+
+model FormSubmission {
+  id        String   @id @default(cuid())
+  formId    String
+  contactId String?
+  ip        String?
+  data      Json
+  createdAt DateTime @default(now())
+  form      Form     @relation(fields: [formId], references: [id], onDelete: Cascade)
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@index([formId, createdAt])
+  @@index([formId, ip, createdAt])
+}
+
+// Same global-slug reasoning as Form (see above) — looked up from the public /s/[slug] route.
+model Survey {
+  id              String           @id @default(cuid())
+  organizationId  String
+  slug            String           @unique
+  name            String
+  status          FormStatus       @default(draft)
+  heading         String
+  description     String?
+  collectEmail    Boolean          @default(true)
+  questions       Json
+  thankYouMessage String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  responses       SurveyResponse[]
+
+  @@index([organizationId, status])
+}
+
+model SurveyResponse {
+  id        String   @id @default(cuid())
+  surveyId  String
+  contactId String?
+  ip        String?
+  answers   Json
+  createdAt DateTime @default(now())
+  survey    Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@index([surveyId, createdAt])
+  @@index([surveyId, ip, createdAt])
+}
+
+enum AssetKind {
+  image
+  document
+}
+
+model AssetFolder {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assets         Asset[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model Asset {
+  id             String       @id @default(cuid())
+  organizationId String
+  folderId       String?
+  name           String
+  mimeType       String
+  bytes          Int
+  // Null for formats we cannot measure from the header, and for non-images.
+  width          Int?
+  height         Int?
+  kind           AssetKind    @default(image)
+  uploadedById   String?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  folder         AssetFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  uploadedBy     User?        @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, folderId])
+  @@index([organizationId, name])
+}
+
+model BrandKit {
+  id             String       @id @default(cuid())
+  organizationId String       @unique
+  // Ordered: the first id is the primary logo ("My Logo" in the content studio rail).
+  logoAssetIds   String[]     @default([])
+  // [{ name, category }] — category is 'heading' | 'body'.
+  fonts          Json         @default("[]")
+  colors         String[]     @default([])
+  // [{ name, backgroundColor, textColor, borderRadius, borderWidth, borderColor }]
+  buttonStyles   Json         @default("[]")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 }

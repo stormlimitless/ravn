@@ -11,6 +11,14 @@ async function main() {
   await prisma.membership.upsert({ where: { userId_organizationId: { userId: user.id, organizationId: org.id } }, update: {}, create: { userId: user.id, organizationId: org.id, role: 'owner' } })
   await prisma.sendingIdentity.upsert({ where: { organizationId_value: { organizationId: org.id, value: 'ravn.local' } }, update: {}, create: { organizationId: org.id, type: 'domain', value: 'ravn.local', status: 'verified', dkimTokens: ['a1', 'b2', 'c3'], dkimStatus: 'SUCCESS', isDefault: true } })
 
+  // The brand kit page materialises an empty kit on first view, so fill the palette in when it is
+  // still empty rather than only on create — but never overwrite colors someone has curated.
+  const brandColors = ['#181548', '#241f6d', '#2c2685']
+  const brandKit = await prisma.brandKit.findUnique({ where: { organizationId: org.id } })
+  if (brandKit === null || brandKit.colors.length === 0) {
+    await prisma.brandKit.upsert({ where: { organizationId: org.id }, update: { colors: brandColors }, create: { organizationId: org.id, colors: brandColors } })
+  }
+
   const existing = await prisma.template.findUnique({ where: { organizationId_slug: { organizationId: org.id, slug: 'welcome' } } })
   let versionId = existing?.currentVersionId ?? null
   if (!existing) {
