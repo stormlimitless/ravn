@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useState, useTransition } from 'react'
 import { ChevronDown, ChevronLeft, Eye, Monitor, Plus, Redo2, Settings2, Smartphone, Sparkles, Undo2, Wand2 } from 'lucide-react'
 import { LivePreview } from '@/components/live-preview'
 import { Button } from '@/components/ui/button'
@@ -78,6 +78,20 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
     return null
   }, [design.blocks, selectedId])
 
+  // ⌘Z / ⌘⇧Z over the document's own history. Fields keep the browser's text undo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return
+      e.preventDefault()
+      if (e.shiftKey) editor.redo()
+      else editor.undo()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [editor])
+
   const endDrag = () => {
     setDrag(null)
     setDropTarget(null)
@@ -95,7 +109,7 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
       // history entry, and every one of them clears the redo stack.
       const current = findBlock(design.blocks, id)
       if (current && 'html' in current && current.html === html) return
-      editor.setBlocks(updateBlock(design.blocks, id, { html, text: inlineToText(html) } as Partial<DesignBlock>))
+      editor.setBlocks(updateBlock(design.blocks, id, { html, text: inlineToText(html) } as Partial<DesignBlock>), `text:${id}`)
     },
     drag,
     dropTarget,
@@ -167,10 +181,14 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
             <Button type="submit" size="sm" className="rounded-r-none">Save and exit</Button>
             <Button type="button" size="sm" aria-label="More save options" className="rounded-l-none border-l border-primary-foreground/20 px-1.5" onClick={() => setMenuOpen((v) => !v)}><ChevronDown /></Button>
             {menuOpen && (
-              <div className="absolute top-full right-0 z-30 mt-1 w-56 rounded-lg bg-popover p-1 text-sm shadow-md ring-1 ring-foreground/10">
-                <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenuOpen(false); setDialog('template') }}>Save as a template</button>
-                <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenuOpen(false); setDialog('change-template') }}>Change template</button>
-              </div>
+              <>
+                {/* Clicking anywhere else, or Escape, closes it — the dialogs here already do. */}
+                <button type="button" aria-hidden tabIndex={-1} className="fixed inset-0 z-20 cursor-default" onClick={() => setMenuOpen(false)} />
+                <div className="absolute top-full right-0 z-30 mt-1 w-56 rounded-lg bg-popover p-1 text-sm shadow-md ring-1 ring-foreground/10" onKeyDown={(e) => e.key === 'Escape' && setMenuOpen(false)}>
+                  <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenuOpen(false); setDialog('template') }}>Save as a template</button>
+                  <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenuOpen(false); setDialog('change-template') }}>Change template</button>
+                </div>
+              </>
             )}
           </form>
         </div>
