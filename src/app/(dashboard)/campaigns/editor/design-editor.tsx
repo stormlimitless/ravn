@@ -146,7 +146,7 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
   const saveLabel = status.state === 'error' ? (status.message ?? 'Could not save') : SAVE_LABELS[status.state]
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-background">
+    <div className="flex h-full flex-col overflow-hidden bg-background">
       <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
         {/* Submits the same save as the main button: a plain link would drop a pending autosave. */}
         <Button type="submit" form={EXIT_FORM} size="icon-sm" variant="ghost" aria-label="Save and go back"><ChevronLeft /></Button>

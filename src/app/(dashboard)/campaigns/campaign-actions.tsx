@@ -30,9 +30,9 @@ export function CampaignActions({ row }: { row: RowActions }) {
   return (
     <div className="relative inline-flex justify-end">
       <div className="flex items-stretch">
-        <Link href={row.href}><Button size="sm" variant="outline" className={hasMenu ? 'rounded-r-none' : undefined}>{row.label}</Button></Link>
+        <Link href={row.href}><Button size="sm" variant="outline" className={`border-primary text-primary hover:bg-primary/5 hover:text-primary ${hasMenu ? 'rounded-l-full rounded-r-none' : 'rounded-full'}`}>{row.label}</Button></Link>
         {hasMenu && (
-          <Button size="sm" variant="outline" aria-label={`More actions for ${row.name}`} aria-expanded={menu} onClick={() => setMenu((v) => !v)} className="-ml-px rounded-l-none px-1.5">
+          <Button size="sm" variant="outline" aria-label={`More actions for ${row.name}`} aria-expanded={menu} onClick={() => setMenu((v) => !v)} className="-ml-px rounded-l-none rounded-r-full border-primary px-1.5 text-primary hover:bg-primary/5 hover:text-primary">
             <ChevronDown />
           </Button>
         )}
