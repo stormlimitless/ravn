@@ -97,6 +97,8 @@ test('track a segment, and start a run only for the contact that entered it afte
 
   await page.goto(`/contacts?search=later-${stamp}`)
   await page.getByRole('link', { name: later }).click()
+  // Messages live behind their own tab on the contact page.
+  await page.getByRole('tab', { name: /^Messages/ }).click()
   await expect(page.getByRole('link', { name: subject })).toBeVisible()
 
   expect(crashes).toEqual([])

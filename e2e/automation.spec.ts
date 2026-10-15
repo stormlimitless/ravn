@@ -43,19 +43,26 @@ test('build a welcome series, add a contact to its list and follow the run to co
   await page.getByRole('link', { name: 'contact0@example.com' }).click()
   await choose(page, page.getByLabel('Add to list'), listName)
   await page.getByRole('button', { name: 'Add to list' }).click()
+  // The contact page is tabbed: runs and messages each live behind their own tab.
+  const openTab = (name: RegExp) => page.getByRole('tab', { name }).click()
   // The seeded contact keeps every run it has ever had, so each assertion names this run's row.
   const runRow = page.getByRole('row').filter({ has: page.getByRole('link', { name: `Series ${stamp}` }) })
+  await openTab(/^Automations/)
   await expect(runRow).toBeVisible()
   await expect(runRow.getByText('running', { exact: true })).toBeVisible()
 
   runJobs()
   await page.reload()
+  await openTab(/^Messages/)
   await expect(page.getByRole('link', { name: `Welcome Ola ${stamp}` })).toBeVisible()
+  await openTab(/^Automations/)
   await expect(runRow.getByText('2 of 3')).toBeVisible()
 
   runJobs('--skip-waits')
   await page.reload()
+  await openTab(/^Messages/)
   await expect(page.getByRole('link', { name: `Day two ${stamp}` })).toBeVisible()
+  await openTab(/^Automations/)
   await expect(runRow.getByText('completed', { exact: true })).toBeVisible()
 
   await page.goto(automationUrl)
