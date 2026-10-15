@@ -16,7 +16,9 @@ import type { SendStep, Step } from '@/lib/automations/schemas'
 import { remapDelete, remapInsert, remapMove } from '@/lib/automations/remap'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { blankCondition, FilterBuilder } from '../segments/filter-builder'
+import { AutomationCanvas, stepNodeId } from './automation-canvas'
 import { saveAutomationAction, type FormState } from './actions'
+import type { Trigger } from '@/lib/automations/schemas'
 
 const STEP_ICONS: Record<Step['type'], typeof Clock> = { wait: Clock, send: Mail, branch: GitBranch, exit: LogOut }
 
@@ -84,6 +86,12 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
   const previewStep = form.steps[previewIndex]?.type === 'send' ? (form.steps[previewIndex] as SendStep) : undefined
   const previewTemplate = templates.find((t) => t.id === previewStep?.templateId)
   const previewData = useMemo(() => previewRunContext({ name: form.name }, form.triggerType === 'event' ? form.triggerEvent || 'example.event' : null), [form.name, form.triggerType, form.triggerEvent])
+  const trigger: Trigger =
+    form.triggerType === 'event'
+      ? { type: 'event', name: form.triggerEvent }
+      : form.triggerType === 'list_subscribed'
+        ? { type: 'list_subscribed', listId: form.triggerListId }
+        : { type: form.triggerType, segmentId: form.triggerSegmentId }
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
@@ -148,6 +156,8 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
         </div>
         <p className="text-xs text-muted-foreground">Verified senders: {identities.length > 0 ? identities.join(', ') : 'none yet'}</p>
 
+        <AutomationCanvas trigger={trigger} steps={form.steps} lists={lists} segments={segments} />
+
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium">Steps</legend>
           {form.steps.length === 0 && <EmptyState icon={GitBranch} title="No steps yet. Add at least one send step before activating." />}
@@ -157,7 +167,7 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
             const Icon = STEP_ICONS[step.type]
             const targetOptions = form.steps.map((_, j) => j).filter((j) => j > i)
             return (
-              <div key={i} className="flex gap-3">
+              <div key={i} id={stepNodeId(i)} className="flex scroll-mt-4 gap-3">
                 <div className="flex flex-col items-center">
                   <div className="flex size-7 shrink-0 items-center justify-center rounded-full border bg-muted"><Icon className="size-3.5" /></div>
                   {i < form.steps.length - 1 && <div className="my-1 w-px flex-1 bg-border" />}

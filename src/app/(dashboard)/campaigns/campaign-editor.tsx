@@ -10,6 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { LivePreview } from '@/components/live-preview'
 import { previewContext } from '@/lib/campaigns/sample'
+import { blocksToHtml, parseBlocksFromHtml, type Block } from '@/lib/campaigns/blocks'
+import { BlockBuilder } from './block-builder'
 import { audienceCountAction, saveCampaignAction, sendCampaignTestAction, type FormState } from './actions'
 
 export type EditorValues = { id: string; name: string; subject: string; from: string; fromName: string; replyTo: string; listId: string; segmentId: string; tagFilter: string; templateId: string; html: string; text: string }
@@ -19,6 +21,10 @@ type Props = { mode: 'create' | 'edit'; initial: EditorValues; lists: Array<{ id
 export function CampaignEditor({ mode, initial, lists, segments, templates, identities }: Props) {
   const [form, setForm] = useState(initial)
   const [contentMode, setContentMode] = useState<'html' | 'template'>(initial.templateId ? 'template' : 'html')
+  const initialBlocks = useMemo(() => parseBlocksFromHtml(initial.html), [initial.html])
+  const [htmlSubMode, setHtmlSubMode] = useState<'blocks' | 'html'>(initialBlocks ? 'blocks' : initial.html ? 'html' : 'blocks')
+  const [blocks, setBlocks] = useState<Block[]>(initialBlocks ?? [])
+  const blocksHtml = useMemo(() => blocksToHtml(blocks), [blocks])
   const [scheduledAt, setScheduledAt] = useState('')
   const [count, setCount] = useState<number | null>(null)
   const [state, action, pending] = useActionState<FormState, FormData>(saveCampaignAction, {})
@@ -38,8 +44,8 @@ export function CampaignEditor({ mode, initial, lists, segments, templates, iden
   }, [form.listId, form.tagFilter, form.segmentId])
 
   const template = templates.find((t) => t.id === form.templateId)
-  const previewHtml = contentMode === 'template' ? template?.html ?? '' : form.html
-  const previewText = contentMode === 'template' ? template?.text ?? null : form.text || null
+  const previewHtml = contentMode === 'template' ? template?.html ?? '' : htmlSubMode === 'blocks' ? blocksHtml : form.html
+  const previewText = contentMode === 'template' ? template?.text ?? null : htmlSubMode === 'blocks' ? null : form.text || null
   const data = useMemo(() => previewContext({ name: form.name, subject: form.subject }), [form.name, form.subject])
   const field = (key: keyof EditorValues) => ({ value: form[key], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [key]: e.target.value }) })
   const selectField = (key: keyof EditorValues) => ({ value: form[key], onValueChange: (v: string | null) => setForm({ ...form, [key]: v ?? '' }) })
@@ -98,7 +104,7 @@ export function CampaignEditor({ mode, initial, lists, segments, templates, iden
           <CardHeader><CardTitle>Content</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <div className="flex gap-4 text-sm">
-              <label className="flex items-center gap-1"><input type="radio" name="contentModeChoice" checked={contentMode === 'html'} onChange={() => setContentMode('html')} /> Write HTML</label>
+              <label className="flex items-center gap-1"><input type="radio" name="contentModeChoice" checked={contentMode === 'html'} onChange={() => setContentMode('html')} /> Compose email</label>
               <label className="flex items-center gap-1"><input type="radio" name="contentModeChoice" checked={contentMode === 'template'} onChange={() => setContentMode('template')} /> Use a template</label>
             </div>
             {contentMode === 'template' ? (
@@ -111,8 +117,21 @@ export function CampaignEditor({ mode, initial, lists, segments, templates, iden
               </Select>
             ) : (
               <>
-                <div className="space-y-1"><Label htmlFor="html">HTML</Label><Textarea id="html" name="html" rows={16} className="font-mono text-xs" {...field('html')} /></div>
-                <div className="space-y-1"><Label htmlFor="text">Plain text (optional)</Label><Textarea id="text" name="text" rows={4} className="font-mono text-xs" {...field('text')} /></div>
+                <div className="flex gap-4 text-sm">
+                  <label className="flex items-center gap-1"><input type="radio" name="htmlSubMode" checked={htmlSubMode === 'blocks'} onChange={() => setHtmlSubMode('blocks')} /> Build</label>
+                  <label className="flex items-center gap-1"><input type="radio" name="htmlSubMode" checked={htmlSubMode === 'html'} onChange={() => setHtmlSubMode('html')} /> Code</label>
+                </div>
+                {htmlSubMode === 'blocks' ? (
+                  <>
+                    <BlockBuilder value={blocks} onChange={setBlocks} />
+                    <input type="hidden" name="html" value={blocksHtml} />
+                  </>
+                ) : (
+                  <>
+                    <div className="space-y-1"><Label htmlFor="html">HTML</Label><Textarea id="html" name="html" rows={16} className="font-mono text-xs" {...field('html')} /></div>
+                    <div className="space-y-1"><Label htmlFor="text">Plain text (optional)</Label><Textarea id="text" name="text" rows={4} className="font-mono text-xs" {...field('text')} /></div>
+                  </>
+                )}
               </>
             )}
             <p className="text-xs text-muted-foreground">Variables: contact.email, contact.firstName, contact.lastName, any contact attribute, unsubscribeUrl, campaign.name. An unsubscribe footer is added when unsubscribeUrl is not used.</p>
