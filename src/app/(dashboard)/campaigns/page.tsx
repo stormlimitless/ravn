@@ -44,7 +44,7 @@ function Tabs({ query }: { query: CampaignQuery }) {
             key={t}
             href={campaignsHref(query, { tab: t })}
             aria-current={active ? 'page' : undefined}
-            className={cn('-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium', active ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
+            className={cn('-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium', active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
           >
             <Icon className="size-4" />
             {label}

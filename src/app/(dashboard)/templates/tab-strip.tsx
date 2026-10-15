@@ -12,7 +12,7 @@ export function TabStrip({ items, className }: { items: Tab[]; className?: strin
           key={item.href}
           href={item.href}
           aria-current={item.active ? 'page' : undefined}
-          className={cn('-mb-px border-b-2 pb-3 text-sm font-medium', item.active ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
+          className={cn('-mb-px border-b-2 pb-3 text-sm font-medium', item.active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
         >
           {item.label}
         </Link>

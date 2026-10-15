@@ -73,7 +73,7 @@ export default async function StartCampaignPage({
   ])
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-background">
+    <div className="flex h-full flex-col overflow-hidden bg-background">
       <header className="flex items-center gap-2 border-b px-3 py-2">
         <Link href={`/campaigns/${id}`} aria-label="Back to the campaign" className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}><ChevronLeft /></Link>
         <p className="truncate text-sm font-semibold">{campaign.name}</p>
@@ -94,7 +94,7 @@ export default async function StartCampaignPage({
             key={t}
             href={`/campaigns/${id}/start?tab=${t}`}
             aria-current={tab === t ? 'page' : undefined}
-            className={cn('-mb-px border-b-2 px-3 py-2 text-sm font-medium', tab === t ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
+            className={cn('-mb-px border-b-2 px-3 py-2 text-sm font-medium', tab === t ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
           >
             {TAB_LABELS[t]}
           </Link>

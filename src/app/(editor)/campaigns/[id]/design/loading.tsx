@@ -3,7 +3,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 /** The builder loads a campaign, the brand kit, the asset library and the template list. */
 export default function Loading() {
   return (
-    <div className="flex h-dvh flex-col bg-background">
+    <div className="flex h-full flex-col bg-background">
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <Skeleton className="size-7 rounded-md" />
         <Skeleton className="h-4 w-48" />

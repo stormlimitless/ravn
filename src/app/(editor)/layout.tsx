@@ -7,5 +7,10 @@ import { requireOrg } from '@/lib/auth/current-user'
  */
 export default async function EditorLayout({ children }: { children: React.ReactNode }) {
   await requireOrg()
-  return <div className="h-dvh overflow-hidden bg-muted/40">{children}</div>
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-muted/40">
+      <div className="h-1 w-full shrink-0 bg-brand" />
+      <div className="min-h-0 flex-1">{children}</div>
+    </div>
+  )
 }
