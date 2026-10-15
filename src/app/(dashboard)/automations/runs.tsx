@@ -19,8 +19,9 @@ function Stat({ label, value }: { label: string; value: number }) {
 
 function PathTrail({ steps }: { steps: number[] }) {
   if (steps.length === 0) return <span className="text-muted-foreground">—</span>
+  // The trail is circles and connectors; without a label a screen reader just reads "123".
   return (
-    <div className="flex items-center">
+    <div className="flex items-center" role="img" aria-label={`Path: ${steps.join(' → ')}`}>
       {steps.map((n, i) => (
         <div key={i} className="flex items-center">
           {i > 0 && <div className="h-px w-2.5 bg-border" />}

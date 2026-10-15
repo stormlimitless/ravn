@@ -85,17 +85,27 @@ test('narrow a campaign by a segment, then be refused deleting the segment it us
 
   // The list is the audience and the segment only narrows it: two on the list, one in the segment.
   await page.goto('/campaigns/new')
-  await page.getByLabel('Name', { exact: true }).fill(`Narrowed campaign ${stamp}`)
-  await page.getByLabel('Subject', { exact: true }).fill('Hello')
-  await choose(page, page.getByLabel('List', { exact: true }), listName)
-  await expect(page.getByText('2 eligible recipients')).toBeVisible()
-  await choose(page, page.getByLabel('Narrow by segment (optional)'), segmentName)
-  await expect(page.getByText('1 eligible recipient', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Save draft' }).click()
-  await expect(page).toHaveURL(/\/campaigns\/[a-z0-9]+$/)
-  // Reopening the draft must still be narrowed: an empty value here means "everyone on the list".
-  await expect(page.getByLabel('Narrow by segment (optional)')).toContainText(segmentName)
-  await expect(page.getByText('1 eligible recipient', { exact: true })).toBeVisible()
+  await page.getByLabel('Internal email name').fill(`Narrowed campaign ${stamp}`)
+  await choose(page, page.getByLabel('Audience'), listName)
+  await page.getByRole('button', { name: 'Create email' }).click()
+  await expect(page).toHaveURL(/\/campaigns\/c[a-z0-9]{10,}\/start$/)
+  await page.getByRole('button', { name: 'Start from scratch' }).click()
+  await expect(page).toHaveURL(/\/campaigns\/c[a-z0-9]{10,}\/design$/)
+  await page.getByRole('button', { name: 'Save and exit' }).click()
+  await expect(page).toHaveURL(/\/campaigns\/c[a-z0-9]{10,}$/)
+  const campaignUrl = page.url()
+
+  // Narrowing now lives in the checklist's To step: the audience, then who inside it.
+  await page.getByRole('link', { name: 'Edit To' }).click()
+  await expect(page.getByText(/2 recipients/)).toBeVisible()
+  await choose(page, page.getByRole('combobox', { name: 'Send to', exact: true }), segmentName)
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText(/1 recipient\b/)).toBeVisible()
+
+  // Reopening the draft must still be narrowed: "all subscribers" would be everyone on the list.
+  await page.goto(campaignUrl)
+  await page.getByRole('link', { name: 'Edit To' }).click()
+  await expect(page.getByRole('combobox', { name: 'Send to', exact: true })).toContainText(segmentName)
 
   await page.goto('/segments')
   const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: segmentName }) })
@@ -169,10 +179,11 @@ test('save a segment, branch an automation on the same filter and follow the mat
   await expect(runRow).toBeVisible()
   await expect(runRow.getByText('completed', { exact: true })).toBeVisible()
   // One-based: the branch, then the then arm's send, then the exit. The otherwise arm is step 4.
-  await expect(runRow.getByText('1 → 2 → 3')).toBeVisible()
+  await expect(runRow.getByLabel('Path: 1 → 2 → 3')).toBeVisible()
 
   await page.goto(`/contacts?search=branch-${stamp}`)
   await page.getByRole('link', { name: email }).click()
+  await page.getByRole('tab', { name: /^Messages/ }).click()
   await expect(page.getByRole('link', { name: `Pro path ${stamp}` })).toBeVisible()
   await expect(page.getByRole('link', { name: `Free path ${stamp}` })).toHaveCount(0)
 })
