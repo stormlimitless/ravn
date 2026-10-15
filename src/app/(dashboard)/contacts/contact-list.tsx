@@ -8,10 +8,11 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { listContactPage } from '@/lib/contacts/contacts'
+import { BulkContactToolbar, ContactSelection, SelectAllContacts, SelectContact } from './contact-selection'
 import { contactsHref, queryRecord, SOURCE_LABELS, type ContactQuery } from './query'
 
 /** Keep in sync with loading.tsx. */
-export const COLUMNS = 7
+export const COLUMNS = 8
 
 const stamp = (d: Date) => format(d, 'MMM d, yyyy, h:mm a')
 
@@ -47,46 +48,51 @@ export async function ContactList({ orgId, query }: { orgId: string; query: Cont
 
   return (
     <>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Email address</TableHead>
-            <TableHead>Name</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Tags</TableHead>
-            <TableHead>Source</TableHead>
-            <TableHead>Added</TableHead>
-            <TableHead>Last changed</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {page.items.map((c) => {
-            const name = [c.firstName, c.lastName].filter(Boolean).join(' ')
-            return (
-              <TableRow key={c.id}>
-                <TableCell><Link href={`/contacts/${c.id}`} className="font-medium hover:underline">{c.email}</Link></TableCell>
-                <TableCell>{name || <span className="text-muted-foreground">—</span>}</TableCell>
-                <TableCell><StateBadge value={c.status} /></TableCell>
-                <TableCell>
-                  {c.tags.length === 0 ? (
-                    <span className="text-muted-foreground">—</span>
-                  ) : (
-                    <span className="flex flex-wrap gap-1">
-                      {c.tags.slice(0, TAGS_SHOWN).map((t) => (
-                        <Link key={t} href={contactsHref(query, { tag: t })}><Badge variant="secondary">{t}</Badge></Link>
-                      ))}
-                      {c.tags.length > TAGS_SHOWN && <span className="text-xs text-muted-foreground">+{c.tags.length - TAGS_SHOWN}</span>}
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell className="text-xs text-muted-foreground">{SOURCE_LABELS[c.source]}</TableCell>
-                <TableCell className="text-xs text-muted-foreground">{stamp(c.createdAt)}</TableCell>
-                <TableCell className="text-xs text-muted-foreground">{stamp(c.updatedAt)}</TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
+      <ContactSelection>
+        <BulkContactToolbar />
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-8"><SelectAllContacts ids={page.items.map((c) => c.id)} /></TableHead>
+              <TableHead>Email address</TableHead>
+              <TableHead>Name</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Tags</TableHead>
+              <TableHead>Source</TableHead>
+              <TableHead>Added</TableHead>
+              <TableHead>Last changed</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {page.items.map((c) => {
+              const name = [c.firstName, c.lastName].filter(Boolean).join(' ')
+              return (
+                <TableRow key={c.id}>
+                  <TableCell><SelectContact id={c.id} label={c.email} /></TableCell>
+                  <TableCell><Link href={`/contacts/${c.id}`} className="font-medium hover:underline">{c.email}</Link></TableCell>
+                  <TableCell>{name || <span className="text-muted-foreground">—</span>}</TableCell>
+                  <TableCell><StateBadge value={c.status} /></TableCell>
+                  <TableCell>
+                    {c.tags.length === 0 ? (
+                      <span className="text-muted-foreground">—</span>
+                    ) : (
+                      <span className="flex flex-wrap gap-1">
+                        {c.tags.slice(0, TAGS_SHOWN).map((t) => (
+                          <Link key={t} href={contactsHref(query, { tag: t })}><Badge variant="secondary">{t}</Badge></Link>
+                        ))}
+                        {c.tags.length > TAGS_SHOWN && <span className="text-xs text-muted-foreground">+{c.tags.length - TAGS_SHOWN}</span>}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{SOURCE_LABELS[c.source]}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{stamp(c.createdAt)}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{stamp(c.updatedAt)}</TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </ContactSelection>
       <ListPagination page={page} hrefFor={(p) => contactsHref(query, { page: p })} action="/contacts" fields={queryRecord(query)} />
     </>
   )
