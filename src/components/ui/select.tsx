@@ -5,7 +5,50 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "cn"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
-const Select = SelectPrimitive.Root
+/** The visible text of a node tree, so `Step {i + 1}` resolves to "Step 2". */
+function labelOf(node: React.ReactNode): string {
+  return React.Children.toArray(node)
+    .map((child) => {
+      if (typeof child === "string" || typeof child === "number") return String(child)
+      if (React.isValidElement(child)) return labelOf((child.props as { children?: React.ReactNode }).children)
+      return ""
+    })
+    .join("")
+    .trim()
+}
+
+function labelsFrom(children: React.ReactNode): Record<string, string> | undefined {
+  const map: Record<string, string> = {}
+  const visit = (node: React.ReactNode) => {
+    React.Children.forEach(node, (child) => {
+      if (!React.isValidElement(child)) return
+      const props = child.props as { value?: unknown; children?: React.ReactNode }
+      if (child.type === SelectItem && typeof props.value === "string") {
+        const label = labelOf(props.children)
+        if (label) map[props.value] = label
+        return
+      }
+      visit(props.children)
+    })
+  }
+  visit(children)
+  return Object.keys(map).length > 0 ? map : undefined
+}
+
+/**
+ * base-ui prints the raw value in the trigger unless it is handed a value→label map, so every call
+ * site had to remember an `items` prop — and most did not, leaving users looking at
+ * `list_subscribed`, `firstName` or a cuid. The map is already implied by the `SelectItem`s in the
+ * children, so it is derived here and an explicit `items` still wins.
+ */
+function Select<Value, Multiple extends boolean | undefined = false>({ items, children, ...props }: SelectPrimitive.Root.Props<Value, Multiple>) {
+  const derived = React.useMemo(() => items ?? labelsFrom(children), [items, children])
+  return (
+    <SelectPrimitive.Root items={derived} {...(props as SelectPrimitive.Root.Props<Value, Multiple>)}>
+      {children}
+    </SelectPrimitive.Root>
+  )
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (
