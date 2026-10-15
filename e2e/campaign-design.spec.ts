@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/login')
@@ -8,15 +8,20 @@ test.beforeEach(async ({ page }) => {
   await expect(page).toHaveURL(/\/overview/)
 })
 
-test('edit a draft design in the full-screen builder and come back to the checklist', async ({ page }) => {
+/** Create → name it → the template picker → an empty canvas. Returns the campaign's URL. */
+async function createDraft(page: Page, name: string): Promise<string> {
   await page.goto('/campaigns/new')
-  await page.getByLabel('Name', { exact: true }).fill(`Design spec ${Date.now()}`)
-  await page.getByLabel('Subject').fill('Hello from the builder')
-  await page.getByLabel('From address').fill('hello@ravn.local')
-  await page.getByRole('button', { name: 'Save draft' }).click()
-  await expect(page).toHaveURL(/\/campaigns\/c[a-z0-9]{10,}$/)
-  const campaignUrl = page.url()
+  await page.getByLabel('Internal email name').fill(name)
+  await page.getByRole('button', { name: 'Create email' }).click()
+  await expect(page).toHaveURL(/\/campaigns\/c[a-z0-9]{10,}\/start$/)
+  await page.getByRole('button', { name: 'Start from scratch' }).click()
+  await expect(page).toHaveURL(/\/campaigns\/c[a-z0-9]{10,}\/design$/)
+  return page.url().replace(/\/design$/, '')
+}
 
+test('edit a draft design in the full-screen builder and come back to the checklist', async ({ page }) => {
+  const campaignUrl = await createDraft(page, `Design spec ${Date.now()}`)
+  await page.goto(campaignUrl)
   await page.getByRole('link', { name: 'Edit design' }).click()
   await expect(page).toHaveURL(/\/campaigns\/c[a-z0-9]{10,}\/design$/)
 
@@ -39,14 +44,7 @@ test('edit a draft design in the full-screen builder and come back to the checkl
 })
 
 test('write rich text on the canvas and have the formatting survive a save', async ({ page }) => {
-  await page.goto('/campaigns/new')
-  await page.getByLabel('Name', { exact: true }).fill(`Rich text ${Date.now()}`)
-  await page.getByLabel('Subject').fill('Formatted')
-  await page.getByLabel('From address').fill('hello@ravn.local')
-  await page.getByRole('button', { name: 'Save draft' }).click()
-  await expect(page).toHaveURL(/\/campaigns\/c[a-z0-9]{10,}$/)
-  const designUrl = `${page.url()}/design`
-
+  const designUrl = `${await createDraft(page, `Rich text ${Date.now()}`)}/design`
   await page.goto(designUrl)
   await page.getByRole('button', { name: 'Paragraph', exact: true }).click()
 
@@ -78,14 +76,7 @@ test('write rich text on the canvas and have the formatting survive a save', asy
 })
 
 test('give a row a background, padding and a device it hides on', async ({ page }) => {
-  await page.goto('/campaigns/new')
-  await page.getByLabel('Name', { exact: true }).fill(`Layout ${Date.now()}`)
-  await page.getByLabel('Subject').fill('Rows')
-  await page.getByLabel('From address').fill('hello@ravn.local')
-  await page.getByRole('button', { name: 'Save draft' }).click()
-  await expect(page).toHaveURL(/\/campaigns\/c[a-z0-9]{10,}$/)
-  const designUrl = `${page.url()}/design`
-
+  const designUrl = `${await createDraft(page, `Layout ${Date.now()}`)}/design`
   await page.goto(designUrl)
   await page.getByRole('button', { name: 'Paragraph', exact: true }).click()
 

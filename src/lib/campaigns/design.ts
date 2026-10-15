@@ -320,6 +320,16 @@ export function blankDesign(blocks: DesignBlock[] = []): CampaignDesign {
   return { version: DESIGN_VERSION, styles: structuredClone(DEFAULT_STYLES), blocks }
 }
 
+/** A document with nothing in it, which is what "start from scratch" means. */
+export function emptyDesign(): CampaignDesign {
+  return { version: DESIGN_VERSION, styles: DEFAULT_STYLES, blocks: [] }
+}
+
+/** The same, seeded with blocks — used by the template picker's basic layouts. */
+export function withBlocks(blocks: DesignBlock[]): CampaignDesign {
+  return { ...emptyDesign(), blocks }
+}
+
 export function blankBlock(type: DesignBlockType): DesignBlock {
   const id = newBlockId()
   switch (type) {

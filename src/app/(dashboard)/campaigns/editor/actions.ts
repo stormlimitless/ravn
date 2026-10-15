@@ -5,7 +5,9 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireOrg } from '@/lib/auth/current-user'
 import { readSetup, stripSetup, writeSetup } from '@/lib/campaigns/audience-targeting'
-import { parseCampaignDesign, renderDesign, type CampaignDesign } from '@/lib/campaigns/design'
+import { blankBlock, designFromHtml, emptyDesign, layoutBlock, parseCampaignDesign, prebuiltLayout, renderDesign, withBlocks, type CampaignDesign } from '@/lib/campaigns/design'
+import { getCatalogTemplate } from '@/lib/email/catalog'
+import { BLANK_LAYOUTS, PREBUILT_LAYOUTS } from './palette'
 import { prisma } from '@/lib/db/prisma'
 
 export type DesignSaveResult = { ok: true; savedAt: number } | { ok: false; error: string }
@@ -71,6 +73,53 @@ function safeJson(value: FormDataEntryValue | null): unknown {
     return JSON.parse(value)
   } catch {
     return null
+  }
+}
+
+/**
+ * Mailchimp's "Start from a template" step: whichever source was picked becomes the campaign's
+ * design, and the builder opens on it. Everything is resolved here, on the server, so the client
+ * only ever posts which option was chosen.
+ */
+export async function startDesignAction(formData: FormData): Promise<void> {
+  const { org } = await requireOrg()
+  const id = String(formData.get('id') ?? '')
+  const source = String(formData.get('source') ?? '')
+  const key = String(formData.get('key') ?? '')
+  const design = await designFor(org.id, source, key)
+  if (!design) redirect(`/campaigns/${encodeURIComponent(id)}/start?error=That+option+is+no+longer+available.`)
+  const saved = await persist(id, design, undefined)
+  revalidatePath(`/campaigns/${id}`)
+  redirect(saved.ok ? `/campaigns/${id}/design` : `/campaigns/${id}/start?error=${encodeURIComponent(saved.error)}`)
+}
+
+async function designFor(organizationId: string, source: string, key: string): Promise<CampaignDesign | null> {
+  switch (source) {
+    case 'scratch':
+      return emptyDesign()
+    case 'code':
+      return withBlocks([blankBlock('code')])
+    case 'layout': {
+      const tile = BLANK_LAYOUTS.find((t) => t.id === key)
+      if (tile) return withBlocks([layoutBlock(tile.count, tile.ratio)])
+      const prebuilt = PREBUILT_LAYOUTS.find((t) => t.id === key)
+      return prebuilt ? withBlocks([prebuiltLayout(prebuilt.id)]) : null
+    }
+    case 'catalog': {
+      const template = getCatalogTemplate(key)
+      return template ? designFromHtml(template.html) : null
+    }
+    case 'template': {
+      const template = await prisma.template.findFirst({ where: { id: key, organizationId }, select: { currentVersion: { select: { html: true } } } })
+      return template?.currentVersion ? designFromHtml(template.currentVersion.html) : null
+    }
+    case 'campaign': {
+      const previous = await prisma.campaign.findFirst({ where: { id: key, organizationId }, select: { design: true, html: true } })
+      if (!previous) return null
+      return parseCampaignDesign(previous.design) ?? designFromHtml(stripSetup(previous.html ?? ''))
+    }
+    default:
+      return null
   }
 }
 

@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireOrg } from '@/lib/auth/current-user'
-import { archiveCampaign, CampaignError, CampaignInputSchema, cancelCampaign, createCampaign, deleteCampaign, getCampaign, resolveCampaignContent, scheduleCampaign, unarchiveCampaign, updateCampaign } from '@/lib/campaigns/campaigns'
+import { archiveCampaign, CampaignError, cancelCampaign, createDraft, deleteCampaign, getCampaign, resolveCampaignContent, unarchiveCampaign } from '@/lib/campaigns/campaigns'
 import { campaignContext, ensureUnsubscribeLink } from '@/lib/campaigns/content'
 import { createFolder, deleteFolder, FolderError, moveCampaignsToFolder, renameFolder } from '@/lib/campaigns/folders'
 import { SAMPLE_CONTACT } from '@/lib/campaigns/sample'
@@ -17,64 +17,6 @@ import { getQueue } from '@/lib/queue/queue'
 
 export type FormState = { error?: string; ok?: boolean }
 
-const Fields = z.object({
-  id: z.string().optional(),
-  name: z.string().min(1, 'Enter a name').max(200),
-  subject: z.string().min(1, 'Enter a subject').max(998),
-  from: z.email('Enter a valid from address'),
-  fromName: z.string().max(100).optional(),
-  replyTo: z.union([z.email('Enter a valid reply-to address'), z.literal('')]).optional(),
-  listId: z.string().min(1, 'Choose a list'),
-  segmentId: z.string().optional(),
-  tagFilter: z.string().max(64).optional(),
-  contentMode: z.enum(['html', 'template']),
-  templateId: z.string().optional(),
-  html: z.string().optional(),
-  text: z.string().optional(),
-  intent: z.enum(['save', 'send', 'schedule']),
-  scheduledAtIso: z.string().optional(),
-})
-
-export async function saveCampaignAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const { org, user } = await requireOrg()
-  const parsed = Fields.safeParse(Object.fromEntries(formData))
-  if (!parsed.success) return { error: parsed.error.issues[0].message }
-  const v = parsed.data
-  const input = CampaignInputSchema.safeParse({
-    name: v.name,
-    subject: v.subject,
-    from: v.from,
-    fromName: v.fromName?.trim() || null,
-    replyTo: v.replyTo || null,
-    listId: v.listId,
-    segmentId: v.segmentId || null,
-    tagFilter: v.tagFilter?.trim() || null,
-    templateId: v.contentMode === 'template' ? v.templateId || null : null,
-    html: v.contentMode === 'html' ? v.html || null : null,
-    text: v.contentMode === 'html' ? v.text || null : null,
-  })
-  if (!input.success) return { error: input.error.issues[0].message }
-
-  let id = v.id ?? ''
-  let error: string | undefined
-  try {
-    id = id ? (await updateCampaign(org.id, id, input.data)).id : (await createCampaign(org.id, user.id, input.data)).id
-    if (v.intent !== 'save') {
-      const at = v.intent === 'send' ? new Date() : new Date(v.scheduledAtIso ?? '')
-      if (Number.isNaN(at.getTime())) throw new CampaignError('invalid_schedule', 'Choose a date and time to schedule.')
-      await scheduleCampaign(org.id, id, at, { queue: await getQueue() })
-    }
-  } catch (err) {
-    if (!(err instanceof CampaignError)) throw err
-    error = err.message
-  }
-  revalidatePath('/campaigns')
-  if (id) revalidatePath(`/campaigns/${id}`)
-  if (error && !v.id && id) redirect(`/campaigns/${id}?error=${encodeURIComponent(error)}`)
-  if (error) return { error }
-  if (v.intent !== 'save' || !v.id) redirect(`/campaigns/${id}`)
-  return { ok: true }
-}
 
 export async function sendCampaignTestAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const { org } = await requireOrg()
@@ -216,4 +158,21 @@ export async function deleteCampaignAction(formData: FormData) {
   }
   revalidatePath('/campaigns')
   redirect('/campaigns')
+}
+
+/** The create step: name it, then straight into the builder, the way Mailchimp opens the designer. */
+export async function createDraftAction(formData: FormData): Promise<void> {
+  const { org, user } = await requireOrg()
+  const name = String(formData.get('name') ?? '').trim().slice(0, 200)
+  const listId = String(formData.get('listId') ?? '')
+  if (!name) redirect('/campaigns/new?error=Name+this+email+first.')
+  let id: string
+  try {
+    id = (await createDraft(org.id, user.id, { name, listId })).id
+  } catch (err) {
+    if (!(err instanceof CampaignError)) throw err
+    redirect(`/campaigns/new?error=${encodeURIComponent(err.message)}`)
+  }
+  revalidatePath('/campaigns')
+  redirect(`/campaigns/${id}/start`)
 }
