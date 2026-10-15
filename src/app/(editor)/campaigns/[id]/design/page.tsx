@@ -5,6 +5,7 @@ import { requireOrg } from '@/lib/auth/current-user'
 import { stripSetup } from '@/lib/campaigns/audience-targeting'
 import { resolveCampaignContent } from '@/lib/campaigns/campaigns'
 import { designFromHtml, parseCampaignDesign } from '@/lib/campaigns/design'
+import { designFromEmailHtml } from '@/lib/campaigns/html-to-design'
 import { prisma } from '@/lib/db/prisma'
 
 const NOTICES: Record<string, string> = { template: 'Saved as a template.' }
@@ -41,7 +42,8 @@ export default async function CampaignDesignPage({
     stored === null && campaign.html === null && campaign.templateId
       ? await resolveCampaignContent(org.id, campaign).then((c) => c.html, () => null)
       : null
-  const design = stored ?? designFromHtml(stripSetup(campaign.html ?? templateHtml ?? ''))
+  const existing = stripSetup(campaign.html ?? templateHtml ?? '')
+  const design = stored ?? designFromEmailHtml(existing) ?? designFromHtml(existing)
 
   return (
     <DesignEditor
