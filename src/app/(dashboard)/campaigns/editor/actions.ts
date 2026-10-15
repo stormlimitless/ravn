@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { requireOrg } from '@/lib/auth/current-user'
 import { readSetup, stripSetup, writeSetup } from '@/lib/campaigns/audience-targeting'
 import { blankBlock, designFromHtml, emptyDesign, layoutBlock, parseCampaignDesign, prebuiltLayout, renderDesign, withBlocks, type CampaignDesign } from '@/lib/campaigns/design'
+import { designFromEmailHtml } from '@/lib/campaigns/html-to-design'
 import { getCatalogTemplate } from '@/lib/email/catalog'
 import { BLANK_LAYOUTS, PREBUILT_LAYOUTS } from './palette'
 import { prisma } from '@/lib/db/prisma'
@@ -93,6 +94,12 @@ export async function startDesignAction(formData: FormData): Promise<void> {
   redirect(saved.ok ? `/campaigns/${id}/design` : `/campaigns/${id}/start?error=${encodeURIComponent(saved.error)}`)
 }
 
+/**
+ * Markup this app rendered reads back as real blocks; anything else is kept whole as a Code block
+ * so it is still editable, just not visually.
+ */
+const readable = (html: string): CampaignDesign => designFromEmailHtml(html) ?? designFromHtml(html)
+
 async function designFor(organizationId: string, source: string, key: string): Promise<CampaignDesign | null> {
   switch (source) {
     case 'scratch':
@@ -107,16 +114,16 @@ async function designFor(organizationId: string, source: string, key: string): P
     }
     case 'catalog': {
       const template = getCatalogTemplate(key)
-      return template ? designFromHtml(template.html) : null
+      return template ? readable(template.html) : null
     }
     case 'template': {
       const template = await prisma.template.findFirst({ where: { id: key, organizationId }, select: { currentVersion: { select: { html: true } } } })
-      return template?.currentVersion ? designFromHtml(template.currentVersion.html) : null
+      return template?.currentVersion ? readable(template.currentVersion.html) : null
     }
     case 'campaign': {
       const previous = await prisma.campaign.findFirst({ where: { id: key, organizationId }, select: { design: true, html: true } })
       if (!previous) return null
-      return parseCampaignDesign(previous.design) ?? designFromHtml(stripSetup(previous.html ?? ''))
+      return parseCampaignDesign(previous.design) ?? readable(stripSetup(previous.html ?? ''))
     }
     default:
       return null
