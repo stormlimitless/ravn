@@ -1,18 +1,17 @@
 import Link from 'next/link'
 import { format } from 'date-fns'
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Folder, Mail, Megaphone, type LucideIcon } from 'lucide-react'
+import { Folder, Mail, Megaphone } from 'lucide-react'
 import type { Campaign } from '@prisma/client'
 import { EmptyState } from '@/components/empty-state'
+import { ListPagination } from '@/components/list-pagination'
 import { StateBadge } from '@/components/state-badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { listCampaignPage, type CampaignListPage } from '@/lib/campaigns/campaigns'
+import { listCampaignPage } from '@/lib/campaigns/campaigns'
 import { EMPTY_STATS, getCampaignStats, percent } from '@/lib/campaigns/stats'
 import { CampaignActions, type RowActions } from './campaign-actions'
 import { BulkMoveToolbar, CampaignSelection, SelectAllCampaigns, SelectCampaign } from './campaign-selection'
-import { archivedOf, campaignsHref, folderIdOf, stateOf, type CampaignQuery } from './query'
-import { QueryFields } from './query-fields'
+import { archivedOf, campaignsHref, folderIdOf, queryRecord, stateOf, type CampaignQuery } from './query'
 
 /** Keep in sync with loading.tsx. */
 export const COLUMNS = 6
@@ -37,37 +36,6 @@ function rowActions(c: Campaign): RowActions {
     canUnarchive: c.archivedAt !== null,
     canDelete: c.state === 'draft' || c.state === 'cancelled',
   }
-}
-
-function PageLink({ href, label, icon: Icon, disabled }: { href: string; label: string; icon: LucideIcon; disabled: boolean }) {
-  if (disabled) return <Button size="icon-sm" variant="ghost" disabled aria-label={label}><Icon /></Button>
-  return (
-    <Link href={href} aria-label={label} className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
-      <Icon className="size-4" />
-    </Link>
-  )
-}
-
-function Footer({ query, page }: { query: CampaignQuery; page: CampaignListPage }) {
-  const from = page.total === 0 ? 0 : (page.page - 1) * page.perPage + 1
-  const to = Math.min(page.total, page.page * page.perPage)
-  return (
-    <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-3 text-xs text-muted-foreground">
-      <span className="tabular-nums">Showing results {from} - {to} of {page.total}</span>
-      <div className="ml-auto flex items-center gap-1">
-        <PageLink href={campaignsHref(query, { page: 1 })} label="First page" icon={ChevronsLeft} disabled={page.page <= 1} />
-        <PageLink href={campaignsHref(query, { page: page.page - 1 })} label="Previous page" icon={ChevronLeft} disabled={page.page <= 1} />
-        <form action="/campaigns" className="flex items-center gap-1.5">
-          <QueryFields query={query} />
-          <span>Page</span>
-          <Input name="page" defaultValue={String(page.page)} aria-label="Page number" className="h-7 w-12 px-1 text-center text-xs tabular-nums" />
-          <span>of <span className="tabular-nums">{page.pages}</span></span>
-        </form>
-        <PageLink href={campaignsHref(query, { page: page.page + 1 })} label="Next page" icon={ChevronRight} disabled={page.page >= page.pages} />
-        <PageLink href={campaignsHref(query, { page: page.pages })} label="Last page" icon={ChevronsRight} disabled={page.page >= page.pages} />
-      </div>
-    </div>
-  )
 }
 
 export async function CampaignList({
@@ -150,7 +118,7 @@ export async function CampaignList({
           </TableBody>
         </Table>
       </CampaignSelection>
-      <Footer query={query} page={page} />
+      <ListPagination page={page} hrefFor={(p) => campaignsHref(query, { page: p })} action="/campaigns" fields={queryRecord(query)} />
     </>
   )
 }

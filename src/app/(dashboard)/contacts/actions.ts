@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireOrg } from '@/lib/auth/current-user'
-import { deleteContact, getContact, unsubscribeContact, updateContactTags, upsertContact } from '@/lib/contacts/contacts'
+import { ContactError, deleteContact, getContact, unsubscribeContact, updateContactTags, upsertContact } from '@/lib/contacts/contacts'
 import { getListById } from '@/lib/contacts/lists'
 import { resubscribeToList, unsubscribeFromList } from '@/lib/contacts/memberships'
 
@@ -12,8 +12,22 @@ export async function createContactAction(formData: FormData) {
   const { org } = await requireOrg()
   const email = z.email().safeParse(String(formData.get('email') ?? '').trim())
   if (!email.success) redirect('/contacts?error=invalid_email')
-  const { contact } = await upsertContact(org.id, { email: email.data, source: 'manual' })
-  redirect(`/contacts/${contact.id}`)
+  const field = (name: string) => String(formData.get(name) ?? '').trim() || undefined
+  const list = field('list')
+  const input = {
+    email: email.data,
+    firstName: field('firstName'),
+    lastName: field('lastName'),
+    lists: list ? [list] : undefined,
+    source: 'manual' as const,
+  }
+  // The list was picked from a select of real lists, so this only fires if it was deleted
+  // between rendering the dialog and submitting it.
+  const created = await upsertContact(org.id, input).catch((err: unknown) => {
+    if (err instanceof ContactError && err.code === 'list_not_found') redirect('/contacts?error=list_not_found')
+    throw err
+  })
+  redirect(`/contacts/${created.contact.id}`)
 }
 
 export async function addTagAction(formData: FormData) {

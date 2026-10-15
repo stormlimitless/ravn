@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { CalendarDays, List, Search } from 'lucide-react'
+import { FilterSelect, type FilterOption } from '@/components/filter-select'
 import { PageHeader } from '@/components/page-header'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -13,7 +14,6 @@ import { CampaignCalendar } from './campaign-calendar'
 import { CampaignList } from './campaign-list'
 import { folderRailData } from './folder-data'
 import { CreateFolderDialog, EditFolderDialog } from './folder-dialogs'
-import { FilterSelect, type FilterOption } from './list-filters'
 import { QueryFields } from './query-fields'
 import {
   archivedOf,

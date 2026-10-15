@@ -77,27 +77,74 @@ export async function upsertContact(organizationId: string, input: ContactInput,
 
 export type ContactFilter = { email?: string; tag?: string; list?: string; status?: ContactStatus; search?: string; cursor?: string; limit?: number }
 
-export async function listContacts(organizationId: string, opts: ContactFilter = {}) {
-  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 100)
-  if (opts.cursor) {
-    const owned = await prisma.contact.findFirst({ where: { id: opts.cursor, organizationId }, select: { id: true } })
-    if (!owned) return { items: [] as Contact[], nextCursor: null }
-  }
-  const where: Prisma.ContactWhereInput = {
+function whereFor(organizationId: string, opts: Omit<ContactFilter, 'cursor' | 'limit'>): Prisma.ContactWhereInput {
+  return {
     organizationId,
+    // Prefix rather than contains: the public API has always matched this way, and the column
+    // is indexed on (organizationId, email), so a leading wildcard would give up that index.
     ...(opts.search ? { email: { startsWith: normalizeEmail(opts.search) } } : {}),
     ...(opts.email ? { email: normalizeEmail(opts.email) } : {}),
     ...(opts.tag ? { tags: { has: opts.tag } } : {}),
     ...(opts.status ? { status: opts.status } : {}),
     ...(opts.list ? { memberships: { some: { status: 'subscribed', list: { slug: opts.list } } } } : {}),
   }
+}
+
+export async function listContacts(organizationId: string, opts: ContactFilter = {}) {
+  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 100)
+  if (opts.cursor) {
+    const owned = await prisma.contact.findFirst({ where: { id: opts.cursor, organizationId }, select: { id: true } })
+    if (!owned) return { items: [] as Contact[], nextCursor: null }
+  }
   const rows = await prisma.contact.findMany({
-    where,
+    where: whereFor(organizationId, opts),
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: limit + 1,
     ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
   })
   return cursorPage(rows, limit)
+}
+
+/** Header summary counts for the whole audience, regardless of the filters in the URL. */
+export async function contactTotals(organizationId: string): Promise<{ total: number; subscribed: number }> {
+  const [total, subscribed] = await Promise.all([
+    prisma.contact.count({ where: { organizationId } }),
+    prisma.contact.count({ where: { organizationId, status: 'active' } }),
+  ])
+  return { total, subscribed }
+}
+
+export const CONTACT_SORTS = ['added', 'oldest', 'email_asc', 'email_desc', 'changed'] as const
+export type ContactSort = (typeof CONTACT_SORTS)[number]
+
+export const CONTACTS_PER_PAGE = 25
+
+const ORDER: Record<ContactSort, Prisma.ContactOrderByWithRelationInput[]> = {
+  // id breaks ties so paging is stable when several rows share a timestamp.
+  added: [{ createdAt: 'desc' }, { id: 'desc' }],
+  oldest: [{ createdAt: 'asc' }, { id: 'asc' }],
+  email_asc: [{ email: 'asc' }],
+  email_desc: [{ email: 'desc' }],
+  changed: [{ updatedAt: 'desc' }, { id: 'desc' }],
+}
+
+export type ContactPageFilter = Omit<ContactFilter, 'cursor' | 'limit'> & { sort?: ContactSort; page?: number; perPage?: number }
+
+export type ContactListPage = { items: Contact[]; total: number; page: number; perPage: number; pages: number }
+
+/**
+ * Offset paging for the dashboard list, which shows a total and numbered pages. The cursor-based
+ * `listContacts` above is left alone: the public v1 API pages by cursor and must keep doing so.
+ */
+export async function listContactPage(organizationId: string, opts: ContactPageFilter = {}): Promise<ContactListPage> {
+  const perPage = Math.min(Math.max(Math.trunc(opts.perPage ?? CONTACTS_PER_PAGE), 1), 100)
+  const where = whereFor(organizationId, opts)
+  const total = await prisma.contact.count({ where })
+  const pages = Math.max(1, Math.ceil(total / perPage))
+  // Clamp rather than 404: deleting the last row of page 3 should land on a real page.
+  const page = Math.min(Math.max(1, Math.trunc(opts.page ?? 1)), pages)
+  const items = await prisma.contact.findMany({ where, orderBy: ORDER[opts.sort ?? 'added'], skip: (page - 1) * perPage, take: perPage })
+  return { items, total, page, perPage, pages }
 }
 
 export async function getContact(organizationId: string, id: string): Promise<ContactDetail | null> {
