@@ -203,6 +203,7 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
             <Inspector
               block={selected}
               resources={resources}
+              topLevel={design.blocks.some((b) => b.id === selected.id)}
               onPatch={(patch) => editor.setBlocks(updateBlock(design.blocks, selected.id, patch))}
               onDuplicate={() => handlers.onDuplicate(selected.id)}
               onRemove={() => handlers.onRemove(selected.id)}

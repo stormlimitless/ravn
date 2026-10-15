@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { ALIGNS, HEADING_LEVELS, SOCIAL_LABELS, SOCIAL_PLATFORMS, type Align, type DesignBlock, type SocialPlatform } from '@/lib/campaigns/design'
+import { ALIGNS, HEADING_LEVELS, SOCIAL_LABELS, SOCIAL_PLATFORMS, type Align, type BlockLayout, type DesignBlock, type SocialPlatform } from '@/lib/campaigns/design'
 import { setColumnCount } from './block-ops'
 import type { EditorAsset, EditorResources } from './editor-resources'
 import { CONTENT_ICONS } from './palette'
@@ -69,7 +69,53 @@ function AssetPicker({ assets, selected, emptyHint, onPick }: { assets: EditorAs
 
 const ASSET_WARNING = 'Content Studio files are served from an authenticated URL, so recipients may see a broken image until the file is hosted publicly. Paste a public URL for anything going to a real send.'
 
-export function Inspector({ block, resources, onPatch, onDuplicate, onRemove, onClose }: { block: DesignBlock; resources: EditorResources; onPatch: Patch; onDuplicate: () => void; onRemove: () => void; onClose: () => void }) {
+/**
+ * Mailchimp's Layout panel: the row around the block, not the block itself. Only a top-level block
+ * is a row — inside a column there is nothing to give a background or padding to.
+ */
+function LayoutSection({ layout, brandColors, onChange }: { layout: BlockLayout | undefined; brandColors: string[]; onChange: (next: BlockLayout) => void }) {
+  const current: BlockLayout = layout ?? { background: null, paddingTop: 0, paddingBottom: 0, hiddenOn: null }
+  const background = current.background ?? '#ffffff'
+  return (
+    <div className="space-y-3 border-t pt-3">
+      <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Layout</p>
+      <Field label="Background">
+        <div className="flex items-center gap-1.5">
+          <input type="color" aria-label="Layout background" value={background} onChange={(e) => onChange({ ...current, background: e.target.value })} className="size-7 cursor-pointer rounded border bg-transparent p-0.5" />
+          <Input value={current.background ?? ''} placeholder="Inherit" aria-label="Layout background hex" onChange={(e) => onChange({ ...current, background: e.target.value || null })} className="h-7 w-24 font-mono text-xs" />
+          {current.background && <Button type="button" size="sm" variant="ghost" onClick={() => onChange({ ...current, background: null })}>Clear</Button>}
+        </div>
+      </Field>
+      {brandColors.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {brandColors.map((hex) => (
+            <button key={hex} type="button" title={hex} aria-label={`Use ${hex}`} onClick={() => onChange({ ...current, background: hex })} className="size-4 rounded-sm border" style={{ background: hex }} />
+          ))}
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Padding top"><Input type="number" min={0} max={200} value={current.paddingTop} aria-label="Padding top" onChange={(e) => onChange({ ...current, paddingTop: Number(e.target.value) || 0 })} className="h-7" /></Field>
+        <Field label="Padding bottom"><Input type="number" min={0} max={200} value={current.paddingBottom} aria-label="Padding bottom" onChange={(e) => onChange({ ...current, paddingBottom: Number(e.target.value) || 0 })} className="h-7" /></Field>
+      </div>
+      <Field label="Visibility">
+        <Select
+          value={current.hiddenOn ?? ''}
+          onValueChange={(v) => onChange({ ...current, hiddenOn: v === 'mobile' || v === 'desktop' ? v : null })}
+          items={{ '': 'Show everywhere', mobile: 'Hide on mobile', desktop: 'Hide on desktop' }}
+        >
+          <SelectTrigger size="sm" aria-label="Visibility" className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">Show everywhere</SelectItem>
+            <SelectItem value="mobile">Hide on mobile</SelectItem>
+            <SelectItem value="desktop">Hide on desktop</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+    </div>
+  )
+}
+
+export function Inspector({ block, resources, topLevel, onPatch, onDuplicate, onRemove, onClose }: { block: DesignBlock; resources: EditorResources; topLevel: boolean; onPatch: Patch; onDuplicate: () => void; onRemove: () => void; onClose: () => void }) {
   const Icon = CONTENT_ICONS[block.type]
   const pickImage = (asset: EditorAsset | null) => onPatch({ assetId: asset?.id ?? null, width: asset?.width ?? 600, height: asset?.height ?? 0 } as Partial<DesignBlock>)
 
@@ -210,6 +256,8 @@ export function Inspector({ block, resources, onPatch, onDuplicate, onRemove, on
           {block.url && <p className="text-xs break-all text-muted-foreground">Links to {block.url}</p>}
         </>
       )}
+
+      {topLevel && <LayoutSection layout={block.layout} brandColors={resources.brandColors} onChange={(layout) => onPatch({ layout } as Partial<DesignBlock>)} />}
 
       {block.type === 'columns' && (
         <>

@@ -244,22 +244,38 @@ function keepValid<T>(schema: z.ZodType<T>) {
 
 const richField = field(sanitizeInline)
 
-const HeadingSchema = z.object({ id: idField, type: z.literal('heading'), text: str(2000, 'Heading'), html: richField, level: levelField, align: optAlign, color: optColor })
-const ParagraphSchema = z.object({ id: idField, type: z.literal('paragraph'), text: str(20_000, ''), html: richField, align: optAlign, color: optColor })
-const ButtonSchema = z.object({ id: idField, type: z.literal('button'), label: str(200, 'Click here'), href: hrefField, align: optAlign, fullWidth: bool(false) })
-const DividerSchema = z.object({ id: idField, type: z.literal('divider') })
-const SpacerSchema = z.object({ id: idField, type: z.literal('spacer'), height: int(4, 200, 24) })
-const ImageSchema = z.object({ id: idField, type: z.literal('image'), assetId: optId, src: srcField, alt: str(400, ''), href: hrefField, width: int(40, CONTAINER, CONTAINER), height: int(0, 4000, 0), align: optAlign, radius: int(0, 48, 0) })
-const LogoSchema = z.object({ id: idField, type: z.literal('logo'), assetId: optId, src: srcField, alt: str(200, 'Logo'), href: hrefField, width: int(40, CONTAINER, 160), height: int(0, 4000, 0), align: optAlign })
+/**
+ * Mailchimp's "Layout" panel: what a row looks like, as opposed to what the block inside it says.
+ * Optional rather than a defaulted field so that a document — or a literal in this file — written
+ * before layouts existed stays valid and stays short; absent simply means "the shared styles".
+ */
+const LayoutSchema = z.object({
+  background: optColor,
+  paddingTop: int(0, 200, 0),
+  paddingBottom: int(0, 200, 0),
+  hiddenOn: field((v) => (v === 'mobile' || v === 'desktop' ? v : null)),
+})
+
+export type BlockLayout = z.infer<typeof LayoutSchema>
+
+const layoutField = LayoutSchema.optional().catch(undefined)
+
+const HeadingSchema = z.object({ id: idField, type: z.literal('heading'), layout: layoutField, text: str(2000, 'Heading'), html: richField, level: levelField, align: optAlign, color: optColor })
+const ParagraphSchema = z.object({ id: idField, type: z.literal('paragraph'), layout: layoutField, text: str(20_000, ''), html: richField, align: optAlign, color: optColor })
+const ButtonSchema = z.object({ id: idField, type: z.literal('button'), layout: layoutField, label: str(200, 'Click here'), href: hrefField, align: optAlign, fullWidth: bool(false) })
+const DividerSchema = z.object({ id: idField, type: z.literal('divider'), layout: layoutField })
+const SpacerSchema = z.object({ id: idField, type: z.literal('spacer'), layout: layoutField, height: int(4, 200, 24) })
+const ImageSchema = z.object({ id: idField, type: z.literal('image'), layout: layoutField, assetId: optId, src: srcField, alt: str(400, ''), href: hrefField, width: int(40, CONTAINER, CONTAINER), height: int(0, 4000, 0), align: optAlign, radius: int(0, 48, 0) })
+const LogoSchema = z.object({ id: idField, type: z.literal('logo'), layout: layoutField, assetId: optId, src: srcField, alt: str(200, 'Logo'), href: hrefField, width: int(40, CONTAINER, 160), height: int(0, 4000, 0), align: optAlign })
 const SocialSchema = z.object({
   id: idField,
-  type: z.literal('social'),
+  type: z.literal('social'), layout: layoutField,
   align: optAlign,
   links: keepValid(z.object({ platform: oneOf(SOCIAL_PLATFORMS, 'website'), href: hrefField })).transform((rows) => rows.slice(0, 8)),
 })
-const VideoSchema = z.object({ id: idField, type: z.literal('video'), href: hrefField, title: str(300, 'Watch the video'), thumbnailAssetId: optId, thumbnailSrc: srcField, width: int(80, CONTAINER, CONTAINER), align: optAlign })
-const CodeSchema = z.object({ id: idField, type: z.literal('code'), html: str(500_000, '') })
-const SurveySchema = z.object({ id: idField, type: z.literal('survey'), surveyId: optId, url: hrefField, label: str(200, 'Take the survey'), intro: str(2000, '') })
+const VideoSchema = z.object({ id: idField, type: z.literal('video'), layout: layoutField, href: hrefField, title: str(300, 'Watch the video'), thumbnailAssetId: optId, thumbnailSrc: srcField, width: int(80, CONTAINER, CONTAINER), align: optAlign })
+const CodeSchema = z.object({ id: idField, type: z.literal('code'), layout: layoutField, html: str(500_000, '') })
+const SurveySchema = z.object({ id: idField, type: z.literal('survey'), layout: layoutField, surveyId: optId, url: hrefField, label: str(200, 'Take the survey'), intro: str(2000, '') })
 
 /**
  * Columns hold the blocks that render as a fragment. Dividers and spacers are `<tr>`-shaped in the
@@ -271,7 +287,7 @@ export type ColumnLeaf = z.infer<typeof ColumnLeafSchema>
 
 const ColumnsSchema = z.object({
   id: idField,
-  type: z.literal('columns'),
+  type: z.literal('columns'), layout: layoutField,
   ratio: oneOf(COLUMN_RATIOS, 'equal'),
   gap: int(0, 48, 24),
   columns: keepValid(z.object({ blocks: keepValid(ColumnLeafSchema) }).catch({ blocks: [] })).transform((cols) => (cols.length === 0 ? [{ blocks: [] }, { blocks: [] }] : cols.slice(0, 4))),
@@ -541,8 +557,16 @@ function columnsRow(block: ColumnsBlock, ctx: Ctx): string {
   return emailColumns(cells, { padding, gap: block.gap })
 }
 
+/** The row classes that carry a layout's visibility choice; see MEDIA in the catalog's blocks. */
+function hideClass(layout: BlockLayout | undefined): string | undefined {
+  if (layout?.hiddenOn === 'mobile') return 'hide-sm'
+  if (layout?.hiddenOn === 'desktop') return 'hide-lg'
+  return undefined
+}
+
 function blockRow(block: DesignBlock, ctx: Ctx): string {
-  const padding = `0 ${ctx.gutter}px`
+  const layout = block.layout
+  const padding = `${layout?.paddingTop ?? 0}px ${ctx.gutter}px ${layout?.paddingBottom ?? 0}px`
   switch (block.type) {
     case 'divider':
       return emailDivider(ctx.theme, `${ctx.styles.divider.spacing}px ${ctx.gutter}px`)
@@ -554,7 +578,12 @@ function blockRow(block: DesignBlock, ctx: Ctx): string {
       const inner = blockFragment(block, ctx)
       if (!inner) return ''
       const align = 'align' in block ? block.align : null
-      return row(inner, { padding, align: align ?? (block.type === 'button' ? ctx.styles.button.align : 'left') })
+      return row(inner, {
+        padding,
+        align: align ?? (block.type === 'button' ? ctx.styles.button.align : 'left'),
+        bg: layout?.background ?? undefined,
+        className: hideClass(layout),
+      })
     }
   }
 }

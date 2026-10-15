@@ -76,3 +76,36 @@ test('write rich text on the canvas and have the formatting survive a save', asy
   await expect(reopened.locator('b')).toHaveText('Totally bold')
   await expect(reopened.locator('a')).toHaveAttribute('href', 'https://ravn.test/offer')
 })
+
+test('give a row a background, padding and a device it hides on', async ({ page }) => {
+  await page.goto('/campaigns/new')
+  await page.getByLabel('Name', { exact: true }).fill(`Layout ${Date.now()}`)
+  await page.getByLabel('Subject').fill('Rows')
+  await page.getByLabel('From address').fill('hello@ravn.local')
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page).toHaveURL(/\/campaigns\/c[a-z0-9]{10,}$/)
+  const designUrl = `${page.url()}/design`
+
+  await page.goto(designUrl)
+  await page.getByRole('button', { name: 'Paragraph', exact: true }).click()
+
+  // The Layout panel belongs to the row, so it only appears for a top-level block.
+  await page.getByLabel('Layout background hex').fill('#ff0000')
+  await page.getByLabel('Padding top').fill('12')
+  await page.getByLabel('Visibility').click()
+  await page.getByRole('option', { name: 'Hide on mobile' }).click()
+  await expect(page.getByText('Hidden on mobile')).toBeHidden()
+
+  await page.getByRole('button', { name: 'Mobile' }).click()
+  await expect(page.getByText('Hidden on mobile')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Save and exit' }).click()
+  await expect(page).toHaveURL(/\/campaigns\/c[a-z0-9]{10,}$/)
+
+  await page.goto(designUrl)
+  // Nothing is selected after a reload, so the row panel is not on screen at all.
+  await expect(page.getByLabel('Layout background hex')).toHaveCount(0)
+  await page.getByRole('textbox', { name: 'Write something here.' }).click()
+  await expect(page.getByLabel('Layout background hex')).toHaveValue('#ff0000')
+  await expect(page.getByLabel('Padding top')).toHaveValue('12')
+})

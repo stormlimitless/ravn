@@ -252,6 +252,7 @@ function ColumnCell({ block, column, index, design, h }: { block: Extract<Design
 function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; design: CampaignDesign; h: Handlers; canUp: boolean; canDown: boolean }) {
   const selected = h.selectedId === block.id
   const styles = design.styles
+  const hiddenHere = block.layout?.hiddenOn === (h.stacked ? 'mobile' : 'desktop')
   return (
     <div
       draggable={h.editingId !== block.id}
@@ -265,8 +266,20 @@ function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; 
         e.stopPropagation()
         h.onSelect(block.id)
       }}
+      style={{
+        background: block.layout?.background ?? undefined,
+        paddingTop: block.layout?.paddingTop,
+        paddingBottom: block.layout?.paddingBottom,
+        // Hidden rows stay visible to edit, faded, the way an editor has to show what it hides.
+        opacity: hiddenHere ? 0.4 : undefined,
+      }}
       className={`group/block relative cursor-pointer rounded-sm px-1 py-0.5 outline-offset-2 ${selected ? 'outline-2 outline-primary' : 'hover:outline-1 hover:outline-primary/40'}`}
     >
+      {hiddenHere && (
+        <span className="absolute top-1 left-1 z-10 rounded bg-background/90 px-1 text-[10px] text-muted-foreground">
+          Hidden on {block.layout?.hiddenOn}
+        </span>
+      )}
       {selected && <Toolbar id={block.id} h={h} canUp={canUp} canDown={canDown} text={block.type === 'heading' || block.type === 'paragraph'} />}
       {block.type === 'divider' ? (
         <div style={{ padding: `${styles.divider.spacing}px 0` }}><div style={{ height: 1, background: styles.divider.color }} /></div>
