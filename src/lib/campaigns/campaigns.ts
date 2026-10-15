@@ -75,6 +75,18 @@ export async function createCampaign(organizationId: string, createdById: string
   return prisma.campaign.create({ data: { organizationId, createdById, ...toData(input) } })
 }
 
+/**
+ * Mailchimp's "Create an email": a named draft that the setup checklist fills in afterwards.
+ * `subject` and `from` are NOT NULL in the schema, so they start empty rather than invented —
+ * which is exactly what the checklist and `needsSetup` already read as "not set yet". A list is
+ * required by the foreign key, so one has to be chosen here.
+ */
+export async function createDraft(organizationId: string, createdById: string, input: { name: string; listId: string }): Promise<Campaign> {
+  const list = await prisma.list.findFirst({ where: { id: input.listId, organizationId }, select: { id: true } })
+  if (!list) throw new CampaignError('list_not_found', 'Choose a list to send to.')
+  return prisma.campaign.create({ data: { organizationId, createdById, name: input.name, listId: list.id, subject: '', from: '' } })
+}
+
 export async function updateCampaign(organizationId: string, id: string, input: CampaignInput): Promise<Campaign> {
   await assertReferences(organizationId, input)
   const result = await prisma.campaign.updateMany({ where: { id, organizationId, state: 'draft' }, data: toData(input) })
