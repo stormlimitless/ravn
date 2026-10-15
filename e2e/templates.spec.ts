@@ -11,6 +11,8 @@ test.beforeEach(async ({ page }) => {
 test('create a template and see the live preview', async ({ page }) => {
   const slug = `e2e-${Date.now()}`
   await page.goto('/templates/new')
+  // The picker opens on the catalog; hand-written templates live behind the second tab.
+  await page.getByRole('link', { name: 'Code your own' }).click()
   await page.getByLabel('Slug').fill(slug)
   await page.getByLabel('Name').fill('E2E template')
   await page.getByLabel('Subject').fill('Hi {{name}} and {{missing}}')
@@ -21,5 +23,5 @@ test('create a template and see the live preview', async ({ page }) => {
   await page.getByLabel('Subject').fill('Hi {{name}}')
   await page.getByRole('button', { name: 'Save new version' }).click()
   await expect(page.getByText('Saved as a new version.')).toBeVisible()
-  await expect(page.getByText('v2 · Hi {{name}}')).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'v2' }).filter({ hasText: 'Hi {{name}}' })).toBeVisible()
 })

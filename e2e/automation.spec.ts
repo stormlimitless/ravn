@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
+import { choose } from './helpers/select'
 
 const E2E_DATABASE_URL = 'postgresql://ravn:ravn@localhost:15433/ravn_e2e'
 
@@ -25,8 +26,8 @@ test('build a welcome series, add a contact to its list and follow the run to co
 
   await page.goto('/automations/new')
   await page.getByLabel('Name', { exact: true }).fill(`Series ${stamp}`)
-  await page.getByLabel('Trigger').selectOption('list_subscribed')
-  await page.getByLabel('List', { exact: true }).selectOption({ label: listName })
+  await choose(page, page.getByLabel('Trigger'), 'A contact subscribes to a list')
+  await choose(page, page.getByLabel('List', { exact: true }), listName)
   await page.getByRole('button', { name: 'Add send step' }).click()
   await page.getByLabel('Step 1 subject').fill(`Welcome {{contact.firstName}} ${stamp}`)
   await expect(page.getByText('Subject: Welcome Sample')).toBeVisible()
@@ -40,7 +41,7 @@ test('build a welcome series, add a contact to its list and follow the run to co
 
   await page.goto('/contacts?search=contact0')
   await page.getByRole('link', { name: 'contact0@example.com' }).click()
-  await page.getByLabel('Add to list').selectOption({ label: listName })
+  await choose(page, page.getByLabel('Add to list'), listName)
   await page.getByRole('button', { name: 'Add to list' }).click()
   // The seeded contact keeps every run it has ever had, so each assertion names this run's row.
   const runRow = page.getByRole('row').filter({ has: page.getByRole('link', { name: `Series ${stamp}` }) })

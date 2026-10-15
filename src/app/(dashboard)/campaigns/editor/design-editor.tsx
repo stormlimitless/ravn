@@ -1,10 +1,9 @@
 'use client'
 
 import { useMemo, useState, useTransition } from 'react'
-import Link from 'next/link'
 import { ChevronDown, ChevronLeft, Eye, Monitor, Plus, Redo2, Settings2, Smartphone, Sparkles, Undo2, Wand2 } from 'lucide-react'
 import { LivePreview } from '@/components/live-preview'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -32,6 +31,8 @@ type Props = {
   templates: Array<{ id: string; name: string }>
   /** True when the document was derived from the stored html rather than read from `design`. */
   migrated: boolean
+  /** Surfaced from the URL after an action that bounced back into the builder. */
+  notice: { kind: 'error' | 'saved'; message: string } | null
 }
 
 const RAIL = [
@@ -42,9 +43,11 @@ const RAIL = [
 
 type PanelId = (typeof RAIL)[number]['id']
 
+const EXIT_FORM = 'save-and-exit'
+
 const SAVE_LABELS: Record<string, string> = { clean: 'All changes saved', pending: 'Unsaved changes', saving: 'Saving…', saved: 'Changes saved' }
 
-export function DesignEditor({ campaignId, name, subject, initialDesign, initialText, resources, templates, migrated }: Props) {
+export function DesignEditor({ campaignId, name, subject, initialDesign, initialText, resources, templates, migrated, notice }: Props) {
   const editor = useDesignEditor(campaignId, initialDesign, initialText, migrated)
   const [panel, setPanel] = useState<PanelId>('add')
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
@@ -79,6 +82,7 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
   }
 
   const handlers = {
+    stacked: device === 'mobile',
     selectedId,
     drag,
     dropTarget,
@@ -131,7 +135,8 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background">
       <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-        <Link href={`/campaigns/${campaignId}`} aria-label="Back to the campaign" className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}><ChevronLeft /></Link>
+        {/* Submits the same save as the main button: a plain link would drop a pending autosave. */}
+        <Button type="submit" form={EXIT_FORM} size="icon-sm" variant="ghost" aria-label="Save and go back"><ChevronLeft /></Button>
         <p className="truncate text-sm font-semibold">{name || 'Untitled campaign'}</p>
         <button type="button" disabled title="Needs an AI service ravn is not connected to." className="flex cursor-not-allowed items-center gap-1 rounded-full border px-2.5 py-1 text-xs text-muted-foreground">
           <Wand2 className="size-3.5" /> Help me design my email
@@ -142,7 +147,7 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
           <Button type="button" size="icon-sm" variant="ghost" aria-label="Redo" disabled={!editor.canRedo} onClick={editor.redo}><Redo2 /></Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => setDialog('preview')}><Eye /> Preview</Button>
           <Button type="button" size="sm" variant="outline" onClick={() => setDialog('test')}>Send test</Button>
-          <form action={saveAndExitDesignAction} className="relative flex">
+          <form id={EXIT_FORM} action={saveAndExitDesignAction} className="relative flex">
             <input type="hidden" name="id" value={campaignId} />
             <input type="hidden" name="design" value={JSON.stringify(design)} />
             <input type="hidden" name="text" value={text} />
@@ -157,6 +162,12 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
           </form>
         </div>
       </header>
+
+      {notice && (
+        <p className={`border-b px-3 py-1.5 text-xs ${notice.kind === 'error' ? 'bg-destructive/10 text-destructive' : 'bg-muted/50 text-muted-foreground'}`} role="status">
+          {notice.message}
+        </p>
+      )}
 
       {migrated && (
         <p className="border-b bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground">

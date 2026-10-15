@@ -9,7 +9,8 @@ test('signup, create api key, sign out', async ({ page }) => {
   await page.getByLabel('Password').fill('password1234')
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page).toHaveURL(/\/overview/)
-  await expect(page.getByText('Finish setup')).toBeVisible()
+  // A brand-new org lands on the setup guide with nothing ticked off.
+  await expect(page.getByText('Set up the basics').first()).toBeVisible()
 
   await page.goto('/api-keys')
   await page.getByRole('button', { name: 'Create API key' }).click()

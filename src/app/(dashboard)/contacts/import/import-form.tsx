@@ -22,7 +22,8 @@ export function ImportForm({ importId, columns, lists }: { importId: string; col
             <TableRow key={c.header}>
               <TableCell><code className="text-xs">{c.header}</code></TableCell>
               <TableCell>
-                <Select name={`map:${c.header}`} defaultValue={c.role}>
+                {/* base-ui needs the value→label map, or the trigger shows the raw role ("firstName"). */}
+                <Select name={`map:${c.header}`} defaultValue={c.role} items={ROLE_LABELS}>
                   <SelectTrigger aria-label={`Import ${c.header} as`}><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {(Object.keys(ROLE_LABELS) as Column['role'][]).map((r) => <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>)}

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
+import { choose } from './helpers/select'
 
 const E2E_DATABASE_URL = 'postgresql://ravn:ravn@localhost:15433/ravn_e2e'
 
@@ -32,7 +33,7 @@ test('track a segment, and start a run only for the contact that entered it afte
   await page.getByLabel('CSV file').setInputFiles({ name: 'contacts.csv', mimeType: 'text/csv', buffer: Buffer.from(`email,plan\n${already},${plan}\n${later},free`) })
   await page.getByRole('button', { name: 'Upload' }).click()
   await expect(page).toHaveURL(/\/contacts\/import\/[a-z0-9]+$/)
-  await page.getByLabel('Import plan as').selectOption('attribute')
+  await choose(page, page.getByLabel('Import plan as'), 'Attribute')
   await page.getByRole('button', { name: 'Start import' }).click()
   runJobs()
   await page.reload()
@@ -41,7 +42,7 @@ test('track a segment, and start a run only for the contact that entered it afte
   await page.goto('/segments/new')
   await page.getByLabel('Name', { exact: true }).fill(segmentName)
   await page.getByRole('button', { name: 'Add condition' }).click()
-  await page.getByLabel('Condition kind').selectOption('attribute')
+  await choose(page, page.getByLabel('Condition kind'), 'Attribute')
   await page.getByLabel('Attribute path').fill('plan')
   await page.getByLabel('Attribute value').fill(plan)
   await expect(page.getByText('1 matching contacts')).toBeVisible()
@@ -55,8 +56,8 @@ test('track a segment, and start a run only for the contact that entered it afte
 
   await page.goto('/automations/new')
   await page.getByLabel('Name', { exact: true }).fill(`On entry ${stamp}`)
-  await page.getByLabel('Trigger').selectOption('segment_entered')
-  await page.getByLabel('Segment', { exact: true }).selectOption({ label: segmentName })
+  await choose(page, page.getByLabel('Trigger'), 'A contact enters a segment')
+  await choose(page, page.getByLabel('Segment', { exact: true }), segmentName)
   await page.getByRole('button', { name: 'Add send step' }).click()
   await page.getByLabel('Step 1 subject').fill(subject)
   await page.getByRole('button', { name: 'Activate' }).click()
@@ -80,7 +81,7 @@ test('track a segment, and start a run only for the contact that entered it afte
   await page.getByLabel('CSV file').setInputFiles({ name: 'contacts.csv', mimeType: 'text/csv', buffer: Buffer.from(`email,plan\n${later},${plan}`) })
   await page.getByRole('button', { name: 'Upload' }).click()
   await expect(page).toHaveURL(/\/contacts\/import\/[a-z0-9]+$/)
-  await page.getByLabel('Import plan as').selectOption('attribute')
+  await choose(page, page.getByLabel('Import plan as'), 'Attribute')
   await page.getByRole('button', { name: 'Start import' }).click()
   runJobs()
   await page.reload()

@@ -55,13 +55,14 @@ export async function autosaveDesignAction(input: { id: string; design: unknown;
 export async function saveAndExitDesignAction(formData: FormData): Promise<void> {
   const id = String(formData.get('id') ?? '')
   const parsed = Payload.safeParse({ id, design: safeJson(formData.get('design')), text: String(formData.get('text') ?? '') })
-  if (!parsed.success) redirect(`/campaigns/${encodeURIComponent(id)}?section=content&error=That+design+could+not+be+saved.`)
+  // Back into the builder, not out of it: the document lives in the page and exiting discards it.
+  if (!parsed.success) redirect(`/campaigns/${encodeURIComponent(id)}/design?error=That+design+could+not+be+saved.`)
   const design = parseCampaignDesign(parsed.data.design)
-  if (!design) redirect(`/campaigns/${encodeURIComponent(id)}?section=content&error=That+design+could+not+be+read.`)
+  if (!design) redirect(`/campaigns/${encodeURIComponent(id)}/design?error=That+design+could+not+be+read.`)
   const saved = await persist(parsed.data.id, design, parsed.data.text)
   revalidatePath('/campaigns')
   revalidatePath(`/campaigns/${parsed.data.id}`)
-  redirect(saved.ok ? `/campaigns/${parsed.data.id}` : `/campaigns/${parsed.data.id}?section=content&error=${encodeURIComponent(saved.error)}`)
+  redirect(saved.ok ? `/campaigns/${parsed.data.id}` : `/campaigns/${parsed.data.id}/design?error=${encodeURIComponent(saved.error)}`)
 }
 
 function safeJson(value: FormDataEntryValue | null): unknown {
