@@ -5,6 +5,8 @@ import { ArrowDown, ArrowUp, Copy, GripVertical, Play, Trash2 } from 'lucide-rea
 import { placeholderImage } from '@/lib/email/catalog/blocks'
 import { SOCIAL_LABELS, type Align, type CampaignDesign, type ColumnLeaf, type DesignBlock, type DesignStyles, type TextRole, type TextStyle } from '@/lib/campaigns/design'
 import { canDrop, type DropTarget } from './block-ops'
+import { RichTextBlock } from './rich-text-block'
+import { TextToolbar } from './text-toolbar'
 
 /**
  * The centre-stage rendering of the email. It approximates the output rather than embedding it:
@@ -19,6 +21,10 @@ type Handlers = {
   /** True on the mobile canvas, where columns stack the way the sent email's media query does. */
   stacked: boolean
   selectedId: string | null
+  /** The block whose text has the caret: it must not also be draggable. */
+  editingId: string | null
+  onEditing: (id: string | null) => void
+  onText: (id: string, html: string) => void
   drag: DragPayload | null
   dropTarget: DropTarget | null
   onSelect: (id: string | null) => void
@@ -109,11 +115,18 @@ function DropZone({ target, design, h, inline }: { target: DropTarget; design: C
   )
 }
 
-function Toolbar({ id, h, canUp, canDown }: { id: string; h: Handlers; canUp: boolean; canDown: boolean }) {
+function Toolbar({ id, h, canUp, canDown, text }: { id: string; h: Handlers; canUp: boolean; canDown: boolean; text: boolean }) {
   const btn = 'flex size-6 items-center justify-center rounded-md text-foreground/70 hover:bg-muted hover:text-foreground disabled:opacity-30 [&_svg]:size-3.5'
+  // Clear of the block, not overlapping it: the text underneath has to stay clickable.
   return (
-    <div className="absolute -top-3 right-1 z-10 flex items-center gap-0.5 rounded-lg border bg-background p-0.5 shadow-sm">
+    <div className="absolute right-1 -top-8 z-10 flex items-center gap-0.5 rounded-lg border bg-background p-0.5 shadow-sm">
       <span className="flex size-6 cursor-grab items-center justify-center text-muted-foreground [&_svg]:size-3.5"><GripVertical /></span>
+      {text && (
+        <>
+          <TextToolbar onCommand={() => h.onText(id, document.activeElement instanceof HTMLElement ? document.activeElement.innerHTML : '')} />
+          <span className="mx-0.5 h-4 w-px bg-border" />
+        </>
+      )}
       <button type="button" className={btn} aria-label="Move up" disabled={!canUp} onClick={() => h.onNudge(id, -1)}><ArrowUp /></button>
       <button type="button" className={btn} aria-label="Move down" disabled={!canDown} onClick={() => h.onNudge(id, 1)}><ArrowDown /></button>
       <button type="button" className={btn} aria-label="Duplicate block" onClick={() => h.onDuplicate(id)}><Copy /></button>
@@ -122,14 +135,32 @@ function Toolbar({ id, h, canUp, canDown }: { id: string; h: Handlers; canUp: bo
   )
 }
 
-function LeafPreview({ block, styles }: { block: ColumnLeaf; styles: DesignStyles }) {
+function LeafPreview({ block, styles, h }: { block: ColumnLeaf; styles: DesignStyles; h: Handlers }) {
   switch (block.type) {
     case 'heading': {
       const role = `h${block.level}` as TextRole
-      return <div style={textCss(styles.text[role], block)}>{block.text || 'Heading'}</div>
+      return (
+        <RichTextBlock
+          html={block.html}
+          text={block.text}
+          placeholder="Heading"
+          style={textCss(styles.text[role], block)}
+          onChange={(html) => h.onText(block.id, html)}
+          onEditing={(editing) => h.onEditing(editing ? block.id : null)}
+        />
+      )
     }
     case 'paragraph':
-      return <div style={textCss(styles.text.p, block)}>{block.text || 'Write something here.'}</div>
+      return (
+        <RichTextBlock
+          html={block.html}
+          text={block.text}
+          placeholder="Write something here."
+          style={textCss(styles.text.p, block)}
+          onChange={(html) => h.onText(block.id, html)}
+          onEditing={(editing) => h.onEditing(editing ? block.id : null)}
+        />
+      )
     case 'button': {
       const align = block.align ?? styles.button.align
       return (
@@ -223,7 +254,7 @@ function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; 
   const styles = design.styles
   return (
     <div
-      draggable
+      draggable={h.editingId !== block.id}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', block.id)
         e.dataTransfer.effectAllowed = 'move'
@@ -236,7 +267,7 @@ function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; 
       }}
       className={`group/block relative cursor-pointer rounded-sm px-1 py-0.5 outline-offset-2 ${selected ? 'outline-2 outline-primary' : 'hover:outline-1 hover:outline-primary/40'}`}
     >
-      {selected && <Toolbar id={block.id} h={h} canUp={canUp} canDown={canDown} />}
+      {selected && <Toolbar id={block.id} h={h} canUp={canUp} canDown={canDown} text={block.type === 'heading' || block.type === 'paragraph'} />}
       {block.type === 'divider' ? (
         <div style={{ padding: `${styles.divider.spacing}px 0` }}><div style={{ height: 1, background: styles.divider.color }} /></div>
       ) : block.type === 'spacer' ? (
@@ -252,7 +283,7 @@ function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; 
           ))}
         </div>
       ) : (
-        <LeafPreview block={block} styles={styles} />
+        <LeafPreview block={block} styles={styles} h={h} />
       )}
     </div>
   )

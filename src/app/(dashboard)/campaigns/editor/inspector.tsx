@@ -13,6 +13,16 @@ import { CONTENT_ICONS } from './palette'
 
 type Patch = (patch: Partial<DesignBlock>) => void
 
+/** Text is edited on the canvas now, so the panel says where rather than offering a second field. */
+function CanvasHint() {
+  return (
+    <p className="rounded-md bg-muted/60 p-2 text-xs text-muted-foreground">
+      Click the text on the canvas to edit it. Select a few words to make them bold, italic or a link.
+      Merge tags such as {'{{contact.firstName}}'} are substituted when the email is sent.
+    </p>
+  )
+}
+
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1">
@@ -75,7 +85,7 @@ export function Inspector({ block, resources, onPatch, onDuplicate, onRemove, on
 
       {block.type === 'heading' && (
         <>
-          <Field label="Text"><Textarea rows={2} value={block.text} onChange={(e) => onPatch({ text: e.target.value })} /></Field>
+          <CanvasHint />
           <Field label="Level">
             <Select value={String(block.level)} onValueChange={(v) => onPatch({ level: (Number(v) || 2) as 1 | 2 | 3 | 4 })} items={Object.fromEntries(HEADING_LEVELS.map((l) => [String(l), `H${l}`]))}>
               <SelectTrigger size="sm" className="w-full"><SelectValue /></SelectTrigger>
@@ -88,7 +98,7 @@ export function Inspector({ block, resources, onPatch, onDuplicate, onRemove, on
 
       {block.type === 'paragraph' && (
         <>
-          <Field label="Text" hint="Merge tags such as {{contact.firstName}} are substituted when the email is sent."><Textarea rows={6} value={block.text} onChange={(e) => onPatch({ text: e.target.value })} /></Field>
+          <CanvasHint />
           <AlignField value={block.align} onChange={(align) => onPatch({ align })} />
         </>
       )}
