@@ -19,14 +19,20 @@ function tagName(value: string): string {
   return parsed.data
 }
 
-export async function listTags(organizationId: string): Promise<TagWithCount[]> {
-  // Tags have no table of their own, so unnest + group by keeps the counting in Postgres instead of pulling every contact.
+/**
+ * Tags have no table of their own, so unnest + group by keeps the counting in Postgres instead of
+ * pulling every contact. There is no index for it either: callers that only need the busiest few
+ * (the contacts filter pill, the audience page) should pass a limit so the rows are cut in the
+ * database rather than after transferring every distinct tag in the organization.
+ */
+export async function listTags(organizationId: string, limit?: number): Promise<TagWithCount[]> {
   return prisma.$queryRaw<TagWithCount[]>`
     SELECT t.name AS name, COUNT(*)::int AS count
     FROM "Contact" c, unnest(c.tags) AS t(name)
     WHERE c."organizationId" = ${organizationId}
     GROUP BY t.name
     ORDER BY 2 DESC, 1 ASC
+    LIMIT ${limit ?? null}
   `
 }
 

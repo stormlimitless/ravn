@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ArrowRight, Search } from 'lucide-react'
 import { FilterSelect, type FilterOption } from '@/components/filter-select'
 import { PageHeader } from '@/components/page-header'
+import { QueryFields } from '@/components/query-fields'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,10 +13,9 @@ import { listTags } from '@/lib/contacts/tags'
 import { formErrorMessage } from '@/lib/form-errors'
 import { AddContactDialog } from './add-contact-dialog'
 import { ContactList } from './contact-list'
-import { QueryFields } from './query-fields'
-import { contactsHref, parseQuery, SORT_LABELS, STATUS_LABELS, STATUSES, type RawQuery } from './query'
+import { contactsHref, parseQuery, queryRecord, SORT_LABELS, STATUS_LABELS, STATUSES, type RawQuery } from './query'
 
-/** More tags than this in the pill turns it into a scroll; the tags page is the full list. */
+/** More tags than this in the pill turns it into a scroll; /audience/tags is the full list. */
 const TAG_OPTIONS = 30
 
 export default async function ContactsPage({ searchParams }: { searchParams: Promise<RawQuery> }) {
@@ -23,7 +23,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
   const raw = await searchParams
   const query = parseQuery(raw)
   const error = typeof raw.error === 'string' ? raw.error : undefined
-  const [totals, lists, tags] = await Promise.all([contactTotals(org.id), listLists(org.id), listTags(org.id)])
+  const [totals, lists, tags] = await Promise.all([contactTotals(org.id), listLists(org.id), listTags(org.id, TAG_OPTIONS)])
 
   const status: FilterOption[] = [
     { value: '', label: 'All', href: contactsHref(query, { status: '' }) },
@@ -64,9 +64,9 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
       </p>
       {error && <Alert variant="destructive" className="mb-4"><AlertTitle>Error</AlertTitle><AlertDescription>{formErrorMessage(error)}</AlertDescription></Alert>}
       <form action="/contacts" className="relative mb-3 max-w-sm">
-        <QueryFields query={query} except={['q']} />
+        <QueryFields fields={queryRecord(query)} except={['q']} />
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input name="q" type="search" defaultValue={query.q} placeholder="Search by email" aria-label="Search contacts" className="h-9 rounded-full pl-9" />
+        <Input name="q" type="search" defaultValue={query.q} placeholder="Email starts with" aria-label="Search contacts" className="h-9 rounded-full pl-9" />
       </form>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <FilterSelect prefix="Status" value={query.status} options={status} />

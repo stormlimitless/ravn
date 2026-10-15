@@ -18,10 +18,11 @@ const stamp = (d: Date) => format(d, 'MMM d, yyyy, h:mm a')
 /** More than this and the chips wrap the row; the rest are summarised as a count. */
 const TAGS_SHOWN = 3
 
-function emptyTitle(query: ContactQuery): string {
+function emptyTitle(query: ContactQuery, filtered: boolean): string {
   if (query.q) return `No contacts match “${query.q}”.`
   if (query.tag) return `No contacts are tagged “${query.tag}”.`
-  return 'No contacts match these filters.'
+  // Without this the first thing a new organization reads is that its filters matched nothing.
+  return filtered ? 'No contacts match these filters.' : 'No contacts yet.'
 }
 
 export async function ContactList({ orgId, query }: { orgId: string; query: ContactQuery }) {
@@ -38,7 +39,7 @@ export async function ContactList({ orgId, query }: { orgId: string; query: Cont
     return (
       <EmptyState
         icon={Users}
-        title={emptyTitle(query)}
+        title={emptyTitle(query, Boolean(query.q || query.status || query.list || query.tag))}
         action={<Link href="/contacts/import"><Button variant="outline">Import CSV</Button></Link>}
       />
     )

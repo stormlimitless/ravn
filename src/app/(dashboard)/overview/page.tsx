@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/page-header'
 import { EmptyState } from '@/components/empty-state'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { requireOrg } from '@/lib/auth/current-user'
-import { DEFAULT_SECTION, getSetupGuide, guideComplete } from '@/lib/setup-guide'
+import { getSetupGuide, guideComplete } from '@/lib/setup-guide'
 import { getOverviewStats, type Counts } from '@/lib/stats'
 import { SentChart } from './sent-chart'
 import { SetupGuide } from './setup-guide'
@@ -46,9 +46,10 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const raw = (await searchParams).guide
   const wanted = Array.isArray(raw) ? raw[0] : raw
   // An unknown ?guide= falls back to the first section rather than rendering nothing.
-  const active = sections.find((s) => s.id === wanted) ?? sections.find((s) => s.id === DEFAULT_SECTION) ?? sections[0]
+  const active = sections.find((s) => s.id === wanted) ?? sections[0]
   const hasSent = stats.perDay.some((d) => d.sent > 0)
-  const firstName = user.name.split(' ')[0]
+  // A name is required at signup but only trimmed, so it can still be blank.
+  const firstName = user.name.trim().split(' ')[0] || user.email.split('@')[0]
 
   return (
     <>
