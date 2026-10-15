@@ -333,3 +333,38 @@ test('a stored document cannot smuggle markup through the rich-text field', () =
   expect(renderDesign(parsed!)).not.toContain('<script')
   expect(renderDesign(parsed!)).not.toContain('javascript:')
 })
+
+test('a layout gives its row a background, padding and a visibility class', () => {
+  const doc = design([{ ...blankBlock('paragraph'), layout: { background: '#ff0000', paddingTop: 12, paddingBottom: 20, hiddenOn: 'mobile' } }])
+  const html = renderDesign(doc)
+  expect(html).toContain('background-color:#ff0000')
+  expect(html).toMatch(/padding:12px \d+px 20px/)
+  expect(html).toContain('class="hide-sm"')
+
+  const desktop = renderDesign(design([{ ...blankBlock('paragraph'), layout: { background: null, paddingTop: 0, paddingBottom: 0, hiddenOn: 'desktop' } }]))
+  expect(desktop).toContain('class="hide-lg"')
+  // Both classes need rules, and hide-lg needs one outside the media query as well as inside it.
+  expect(desktop).toContain('.hide-lg{display:none}')
+  expect(desktop).toContain('.hide-sm{display:none!important}')
+})
+
+test('a block without a layout renders exactly as before', () => {
+  const html = renderDesign(design([blankBlock('paragraph')]))
+  expect(html).not.toContain('class="hide-')
+  // The shell has its own bgcolor; what matters is that the block's own row carries none.
+  expect(html).toMatch(/<tr><td align="left" style="padding:0px \d+px 0px;"/)
+})
+
+test('layout values are clamped and a hostile one is discarded, not fatal', () => {
+  const parsed = parseCampaignDesign({
+    version: 1,
+    blocks: [
+      { id: 'a', type: 'paragraph', text: 'x', layout: { background: 'red; drop table', paddingTop: 9999, paddingBottom: -5, hiddenOn: 'everywhere' } },
+      { id: 'b', type: 'paragraph', text: 'y', layout: 'not an object' },
+    ],
+  })
+  expect(parsed?.blocks).toHaveLength(2)
+  const [a, b] = parsed!.blocks
+  expect(a.layout).toEqual({ background: null, paddingTop: 200, paddingBottom: 0, hiddenOn: null })
+  expect(b.layout).toBeUndefined()
+})

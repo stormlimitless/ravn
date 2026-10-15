@@ -22,13 +22,14 @@ function table(inner: string, attrs = `width="100%"`): string {
 }
 
 type Align = 'left' | 'center' | 'right'
-type RowOptions = { padding?: string; bg?: string; align?: Align }
+type RowOptions = { padding?: string; bg?: string; align?: Align; className?: string }
 type TextOptions = { size?: number; color?: string; align?: Align; margin?: string }
 
 /** One `<tr>` of the 600px container table. Every block below returns exactly this. */
-export function row(inner: string, { padding = `0 ${GUTTER}px`, bg, align = 'left' }: RowOptions = {}): string {
+export function row(inner: string, { padding = `0 ${GUTTER}px`, bg, align = 'left', className }: RowOptions = {}): string {
   const background = bg ? ` bgcolor="${bg}"` : ''
-  return `<tr><td align="${align}"${background} style="padding:${padding};${bg ? `background-color:${bg};` : ''}">${inner}</td></tr>`
+  const cls = className ? ` class="${className}"` : ''
+  return `<tr${cls}><td align="${align}"${background} style="padding:${padding};${bg ? `background-color:${bg};` : ''}">${inner}</td></tr>`
 }
 
 export function spacer(height: number, bg?: string): string {
@@ -136,7 +137,7 @@ export function footer(t: CatalogTheme): string {
   ].join('')
 }
 
-const MEDIA = `@media only screen and (max-width:620px){.container{width:100%!important}.col{max-width:100%!important;display:block!important}.gap{display:none!important;width:0!important}.stack{display:block!important;width:100%!important}}`
+const MEDIA = `.hide-lg{display:none}@media only screen and (max-width:620px){.hide-sm{display:none!important}.hide-lg{display:table-row!important}.container{width:100%!important}.col{max-width:100%!important;display:block!important}.gap{display:none!important;width:0!important}.stack{display:block!important;width:100%!important}}`
 
 /** Wraps the rows in the document shell: preheader first, then the centred 600px card. */
 export function emailDocument({ t, title, preheader, rows }: { t: CatalogTheme; title: string; preheader: string; rows: string }): string {
