@@ -36,6 +36,15 @@ function back(id: string, params: Record<string, string | undefined>): never {
   redirect(query ? `/campaigns/${id}?${query}` : `/campaigns/${id}`)
 }
 
+/** The same, for actions reachable only from the full-screen builder, which must stay open. */
+function backToDesign(id: string, params: Record<string, string | undefined>): never {
+  const search = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (v ? [[k, v] as [string, string]] : [])))
+  const query = search.toString()
+  revalidatePath('/campaigns')
+  revalidatePath(`/campaigns/${id}`)
+  redirect(query ? `/campaigns/${id}/design?${query}` : `/campaigns/${id}/design`)
+}
+
 async function loadDraft(organizationId: string, id: string): Promise<Campaign> {
   const campaign = await getCampaign(organizationId, id)
   if (!campaign) back(id, { error: 'Campaign not found.' })
@@ -163,22 +172,7 @@ export async function saveScheduleSectionAction(formData: FormData): Promise<voi
   back(v.id, {})
 }
 
-const ContentFields = z.object({
-  id: z.string().min(1),
-  html: z.string().min(1, 'Add some content to the email').max(2_000_000),
-  text: z.string().max(2_000_000).optional(),
-})
 
-export async function saveContentSectionAction(formData: FormData): Promise<void> {
-  const { org } = await requireOrg()
-  const parsed = ContentFields.safeParse(Object.fromEntries(formData))
-  if (!parsed.success) back(String(formData.get('id') ?? ''), { section: 'content', error: parsed.error.issues[0].message })
-  const v = parsed.data
-  const campaign = await loadDraft(org.id, v.id)
-  const setup = readSetup(campaign.html)
-  await writeDraft(org.id, v.id, { html: writeSetup(stripSetup(v.html), setup), text: v.text?.trim() || null, templateId: null, templateVersionId: null })
-  back(v.id, {})
-}
 
 // Replaces, never adds to, whatever a previous attempt recorded: a changed "Do not send to" choice
 // must not leave the old exclusion in force. Expansion skips any contact that already has a
@@ -244,17 +238,17 @@ const TemplateFields = z.object({
 export async function saveAsTemplateAction(formData: FormData): Promise<void> {
   const { org } = await requireOrg()
   const parsed = TemplateFields.safeParse(Object.fromEntries(formData))
-  if (!parsed.success) back(String(formData.get('id') ?? ''), { section: 'content', error: parsed.error.issues[0].message })
+  if (!parsed.success) backToDesign(String(formData.get('id') ?? ''), { error: parsed.error.issues[0].message })
   const v = parsed.data
   const campaign = await loadDraft(org.id, v.id)
   const stored = await ownHtml(org.id, campaign)
   const content = v.html ? { html: v.html, text: v.text?.trim() || null } : stored
   const base = slugify(v.name)
-  if (!base) back(v.id, { section: 'content', error: 'That template name has no letters or digits.' })
+  if (!base) backToDesign(v.id, { error: 'That template name has no letters or digits.' })
 
   // The setup marker is campaign-scoped bookkeeping, so it is stripped: a template carries content.
   const html = stripSetup(content.html)
-  if (!hasContent(html)) back(v.id, { section: 'content', error: 'Design something before saving it as a template.' })
+  if (!hasContent(html)) backToDesign(v.id, { error: 'Design something before saving it as a template.' })
   const input = { name: v.name, subject: campaign.subject || v.name, html, text: content.text }
   // redirect() signals by throwing, so the outcome is decided first and acted on outside the catch.
   let error: string | undefined = 'A template with that name already exists.'
@@ -271,5 +265,5 @@ export async function saveAsTemplateAction(formData: FormData): Promise<void> {
       }
     }
   }
-  back(v.id, error ? { section: 'content', error } : { saved: 'template' })
+  backToDesign(v.id, error ? { error } : { saved: 'template' })
 }

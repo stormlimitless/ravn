@@ -22,7 +22,7 @@ test('edit a draft design in the full-screen builder and come back to the checkl
 
   // Full screen means the dashboard shell is gone and the builder's own rail is in its place.
   await expect(page.getByRole('navigation', { name: 'Editor panels' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'All contacts' })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden()
   await expect(page.getByRole('button', { name: 'Save and exit' })).toBeVisible()
 
   // Clicking a tile is the keyboard-reachable equivalent of dragging it in; it selects what it adds,

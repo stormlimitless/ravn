@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
+import { choose } from './helpers/select'
 
 const E2E_DATABASE_URL = 'postgresql://ravn:ravn@localhost:15433/ravn_e2e'
 
@@ -24,24 +25,24 @@ test('the filter builder survives the operators that hide their own input', asyn
   page.on('pageerror', (err) => crashes.push(err.message))
   await page.goto('/segments/new')
   await page.getByRole('button', { name: 'Add condition' }).click()
-  await page.getByLabel('Condition kind').selectOption('attribute')
+  await choose(page, page.getByLabel('Condition kind'), 'Attribute')
   await page.getByLabel('Attribute path').fill('plan')
   await page.getByLabel('Attribute value').fill('pro')
   await expect(page.getByText(/\d+ matching contacts/)).toBeVisible()
 
   // The value input disappears here, so a value left behind by the previous operator could never
   // be cleared, and the filter would refuse to count or save.
-  await page.getByLabel('Attribute operator').selectOption('exists')
+  await choose(page, page.getByLabel('Attribute operator'), 'exists')
   await expect(page.getByLabel('Attribute value')).toHaveCount(0)
   await expect(page.getByText(/\d+ matching contacts/)).toBeVisible()
 
-  await page.getByLabel('Attribute operator').selectOption('eq')
+  await choose(page, page.getByLabel('Attribute operator'), 'eq')
   await expect(page.getByLabel('Attribute value')).toBeVisible()
 
   // Clearing a date input reports an empty value, which used to throw inside the change handler
   // and take the whole builder down with it.
-  await page.getByLabel('Condition kind').selectOption('created')
-  await page.getByLabel('Created operator').selectOption('before')
+  await choose(page, page.getByLabel('Condition kind'), 'Created')
+  await choose(page, page.getByLabel('Created operator'), 'before')
   await page.getByLabel('Date').fill('')
   await expect(page.getByLabel('Condition kind')).toBeVisible()
   await page.getByLabel('Date').fill('2026-01-01')
@@ -65,8 +66,8 @@ test('narrow a campaign by a segment, then be refused deleting the segment it us
   await page.getByLabel('CSV file').setInputFiles({ name: 'contacts.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
   await page.getByRole('button', { name: 'Upload' }).click()
   await expect(page).toHaveURL(/\/contacts\/import\/[a-z0-9]+$/)
-  await page.getByLabel('Import plan as').selectOption('attribute')
-  await page.getByLabel('Target list').selectOption({ label: listName })
+  await choose(page, page.getByLabel('Import plan as'), 'Attribute')
+  await choose(page, page.getByLabel('Target list'), listName)
   await page.getByRole('button', { name: 'Start import' }).click()
   runJobs()
   await page.reload()
@@ -75,7 +76,7 @@ test('narrow a campaign by a segment, then be refused deleting the segment it us
   await page.goto('/segments/new')
   await page.getByLabel('Name', { exact: true }).fill(segmentName)
   await page.getByRole('button', { name: 'Add condition' }).click()
-  await page.getByLabel('Condition kind').selectOption('attribute')
+  await choose(page, page.getByLabel('Condition kind'), 'Attribute')
   await page.getByLabel('Attribute path').fill('plan')
   await page.getByLabel('Attribute value').fill(plan)
   await expect(page.getByText('1 matching contacts')).toBeVisible()
@@ -86,14 +87,14 @@ test('narrow a campaign by a segment, then be refused deleting the segment it us
   await page.goto('/campaigns/new')
   await page.getByLabel('Name', { exact: true }).fill(`Narrowed campaign ${stamp}`)
   await page.getByLabel('Subject', { exact: true }).fill('Hello')
-  await page.getByLabel('List', { exact: true }).selectOption({ label: listName })
+  await choose(page, page.getByLabel('List', { exact: true }), listName)
   await expect(page.getByText('2 eligible recipients')).toBeVisible()
-  await page.getByLabel('Narrow by segment (optional)').selectOption({ label: segmentName })
+  await choose(page, page.getByLabel('Narrow by segment (optional)'), segmentName)
   await expect(page.getByText('1 eligible recipient', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Save draft' }).click()
   await expect(page).toHaveURL(/\/campaigns\/[a-z0-9]+$/)
   // Reopening the draft must still be narrowed: an empty value here means "everyone on the list".
-  await expect(page.getByLabel('Narrow by segment (optional)')).not.toHaveValue('')
+  await expect(page.getByLabel('Narrow by segment (optional)')).toContainText(segmentName)
   await expect(page.getByText('1 eligible recipient', { exact: true })).toBeVisible()
 
   await page.goto('/segments')
@@ -118,7 +119,7 @@ test('save a segment, branch an automation on the same filter and follow the mat
   await page.goto('/segments/new')
   await page.getByLabel('Name', { exact: true }).fill(`E2E ${stamp}`)
   await page.getByRole('button', { name: 'Add condition' }).click()
-  await page.getByLabel('Condition kind').selectOption('attribute')
+  await choose(page, page.getByLabel('Condition kind'), 'Attribute')
   await page.getByLabel('Attribute path').fill('plan')
   await page.getByLabel('Attribute value').fill(plan)
   await expect(page.getByText(/\d+ matching contacts/)).toBeVisible()
@@ -127,19 +128,19 @@ test('save a segment, branch an automation on the same filter and follow the mat
 
   await page.goto('/automations/new')
   await page.getByLabel('Name', { exact: true }).fill(`Branchy ${stamp}`)
-  await page.getByLabel('Trigger').selectOption('list_subscribed')
-  await page.getByLabel('List', { exact: true }).selectOption({ label: listName })
+  await choose(page, page.getByLabel('Trigger'), 'A contact subscribes to a list')
+  await choose(page, page.getByLabel('List', { exact: true }), listName)
 
   await page.getByRole('button', { name: 'Add branch step' }).click()
   await page.getByRole('button', { name: 'Add send step' }).click()
   await page.getByRole('button', { name: 'Add exit step' }).click()
   await page.getByRole('button', { name: 'Add send step' }).click()
 
-  await page.getByLabel('Condition kind').selectOption('attribute')
+  await choose(page, page.getByLabel('Condition kind'), 'Attribute')
   await page.getByLabel('Attribute path').fill('plan')
   await page.getByLabel('Attribute value').fill(plan)
-  await page.getByLabel('If it matches, go to').selectOption({ label: 'Step 2' })
-  await page.getByLabel('Otherwise').selectOption({ label: 'Step 4' })
+  await choose(page, page.getByLabel('If it matches, go to'), 'Step 2')
+  await choose(page, page.getByLabel('Otherwise'), 'Step 4')
   await page.getByLabel('Step 2 subject').fill(`Pro path ${stamp}`)
   await page.getByLabel('Step 4 subject').fill(`Free path ${stamp}`)
 
@@ -154,8 +155,8 @@ test('save a segment, branch an automation on the same filter and follow the mat
   await page.getByLabel('CSV file').setInputFiles({ name: 'contacts.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
   await page.getByRole('button', { name: 'Upload' }).click()
   await expect(page).toHaveURL(/\/contacts\/import\/[a-z0-9]+$/)
-  await page.getByLabel('Import plan as').selectOption('attribute')
-  await page.getByLabel('Target list').selectOption({ label: listName })
+  await choose(page, page.getByLabel('Import plan as'), 'Attribute')
+  await choose(page, page.getByLabel('Target list'), listName)
   await page.getByRole('button', { name: 'Start import' }).click()
   await expect(page.getByText('Processing…')).toBeVisible()
 

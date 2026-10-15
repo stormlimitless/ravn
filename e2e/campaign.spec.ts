@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
+import { choose } from './helpers/select'
 
 const E2E_DATABASE_URL = 'postgresql://ravn:ravn@localhost:15433/ravn_e2e'
 
@@ -30,9 +31,9 @@ test('import a CSV, send a campaign to that list and read the report', async ({ 
   await page.getByLabel('CSV file').setInputFiles({ name: 'contacts.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
   await page.getByRole('button', { name: 'Upload' }).click()
   await expect(page).toHaveURL(/\/contacts\/import\/[a-z0-9]+$/)
-  await expect(page.getByLabel('Import email as')).toHaveValue('email')
-  await expect(page.getByLabel('Import first name as')).toHaveValue('firstName')
-  await page.getByLabel('Target list').selectOption({ label: listName })
+  await expect(page.getByLabel('Import email as')).toContainText('Email')
+  await expect(page.getByLabel('Import first name as')).toContainText('First name')
+  await choose(page, page.getByLabel('Target list'), listName)
   await page.getByRole('button', { name: 'Start import' }).click()
   await expect(page.getByText('Processing…')).toBeVisible()
   runJobs()
@@ -42,7 +43,7 @@ test('import a CSV, send a campaign to that list and read the report', async ({ 
   await page.goto('/campaigns/new')
   await page.getByLabel('Name', { exact: true }).fill(`Campaign ${stamp}`)
   await page.getByLabel('Subject', { exact: true }).fill('Hello {{contact.firstName}}')
-  await page.getByLabel('List', { exact: true }).selectOption({ label: listName })
+  await choose(page, page.getByLabel('List', { exact: true }), listName)
   await expect(page.getByText('3 eligible recipients')).toBeVisible()
   await page.getByRole('button', { name: 'Send now' }).click()
   await expect(page).toHaveURL(/\/campaigns\/[a-z0-9]+$/)

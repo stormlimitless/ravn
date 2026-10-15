@@ -16,6 +16,8 @@ import { canDrop, type DropTarget } from './block-ops'
 export type DragPayload = { kind: 'new'; block: DesignBlock } | { kind: 'move'; id: string }
 
 type Handlers = {
+  /** True on the mobile canvas, where columns stack the way the sent email's media query does. */
+  stacked: boolean
   selectedId: string | null
   drag: DragPayload | null
   dropTarget: DropTarget | null
@@ -242,9 +244,9 @@ function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; 
           {block.height}px
         </div>
       ) : block.type === 'columns' ? (
-        <div className="flex gap-3" style={{ gap: block.gap }}>
+        <div className={h.stacked ? 'flex flex-col' : 'flex gap-3'} style={{ gap: block.gap }}>
           {block.columns.map((column, i) => (
-            <div key={i} className={block.columns.length === 2 && block.ratio !== 'equal' ? (block.ratio === 'wide-left' ? (i === 0 ? 'flex-[2]' : 'flex-[1]') : i === 0 ? 'flex-[1]' : 'flex-[2]') : 'flex-1'} style={{ minWidth: 0 }}>
+            <div key={i} className={h.stacked ? 'w-full' : block.columns.length === 2 && block.ratio !== 'equal' ? (block.ratio === 'wide-left' ? (i === 0 ? 'flex-[2]' : 'flex-[1]') : i === 0 ? 'flex-[1]' : 'flex-[2]') : 'flex-1'} style={{ minWidth: 0 }}>
               <ColumnCell block={block} column={column} index={i} design={design} h={h} />
             </div>
           ))}

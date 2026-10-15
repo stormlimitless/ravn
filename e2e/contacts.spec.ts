@@ -61,12 +61,27 @@ test('select contacts, tag them in bulk, then delete them', async ({ page }) => 
 // Paging and filtering are soft navigations that keep the selection provider mounted. Without a
 // reset, a selection made here would stay armed — and deletable — while other rows are on screen.
 test('navigating to a different row set drops the selection', async ({ page }) => {
-  await page.goto('/contacts')
-  await page.getByLabel('Select every contact on this page').click()
-  await expect(page.getByText(/\d+ selected/)).toBeVisible()
+  // Self-contained: other specs import contacts, so anything seeded may be off the first page.
+  // Two contacts, one tagged, so filtering by that tag genuinely changes which rows are on screen.
+  const prefix = `sel-${Date.now()}`
+  for (const suffix of ['a', 'b']) {
+    await page.goto('/contacts')
+    await page.getByRole('button', { name: 'Add contacts' }).click()
+    await page.getByLabel('Email address').fill(`${prefix}-${suffix}@example.com`)
+    await page.getByRole('button', { name: 'Add contact' }).click()
+    await expect(page).toHaveURL(/\/contacts\/[a-z0-9]+$/)
+  }
 
-  await page.getByRole('link', { name: 'vip' }).first().click()
-  await expect(page).toHaveURL(/tag=vip/)
+  await page.goto(`/contacts?q=${prefix}`)
+  await page.getByLabel(`Select ${prefix}-a@example.com`).click()
+  await page.getByLabel('Tag to add').fill(prefix)
+  await page.getByRole('button', { name: 'Add tag' }).click()
+  await expect(page.getByRole('link', { name: prefix, exact: true })).toBeVisible()
+
+  await page.getByLabel('Select every contact on this page').click()
+  await expect(page.getByText('2 selected')).toBeVisible()
+  await page.getByRole('link', { name: prefix, exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`tag=${prefix}`))
   await expect(page.getByText(/\d+ selected/)).toBeHidden()
 })
 

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
+import { choose } from './helpers/select'
 
 const E2E_DATABASE_URL = 'postgresql://ravn:ravn@localhost:15433/ravn_e2e'
 
@@ -24,7 +25,8 @@ test('create a webhook endpoint, send a campaign and see the delivery', async ({
   await page.goto('/webhooks')
   await page.getByLabel('Endpoint URL').fill(url)
   await page.getByLabel('Description').fill(`Spec ${stamp}`)
-  await page.getByLabel('campaign.sent').check()
+  // The label is shared with base-ui's hidden proxy input, so target the checkbox role.
+  await page.getByRole('checkbox', { name: 'campaign.sent' }).check()
   await page.getByRole('button', { name: 'Save endpoint' }).click()
   await expect(page.getByText('whsec_')).toBeVisible()
 
@@ -43,7 +45,7 @@ test('create a webhook endpoint, send a campaign and see the delivery', async ({
   await page.getByLabel('CSV file').setInputFiles({ name: 'contacts.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
   await page.getByRole('button', { name: 'Upload' }).click()
   await expect(page).toHaveURL(/\/contacts\/import\/[a-z0-9]+$/)
-  await page.getByLabel('Target list').selectOption({ label: listName })
+  await choose(page, page.getByLabel('Target list'), listName)
   await page.getByRole('button', { name: 'Start import' }).click()
   await expect(page.getByText('Processing…')).toBeVisible()
   runJobs()
@@ -53,7 +55,7 @@ test('create a webhook endpoint, send a campaign and see the delivery', async ({
   await page.goto('/campaigns/new')
   await page.getByLabel('Name', { exact: true }).fill(`Campaign ${stamp}`)
   await page.getByLabel('Subject', { exact: true }).fill('Hello')
-  await page.getByLabel('List', { exact: true }).selectOption({ label: listName })
+  await choose(page, page.getByLabel('List', { exact: true }), listName)
   await expect(page.getByText('1 eligible recipient')).toBeVisible()
   await page.getByRole('button', { name: 'Send now' }).click()
   await expect(page).toHaveURL(/\/campaigns\/[a-z0-9]+$/)
