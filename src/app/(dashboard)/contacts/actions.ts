@@ -3,8 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireOrg } from '@/lib/auth/current-user'
-import { ContactError, ContactInputSchema, deleteContact, getContact, unsubscribeContact, updateContactTags, upsertContact } from '@/lib/contacts/contacts'
+import { ContactError, ContactInputSchema, deleteContact, deleteContacts, getContact, unsubscribeContact, unsubscribeContacts, updateContactTags, upsertContact } from '@/lib/contacts/contacts'
 import { getListById } from '@/lib/contacts/lists'
+import { tagContacts, TagError } from '@/lib/contacts/tags'
 import { resubscribeToList, unsubscribeFromList } from '@/lib/contacts/memberships'
 
 export async function createContactAction(formData: FormData) {
@@ -31,6 +32,52 @@ export async function createContactAction(formData: FormData) {
     throw err
   })
   redirect(`/contacts/${created.contact.id}`)
+}
+
+export type FormState = { error?: string; ok?: boolean }
+
+/**
+ * Selection only ever spans one page of the list, so this is a generous ceiling on a hand-posted
+ * form rather than a limit the UI can reach.
+ */
+const BULK_MAX = 100
+
+/**
+ * One action for all three bulk operations: they share the selected ids and a single
+ * `useActionState` in the toolbar, and differ only in which verb the clicked button submits.
+ */
+export async function bulkContactsAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { org } = await requireOrg()
+  const ids = [...new Set(formData.getAll('ids').map(String).filter(Boolean))]
+  if (ids.length === 0) return { error: 'Select at least one contact.' }
+  if (ids.length > BULK_MAX) return { error: `Select at most ${BULK_MAX} contacts at a time.` }
+
+  const intent = String(formData.get('intent') ?? '')
+  let touched: number
+  switch (intent) {
+    case 'tag': {
+      try {
+        touched = await tagContacts(org.id, ids, String(formData.get('tag') ?? ''))
+      } catch (err) {
+        if (!(err instanceof TagError)) throw err
+        return { error: err.message }
+      }
+      break
+    }
+    case 'unsubscribe':
+      touched = await unsubscribeContacts(org.id, ids)
+      break
+    case 'delete':
+      touched = await deleteContacts(org.id, ids)
+      break
+    default:
+      return { error: 'Choose what to do with the selected contacts.' }
+  }
+
+  revalidatePath('/contacts')
+  for (const id of ids) revalidatePath(`/contacts/${id}`)
+  if (touched === 0) return { error: 'Those contacts could not be found.' }
+  return { ok: true }
 }
 
 export async function addTagAction(formData: FormData) {

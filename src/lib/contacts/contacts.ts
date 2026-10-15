@@ -147,6 +147,26 @@ export async function listContactPage(organizationId: string, opts: ContactPageF
   return { items, total, page, perPage, pages }
 }
 
+/**
+ * Unsubscribing in bulk. Same two statements as `unsubscribeContact`, batched: the contact goes
+ * to `unsubscribed` and every subscribed membership follows, so nothing is left subscribed to a
+ * list behind an unsubscribed contact. Returns how many contacts the organization actually owned.
+ */
+export async function unsubscribeContacts(organizationId: string, ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0
+  const [contacts] = await prisma.$transaction([
+    prisma.contact.updateMany({ where: { organizationId, id: { in: ids } }, data: { status: 'unsubscribed' } }),
+    prisma.listMembership.updateMany({ where: { organizationId, contactId: { in: ids }, status: 'subscribed' }, data: { status: 'unsubscribed', unsubscribedAt: new Date() } }),
+  ])
+  return contacts.count
+}
+
+export async function deleteContacts(organizationId: string, ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0
+  const result = await prisma.contact.deleteMany({ where: { organizationId, id: { in: ids } } })
+  return result.count
+}
+
 export async function getContact(organizationId: string, id: string): Promise<ContactDetail | null> {
   return prisma.contact.findFirst({ where: { id, organizationId }, include: { memberships: { include: { list: true }, orderBy: { subscribedAt: 'asc' } } } })
 }

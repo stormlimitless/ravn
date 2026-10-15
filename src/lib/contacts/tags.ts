@@ -36,6 +36,20 @@ export async function listTags(organizationId: string, limit?: number): Promise<
   `
 }
 
+/**
+ * Adds one tag to many contacts. Removing before appending keeps the array free of duplicates for
+ * contacts that already carry it, the same trick `renameTag` uses.
+ */
+export async function tagContacts(organizationId: string, ids: string[], name: string): Promise<number> {
+  const tag = tagName(name)
+  if (ids.length === 0) return 0
+  return prisma.$executeRaw`
+    UPDATE "Contact"
+    SET tags = array_append(array_remove(tags, ${tag}), ${tag}), "updatedAt" = now() AT TIME ZONE 'UTC'
+    WHERE "organizationId" = ${organizationId} AND id = ANY(${ids}::text[])
+  `
+}
+
 export async function renameTag(organizationId: string, from: string, to: string): Promise<number> {
   const [oldName, newName] = [tagName(from), tagName(to)]
   // Dropping both names before appending the new one collapses the duplicate for contacts already carrying it.

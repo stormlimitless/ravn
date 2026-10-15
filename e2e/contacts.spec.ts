@@ -28,6 +28,31 @@ test('add a contact from the list, then find it by search', async ({ page }) => 
   await expect(page.getByText('Showing results 1 - 1 of 1')).toBeVisible()
 })
 
+test('select contacts, tag them in bulk, then delete them', async ({ page }) => {
+  const prefix = `bulk-${Date.now()}`
+  const email = `${prefix}@example.com`
+  await page.goto('/contacts')
+  await page.getByRole('button', { name: 'Add contacts' }).click()
+  await page.getByLabel('Email address').fill(email)
+  await page.getByRole('button', { name: 'Add contact' }).click()
+  await expect(page).toHaveURL(/\/contacts\/[a-z0-9]+$/)
+
+  await page.goto(`/contacts?q=${prefix}`)
+  await page.getByLabel('Select every contact on this page').click()
+  await expect(page.getByText('1 selected')).toBeVisible()
+
+  await page.getByLabel('Tag to add').fill('bulk-tagged')
+  await page.getByRole('button', { name: 'Add tag' }).click()
+  await expect(page.getByRole('link', { name: 'bulk-tagged' })).toBeVisible()
+  // A completed bulk action clears the selection rather than leaving a stale toolbar.
+  await expect(page.getByText('1 selected')).toBeHidden()
+
+  await page.getByLabel('Select every contact on this page').click()
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'Delete', exact: true }).last().click()
+  await expect(page.getByText(`No contacts match “${prefix}”.`)).toBeVisible()
+})
+
 test('filters are shareable, and a search that matches nothing says so', async ({ page }) => {
   await page.goto('/contacts?q=nobody-here-at-all')
   await expect(page.getByText('No contacts match “nobody-here-at-all”.')).toBeVisible()
