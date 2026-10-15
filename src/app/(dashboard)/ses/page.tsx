@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { prisma } from '@/lib/db/prisma'
 import { requireOrg } from '@/lib/auth/current-user'
 import { dnsRecordsFor } from '@/lib/ses/setup'
@@ -67,10 +68,18 @@ export default async function SesPage({ searchParams }: { searchParams: Promise<
                   </div>
                   {identity.lastError && <p className="text-sm text-destructive">{identity.lastError}</p>}
                   {records.length > 0 && (
-                    <table className="w-full text-xs">
-                      <thead><tr className="text-left text-muted-foreground"><th className="py-1 pr-3">Type</th><th className="py-1 pr-3">Name</th><th className="py-1">Value</th></tr></thead>
-                      <tbody>{records.map((r) => <tr key={r.name + r.type}><td className="py-1 pr-3 font-mono">{r.type}</td><td className="py-1 pr-3 font-mono break-all">{r.name}</td><td className="py-1 font-mono break-all">{r.value}</td></tr>)}</tbody>
-                    </table>
+                    <Table>
+                      <TableHeader><TableRow><TableHead>Type</TableHead><TableHead>Name</TableHead><TableHead>Value</TableHead></TableRow></TableHeader>
+                      <TableBody>
+                        {records.map((r) => (
+                          <TableRow key={r.name + r.type}>
+                            <TableCell className="font-mono text-xs">{r.type}</TableCell>
+                            <TableCell className="font-mono text-xs whitespace-normal break-all">{r.name}</TableCell>
+                            <TableCell className="font-mono text-xs whitespace-normal break-all">{r.value}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
                   )}
                   {identity.type === 'domain' && canManage && (
                     <form action={setMailFromAction} className="flex gap-2 items-center">

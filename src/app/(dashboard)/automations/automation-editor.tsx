@@ -2,9 +2,13 @@
 
 import { useActionState, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { ArrowDown, ArrowUp, Clock, GitBranch, LogOut, Mail, Trash2 } from 'lucide-react'
+import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { LivePreview } from '@/components/live-preview'
 import { previewRunContext } from '@/lib/campaigns/sample'
@@ -13,6 +17,8 @@ import { remapDelete, remapInsert, remapMove } from '@/lib/automations/remap'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { blankCondition, FilterBuilder } from '../segments/filter-builder'
 import { saveAutomationAction, type FormState } from './actions'
+
+const STEP_ICONS: Record<Step['type'], typeof Clock> = { wait: Clock, send: Mail, branch: GitBranch, exit: LogOut }
 
 export type EditorTriggerType = 'event' | 'list_subscribed' | 'segment_entered' | 'segment_exited'
 export type EditorValues = { id: string; name: string; triggerType: EditorTriggerType; triggerEvent: string; triggerListId: string; triggerSegmentId: string; reentry: 'once' | 'always'; steps: Step[] }
@@ -42,7 +48,6 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
   const [previewIndex, setPreviewIndex] = useState<number>(() => initial.steps.findIndex((s) => s.type === 'send'))
   const [stepError, setStepError] = useState<string | null>(null)
   const [state, action, pending] = useActionState<FormState, FormData>(saveAutomationAction, {})
-  const select = 'h-9 rounded-md border bg-background px-2 text-sm'
 
   const setStep = (index: number, step: Step) => setForm({ ...form, steps: form.steps.map((s, i) => (i === index ? step : s)) })
 
@@ -89,30 +94,39 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
             <Label htmlFor="triggerType">Trigger</Label>
-            <select id="triggerType" name="triggerType" className={`${select} w-full`} value={form.triggerType} onChange={(e) => setForm({ ...form, triggerType: e.target.value as EditorTriggerType })}>
-              <option value="event">An event is recorded</option>
-              <option value="list_subscribed">A contact subscribes to a list</option>
-              <option value="segment_entered">A contact enters a segment</option>
-              <option value="segment_exited">A contact leaves a segment</option>
-            </select>
+            <Select name="triggerType" value={form.triggerType} onValueChange={(v) => setForm({ ...form, triggerType: v as EditorTriggerType })}>
+              <SelectTrigger id="triggerType" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="event">An event is recorded</SelectItem>
+                <SelectItem value="list_subscribed">A contact subscribes to a list</SelectItem>
+                <SelectItem value="segment_entered">A contact enters a segment</SelectItem>
+                <SelectItem value="segment_exited">A contact leaves a segment</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           {form.triggerType === 'event' ? (
             <div className="space-y-1"><Label htmlFor="triggerEvent">Event name</Label><Input id="triggerEvent" name="triggerEvent" placeholder="order.created" value={form.triggerEvent} onChange={(e) => setForm({ ...form, triggerEvent: e.target.value })} /></div>
           ) : form.triggerType === 'list_subscribed' ? (
             <div className="space-y-1">
               <Label htmlFor="triggerListId">List</Label>
-              <select id="triggerListId" name="triggerListId" className={`${select} w-full`} value={form.triggerListId} onChange={(e) => setForm({ ...form, triggerListId: e.target.value })}>
-                <option value="">Choose a list</option>
-                {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
+              <Select name="triggerListId" value={form.triggerListId} onValueChange={(v) => setForm({ ...form, triggerListId: v ?? '' })}>
+                <SelectTrigger id="triggerListId" className="w-full"><SelectValue placeholder="Choose a list" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">Choose a list</SelectItem>
+                  {lists.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
           ) : (
             <div className="space-y-1">
               <Label htmlFor="triggerSegmentId">Segment</Label>
-              <select id="triggerSegmentId" name="triggerSegmentId" className={`${select} w-full`} value={form.triggerSegmentId} onChange={(e) => setForm({ ...form, triggerSegmentId: e.target.value })}>
-                <option value="">Choose a segment</option>
-                {segments.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+              <Select name="triggerSegmentId" value={form.triggerSegmentId} onValueChange={(v) => setForm({ ...form, triggerSegmentId: v ?? '' })}>
+                <SelectTrigger id="triggerSegmentId" className="w-full"><SelectValue placeholder="Choose a segment" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">Choose a segment</SelectItem>
+                  {segments.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
           )}
         </div>
@@ -124,57 +138,81 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
         )}
         <div className="space-y-1">
           <Label htmlFor="reentry">Re-entry</Label>
-          <select id="reentry" name="reentry" className={`${select} w-full`} value={form.reentry} onChange={(e) => setForm({ ...form, reentry: e.target.value as EditorValues['reentry'] })}>
-            <option value="once">Once per contact</option>
-            <option value="always">Every time the trigger fires, after the previous run finished</option>
-          </select>
+          <Select name="reentry" value={form.reentry} onValueChange={(v) => setForm({ ...form, reentry: v as EditorValues['reentry'] })}>
+            <SelectTrigger id="reentry" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="once">Once per contact</SelectItem>
+              <SelectItem value="always">Every time the trigger fires, after the previous run finished</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
         <p className="text-xs text-muted-foreground">Verified senders: {identities.length > 0 ? identities.join(', ') : 'none yet'}</p>
 
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium">Steps</legend>
-          {form.steps.length === 0 && <p className="text-sm text-muted-foreground">No steps yet. Add at least one send step before activating.</p>}
+          {form.steps.length === 0 && <EmptyState icon={GitBranch} title="No steps yet. Add at least one send step before activating." />}
           {stepError && <Alert variant="destructive"><AlertDescription>{stepError}</AlertDescription></Alert>}
           {form.steps.map((step, i) => {
             const n = i + 1
+            const Icon = STEP_ICONS[step.type]
+            const targetOptions = form.steps.map((_, j) => j).filter((j) => j > i)
             return (
-              <div key={i} className="rounded border p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">Step {n}: {STEP_LABELS[step.type]}</span>
-                  <div className="flex gap-1">
-                    <Button type="button" size="sm" variant="ghost" aria-label={`Move step ${n} up`} onClick={() => moveStep(i, -1)} disabled={i === 0}>↑</Button>
-                    <Button type="button" size="sm" variant="ghost" aria-label={`Move step ${n} down`} onClick={() => moveStep(i, 1)} disabled={i === form.steps.length - 1}>↓</Button>
-                    <Button type="button" size="sm" variant="ghost" aria-label={`Remove step ${n}`} className="text-destructive" onClick={() => removeStep(i)}>Remove</Button>
-                  </div>
+              <div key={i} className="flex gap-3">
+                <div className="flex flex-col items-center">
+                  <div className="flex size-7 shrink-0 items-center justify-center rounded-full border bg-muted"><Icon className="size-3.5" /></div>
+                  {i < form.steps.length - 1 && <div className="my-1 w-px flex-1 bg-border" />}
                 </div>
-                {step.type === 'wait' ? (
-                  <div className="flex gap-2 items-end">
-                    <div className="space-y-1"><Label htmlFor={`wait-amount-${i}`}>Wait for</Label><Input id={`wait-amount-${i}`} type="number" min={1} aria-label={`Step ${n} wait amount`} className="w-24" value={splitSeconds(step.seconds).amount} onChange={(e) => setStep(i, { type: 'wait', seconds: Math.max(1, Number(e.target.value) || 1) * UNIT_SECONDS[splitSeconds(step.seconds).unit] })} /></div>
-                    <select aria-label={`Step ${n} wait unit`} className={select} value={splitSeconds(step.seconds).unit} onChange={(e) => setStep(i, { type: 'wait', seconds: splitSeconds(step.seconds).amount * UNIT_SECONDS[e.target.value as Unit] })}>
-                      <option value="minutes">minutes</option><option value="hours">hours</option><option value="days">days</option>
-                    </select>
-                  </div>
-                ) : step.type === 'send' ? (
-                  <SendStepFields n={n} step={step} templates={templates} onChange={(s) => setStep(i, s)} onPreview={() => setPreviewIndex(i)} />
-                ) : step.type === 'exit' ? (
-                  <p className="text-sm text-muted-foreground">End the run here.</p>
-                ) : (
-                  <div className="space-y-3">
-                    <FilterBuilder value={step.filter} onChange={(filter) => setStep(i, { ...step, filter })} lists={lists} />
-                    <div className="flex items-center gap-3">
-                      <Label htmlFor={`then-${i}`}>If it matches, go to</Label>
-                      <select id={`then-${i}`} className={select} value={step.then} onChange={(e) => setStep(i, { ...step, then: Number(e.target.value) })}>
-                        {form.steps.map((_, j) => j).filter((j) => j > i).map((j) => <option key={j} value={j}>Step {j + 1}</option>)}
-                        <option value={form.steps.length}>End of automation</option>
-                      </select>
-                      <Label htmlFor={`else-${i}`}>Otherwise</Label>
-                      <select id={`else-${i}`} className={select} value={step.otherwise} onChange={(e) => setStep(i, { ...step, otherwise: Number(e.target.value) })}>
-                        {form.steps.map((_, j) => j).filter((j) => j > i).map((j) => <option key={j} value={j}>Step {j + 1}</option>)}
-                        <option value={form.steps.length}>End of automation</option>
-                      </select>
+                <Card className="mb-3 flex-1">
+                  <CardHeader className="flex-row items-center justify-between gap-2">
+                    <CardTitle>Step {n}: {STEP_LABELS[step.type]}</CardTitle>
+                    <div className="flex gap-1">
+                      <Button type="button" size="icon-sm" variant="ghost" aria-label={`Move step ${n} up`} onClick={() => moveStep(i, -1)} disabled={i === 0}><ArrowUp /></Button>
+                      <Button type="button" size="icon-sm" variant="ghost" aria-label={`Move step ${n} down`} onClick={() => moveStep(i, 1)} disabled={i === form.steps.length - 1}><ArrowDown /></Button>
+                      <Button type="button" size="icon-sm" variant="ghost" aria-label={`Remove step ${n}`} className="text-destructive" onClick={() => removeStep(i)}><Trash2 /></Button>
                     </div>
-                  </div>
-                )}
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    {step.type === 'wait' ? (
+                      <div className="flex gap-2 items-end">
+                        <div className="space-y-1"><Label htmlFor={`wait-amount-${i}`}>Wait for</Label><Input id={`wait-amount-${i}`} type="number" min={1} aria-label={`Step ${n} wait amount`} className="w-24" value={splitSeconds(step.seconds).amount} onChange={(e) => setStep(i, { type: 'wait', seconds: Math.max(1, Number(e.target.value) || 1) * UNIT_SECONDS[splitSeconds(step.seconds).unit] })} /></div>
+                        <Select value={splitSeconds(step.seconds).unit} onValueChange={(v) => setStep(i, { type: 'wait', seconds: splitSeconds(step.seconds).amount * UNIT_SECONDS[v as Unit] })}>
+                          <SelectTrigger aria-label={`Step ${n} wait unit`}><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="minutes">minutes</SelectItem>
+                            <SelectItem value="hours">hours</SelectItem>
+                            <SelectItem value="days">days</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : step.type === 'send' ? (
+                      <SendStepFields n={n} step={step} templates={templates} onChange={(s) => setStep(i, s)} onPreview={() => setPreviewIndex(i)} />
+                    ) : step.type === 'exit' ? (
+                      <p className="text-sm text-muted-foreground">End the run here.</p>
+                    ) : (
+                      <div className="space-y-3">
+                        <FilterBuilder value={step.filter} onChange={(filter) => setStep(i, { ...step, filter })} lists={lists} />
+                        <div className="flex flex-wrap items-center gap-3">
+                          <Label htmlFor={`then-${i}`}>If it matches, go to</Label>
+                          <Select value={String(step.then)} onValueChange={(v) => setStep(i, { ...step, then: Number(v) })}>
+                            <SelectTrigger id={`then-${i}`}><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              {targetOptions.map((j) => <SelectItem key={j} value={String(j)}>Step {j + 1}</SelectItem>)}
+                              <SelectItem value={String(form.steps.length)}>End of automation</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <Label htmlFor={`else-${i}`}>Otherwise</Label>
+                          <Select value={String(step.otherwise)} onValueChange={(v) => setStep(i, { ...step, otherwise: Number(v) })}>
+                            <SelectTrigger id={`else-${i}`}><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              {targetOptions.map((j) => <SelectItem key={j} value={String(j)}>Step {j + 1}</SelectItem>)}
+                              <SelectItem value={String(form.steps.length)}>End of automation</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
               </div>
             )
           })}
@@ -199,9 +237,12 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
       <div className="space-y-4">
         <div className="space-y-1">
           <Label htmlFor="previewIndex">Preview step</Label>
-          <select id="previewIndex" className={`${select} w-full`} value={previewIndex} onChange={(e) => setPreviewIndex(Number(e.target.value))}>
-            {form.steps.map((s, i) => (s.type === 'send' ? <option key={i} value={i}>Step {i + 1}: {s.subject || '(no subject)'}</option> : null))}
-          </select>
+          <Select value={String(previewIndex)} onValueChange={(v) => setPreviewIndex(Number(v))}>
+            <SelectTrigger id="previewIndex" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {form.steps.map((s, i) => (s.type === 'send' ? <SelectItem key={i} value={String(i)}>Step {i + 1}: {s.subject || '(no subject)'}</SelectItem> : null))}
+            </SelectContent>
+          </Select>
         </div>
         {previewStep ? (
           <LivePreview subject={previewStep.subject} html={previewStep.templateId ? previewTemplate?.html ?? '' : previewStep.html ?? ''} text={previewStep.templateId ? previewTemplate?.text ?? null : previewStep.text ?? null} data={previewData} />
@@ -216,7 +257,6 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
 
 function SendStepFields({ n, step, templates, onChange, onPreview }: { n: number; step: SendStep; templates: EditorTemplate[]; onChange: (s: SendStep) => void; onPreview: () => void }) {
   const mode = step.templateId ? 'template' : 'html'
-  const select = 'h-9 rounded-md border bg-background px-2 text-sm w-full'
   return (
     <div className="space-y-2" onFocus={onPreview}>
       <div className="space-y-1"><Label htmlFor={`subject-${n}`}>Subject</Label><Input id={`subject-${n}`} aria-label={`Step ${n} subject`} value={step.subject} onChange={(e) => onChange({ ...step, subject: e.target.value })} /></div>
@@ -227,16 +267,22 @@ function SendStepFields({ n, step, templates, onChange, onPreview }: { n: number
       <div className="space-y-1"><Label htmlFor={`replyTo-${n}`}>Reply-to (optional)</Label><Input id={`replyTo-${n}`} type="email" aria-label={`Step ${n} reply-to`} value={step.replyTo ?? ''} onChange={(e) => onChange({ ...step, replyTo: e.target.value || null })} /></div>
       <div className="space-y-1">
         <Label htmlFor={`content-${n}`}>Content</Label>
-        <select id={`content-${n}`} aria-label={`Step ${n} content`} className={select} value={mode} onChange={(e) => onChange(e.target.value === 'template' ? { ...step, templateId: templates[0]?.id ?? '', html: null, text: null } : { ...step, templateId: null, html: step.html ?? '<p>Hello {{contact.firstName}}</p>' })}>
-          <option value="html">Write HTML</option>
-          <option value="template">Use a template</option>
-        </select>
+        <Select value={mode} onValueChange={(v) => onChange(v === 'template' ? { ...step, templateId: templates[0]?.id ?? '', html: null, text: null } : { ...step, templateId: null, html: step.html ?? '<p>Hello {{contact.firstName}}</p>' })}>
+          <SelectTrigger id={`content-${n}`} aria-label={`Step ${n} content`} className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="html">Write HTML</SelectItem>
+            <SelectItem value="template">Use a template</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       {mode === 'template' ? (
-        <select aria-label={`Step ${n} template`} className={select} value={step.templateId ?? ''} onChange={(e) => onChange({ ...step, templateId: e.target.value })}>
-          <option value="">Choose a template</option>
-          {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
+        <Select value={step.templateId ?? ''} onValueChange={(v) => onChange({ ...step, templateId: v })}>
+          <SelectTrigger aria-label={`Step ${n} template`} className="w-full"><SelectValue placeholder="Choose a template" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">Choose a template</SelectItem>
+            {templates.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
       ) : (
         <>
           <div className="space-y-1"><Label htmlFor={`html-${n}`}>HTML</Label><Textarea id={`html-${n}`} aria-label={`Step ${n} HTML`} rows={10} className="font-mono text-xs" value={step.html ?? ''} onChange={(e) => onChange({ ...step, html: e.target.value })} /></div>

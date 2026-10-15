@@ -1,5 +1,7 @@
 import Link from 'next/link'
+import { FileText } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
+import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
@@ -12,7 +14,7 @@ export default async function TemplatesPage() {
     <>
       <PageHeader title="Templates" description="Reference a template by slug in POST /api/v1/emails." actions={<Link href="/templates/new"><Button>New template</Button></Link>} />
       {templates.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No templates yet.</p>
+        <EmptyState icon={FileText} title="No templates yet." />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Slug</TableHead><TableHead>Subject</TableHead><TableHead>Version</TableHead><TableHead>Updated</TableHead></TableRow></TableHeader>

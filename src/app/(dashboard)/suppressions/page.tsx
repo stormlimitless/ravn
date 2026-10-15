@@ -1,5 +1,7 @@
 import Link from 'next/link'
+import { Ban } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
+import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -22,7 +24,7 @@ export default async function SuppressionsPage({ searchParams }: { searchParams:
         <form action={addSuppressionAction} className="flex gap-2"><Input name="email" type="email" placeholder="Add address" required className="w-64" /><Button type="submit">Suppress</Button></form>
       </div>
       {page.items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No suppressed addresses.</p>
+        <EmptyState icon={Ban} title="No suppressed addresses." />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Email</TableHead><TableHead>Reason</TableHead><TableHead>Source</TableHead><TableHead>Added</TableHead><TableHead /></TableRow></TableHeader>

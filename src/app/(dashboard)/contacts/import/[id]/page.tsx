@@ -10,6 +10,7 @@ import { attributeKeyFor, guessMapping, importFilePath, previewCsv, type ImportR
 import { listLists } from '@/lib/contacts/lists'
 import { ImportForm, type Column } from '../import-form'
 import { ImportProgress } from '../import-progress'
+import { ImportSteps } from '../import-steps'
 
 export default async function ImportDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -35,6 +36,7 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
     return (
       <>
         <PageHeader title={row.fileName} description="Map the columns, pick a list, and start the import." actions={<StateBadge value={row.state} />} />
+        <ImportSteps current={2} />
         {preview.headers.length === 0 ? (
           <p className="text-sm text-destructive">The file could not be read as CSV. <Link className="underline" href="/contacts/import">Upload another file.</Link></p>
         ) : invalidHeaders ? (
@@ -61,6 +63,7 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
   return (
     <>
       <PageHeader title={row.fileName} description={row.list ? `Into list ${row.list.name}` : 'No target list'} actions={<StateBadge value={row.state} />} />
+      <ImportSteps current={3} />
       <ImportProgress active={row.state === 'processing'} />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         <Card><CardHeader className="pb-2"><CardDescription>Rows read</CardDescription><CardTitle className="text-3xl tabular-nums">{row.total}</CardTitle></CardHeader></Card>

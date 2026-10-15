@@ -1,4 +1,6 @@
+import { KeyRound } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
+import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
@@ -14,7 +16,7 @@ export default async function ApiKeysPage() {
     <>
       <PageHeader title="API keys" description="Use a key as a bearer token against /api/v1." actions={canManage ? <CreateKeyDialog /> : undefined} />
       {keys.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No API keys yet.</p>
+        <EmptyState icon={KeyRound} title="No API keys yet." />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Prefix</TableHead><TableHead>Scopes</TableHead><TableHead>Last used</TableHead><TableHead>Created</TableHead><TableHead /></TableRow></TableHeader>

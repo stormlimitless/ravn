@@ -1,8 +1,12 @@
 import Link from 'next/link'
+import { Megaphone } from 'lucide-react'
 import type { CampaignState } from '@prisma/client'
 import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
+import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
 import { listCampaigns } from '@/lib/campaigns/campaigns'
@@ -26,19 +30,22 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <PageHeader title="Campaigns" description="One email to everyone on a list, paced to your SES send rate." actions={<Link href="/campaigns/new"><Button>New campaign</Button></Link>} />
-      <form className="flex flex-wrap gap-2 mb-4">
-        <select name="state" defaultValue={state ?? ''} className="h-9 rounded-md border bg-background px-2 text-sm">
-          <option value="">Any state</option>
-          {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
+      <form className="flex flex-wrap items-center gap-2 mb-4">
+        <Select name="state" defaultValue={state ?? ''}>
+          <SelectTrigger><SelectValue placeholder="Any state" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">Any state</SelectItem>
+            {STATES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <label className="flex items-center gap-2 text-sm px-2">
-          <input type="checkbox" name="archived" value="1" defaultChecked={archived} />
+          <Checkbox name="archived" value="1" defaultChecked={archived} />
           Archived only
         </label>
         <Button type="submit" variant="outline">Filter</Button>
       </form>
       {page.items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{archived ? 'No archived campaigns.' : 'No campaigns match.'}</p>
+        <EmptyState icon={Megaphone} title={archived ? 'No archived campaigns.' : 'No campaigns match.'} />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>State</TableHead><TableHead>List</TableHead><TableHead>Recipients</TableHead><TableHead>Delivered</TableHead><TableHead>Opened</TableHead><TableHead>Bounced</TableHead><TableHead>When</TableHead><TableHead /></TableRow></TableHeader>

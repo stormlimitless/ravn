@@ -1,6 +1,8 @@
 import Link from 'next/link'
+import { Workflow } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
+import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
@@ -25,7 +27,7 @@ export default async function AutomationsPage({ searchParams }: { searchParams: 
     <>
       <PageHeader title="Automations" description="Timed sequences that start when an event is recorded or a contact joins a list." actions={<Link href="/automations/new"><Button>New automation</Button></Link>} />
       {page.items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No automations yet.</p>
+        <EmptyState icon={Workflow} title="No automations yet." />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>State</TableHead><TableHead>Trigger</TableHead><TableHead>Steps</TableHead><TableHead>Running</TableHead><TableHead>Completed</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>

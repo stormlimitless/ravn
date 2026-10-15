@@ -1,7 +1,12 @@
 'use client'
 
+import { useId } from 'react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { cn } from '@/lib/utils'
 import { MAX_FILTER_CONDITIONS, MAX_FILTER_DEPTH, type Condition, type Filter, type Node } from '@/lib/segments/schemas'
 
 export type ConditionKind = Condition['kind']
@@ -65,7 +70,7 @@ export function countConditions(node: Node): number {
 type RowProps = { value: Condition; onChange: (c: Condition) => void; lists: Array<{ id: string; name: string }> }
 
 function ConditionRow({ value, onChange, lists }: RowProps) {
-  const select = 'h-9 rounded-md border bg-background px-2 text-sm'
+  const uid = useId()
   const set = (patch: Partial<Condition>) => onChange({ ...value, ...patch } as Condition)
   // With no lists to choose from, a list condition can only be saved against a made-up id that
   // matches nobody and that the empty dropdown gives the user no way to correct. One already
@@ -73,31 +78,25 @@ function ConditionRow({ value, onChange, lists }: RowProps) {
   const kinds = KINDS.filter((k) => k.kind !== 'list' || lists.length > 0 || value.kind === 'list')
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <select
-        aria-label="Condition kind"
-        className={select}
-        value={value.kind}
-        onChange={(e) => onChange(blankCondition(e.target.value as ConditionKind, lists[0]?.id ?? 'placeholder'))}
-      >
-        {kinds.map((k) => (
-          <option key={k.kind} value={k.kind}>{k.label}</option>
-        ))}
-      </select>
+    <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 p-2">
+      <Select value={value.kind} onValueChange={(v) => onChange(blankCondition(v as ConditionKind, lists[0]?.id ?? 'placeholder'))}>
+        <SelectTrigger aria-label="Condition kind"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          {kinds.map((k) => <SelectItem key={k.kind} value={k.kind}>{k.label}</SelectItem>)}
+        </SelectContent>
+      </Select>
 
       {value.kind === 'attribute' && (
         <>
           <Input aria-label="Attribute path" className="w-40" value={value.path} onChange={(e) => set({ path: e.target.value })} />
-          <select
-            aria-label="Attribute operator"
-            className={select}
-            value={value.op}
-            onChange={(e) => onChange(withAttributeOp(value, e.target.value as AttributeOp))}
-          >
-            {['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'exists', 'not_exists'].map((op) => (
-              <option key={op} value={op}>{op}</option>
-            ))}
-          </select>
+          <Select value={value.op} onValueChange={(v) => onChange(withAttributeOp(value, v as AttributeOp))}>
+            <SelectTrigger aria-label="Attribute operator"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'exists', 'not_exists'].map((op) => (
+                <SelectItem key={op} value={op}>{op}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {value.op !== 'exists' && value.op !== 'not_exists' && (
             <Input aria-label="Attribute value" className="w-40" value={value.value ?? ''} onChange={(e) => set({ value: e.target.value })} />
           )}
@@ -106,54 +105,66 @@ function ConditionRow({ value, onChange, lists }: RowProps) {
 
       {value.kind === 'tag' && (
         <>
-          <select aria-label="Tag operator" className={select} value={value.op} onChange={(e) => set({ op: e.target.value as typeof value.op })}>
-            <option value="has">has</option>
-            <option value="not_has">does not have</option>
-          </select>
+          <Select value={value.op} onValueChange={(v) => set({ op: v as typeof value.op })}>
+            <SelectTrigger aria-label="Tag operator"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="has">has</SelectItem>
+              <SelectItem value="not_has">does not have</SelectItem>
+            </SelectContent>
+          </Select>
           <Input aria-label="Tag" className="w-40" value={value.value} onChange={(e) => set({ value: e.target.value })} />
         </>
       )}
 
       {value.kind === 'list' && (
         <>
-          <select aria-label="List operator" className={select} value={value.op} onChange={(e) => set({ op: e.target.value as typeof value.op })}>
-            <option value="subscribed">subscribed to</option>
-            <option value="not_subscribed">not subscribed to</option>
-          </select>
-          <select aria-label="List" className={select} value={value.listId} onChange={(e) => set({ listId: e.target.value })}>
-            {lists.map((l) => (
-              <option key={l.id} value={l.id}>{l.name}</option>
-            ))}
-          </select>
+          <Select value={value.op} onValueChange={(v) => set({ op: v as typeof value.op })}>
+            <SelectTrigger aria-label="List operator"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="subscribed">subscribed to</SelectItem>
+              <SelectItem value="not_subscribed">not subscribed to</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={value.listId} onValueChange={(v) => set({ listId: v ?? '' })}>
+            <SelectTrigger aria-label="List"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {lists.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </>
       )}
 
       {value.kind === 'status' && (
-        <select
-          aria-label="Status"
-          multiple
-          className="rounded-md border bg-background px-2 text-sm"
-          value={value.value}
-          onChange={(e) => set({ value: Array.from(e.target.selectedOptions, (o) => o.value) as typeof value.value })}
-        >
-          {['active', 'unsubscribed', 'bounced', 'complained'].map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Status">
+          {(['active', 'unsubscribed', 'bounced', 'complained'] as const).map((s) => {
+            const checked = value.value.includes(s)
+            return (
+              <div key={s} className="flex items-center gap-1.5">
+                <Checkbox
+                  id={`${uid}-status-${s}`}
+                  checked={checked}
+                  onCheckedChange={(c) => set({ value: (c ? [...value.value, s] : value.value.filter((v) => v !== s)) as typeof value.value })}
+                />
+                <Label htmlFor={`${uid}-status-${s}`} className="font-normal">{s}</Label>
+              </div>
+            )
+          })}
+        </div>
       )}
 
       {value.kind === 'created' && (
         <>
-          <select
-            aria-label="Created operator"
-            className={select}
+          <Select
             value={value.op}
-            onChange={(e) => onChange(e.target.value === 'within_days' ? { kind: 'created', op: 'within_days', days: 30 } : { kind: 'created', op: e.target.value as 'before' | 'after', at: new Date().toISOString() })}
+            onValueChange={(v) => onChange(v === 'within_days' ? { kind: 'created', op: 'within_days', days: 30 } : { kind: 'created', op: v as 'before' | 'after', at: new Date().toISOString() })}
           >
-            <option value="within_days">in the last</option>
-            <option value="before">before</option>
-            <option value="after">after</option>
-          </select>
+            <SelectTrigger aria-label="Created operator"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="within_days">in the last</SelectItem>
+              <SelectItem value="before">before</SelectItem>
+              <SelectItem value="after">after</SelectItem>
+            </SelectContent>
+          </Select>
           {value.op === 'within_days' ? (
             <Input aria-label="Days" type="number" className="w-24" value={value.days} onChange={(e) => set({ days: Number(e.target.value) })} />
           ) : (
@@ -175,10 +186,13 @@ function ConditionRow({ value, onChange, lists }: RowProps) {
 
       {value.kind === 'event' && (
         <>
-          <select aria-label="Event operator" className={select} value={value.op} onChange={(e) => set({ op: e.target.value as typeof value.op })}>
-            <option value="did">did</option>
-            <option value="not_did">did not do</option>
-          </select>
+          <Select value={value.op} onValueChange={(v) => set({ op: v as typeof value.op })}>
+            <SelectTrigger aria-label="Event operator"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="did">did</SelectItem>
+              <SelectItem value="not_did">did not do</SelectItem>
+            </SelectContent>
+          </Select>
           <Input aria-label="Event name" className="w-44" value={value.name} onChange={(e) => set({ name: e.target.value })} />
           <Input aria-label="At least" type="number" className="w-20" value={value.atLeast} onChange={(e) => set({ atLeast: Number(e.target.value) })} />
           <Input aria-label="Within days" type="number" className="w-24" value={value.withinDays ?? ''} onChange={(e) => set({ withinDays: e.target.value === '' ? null : Number(e.target.value) })} />
@@ -187,12 +201,15 @@ function ConditionRow({ value, onChange, lists }: RowProps) {
 
       {value.kind === 'engagement' && (
         <>
-          <select aria-label="Engagement operator" className={select} value={`${value.negate ? 'not_' : ''}${value.op}`} onChange={(e) => set({ op: e.target.value.replace('not_', '') as 'opened' | 'clicked', negate: e.target.value.startsWith('not_') })}>
-            <option value="opened">opened</option>
-            <option value="clicked">clicked</option>
-            <option value="not_opened">did not open</option>
-            <option value="not_clicked">did not click</option>
-          </select>
+          <Select value={`${value.negate ? 'not_' : ''}${value.op}`} onValueChange={(v) => set({ op: (v ?? '').replace('not_', '') as 'opened' | 'clicked', negate: (v ?? '').startsWith('not_') })}>
+            <SelectTrigger aria-label="Engagement operator"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="opened">opened</SelectItem>
+              <SelectItem value="clicked">clicked</SelectItem>
+              <SelectItem value="not_opened">did not open</SelectItem>
+              <SelectItem value="not_clicked">did not click</SelectItem>
+            </SelectContent>
+          </Select>
           <Input aria-label="Within days" type="number" className="w-24" value={value.withinDays} onChange={(e) => set({ withinDays: Number(e.target.value) })} />
         </>
       )}
@@ -212,17 +229,15 @@ function FilterGroup({ value, onChange, lists, depth, total }: GroupProps) {
   const tooDeep = depth >= MAX_FILTER_DEPTH
 
   return (
-    <div className="space-y-2 rounded-md border p-3">
-      <div className="flex items-center gap-2">
-        <select
-          aria-label="Match"
-          className="h-9 rounded-md border bg-background px-2 text-sm"
-          value={'all' in value ? 'all' : 'any'}
-          onChange={(e) => onChange(e.target.value === 'all' ? { all: branches } : { any: branches })}
-        >
-          <option value="all">Match all of</option>
-          <option value="any">Match any of</option>
-        </select>
+    <div className={cn('space-y-2 rounded-md border p-3', depth > 1 && 'border-l-2 border-l-primary/40')}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={'all' in value ? 'all' : 'any'} onValueChange={(v) => onChange(v === 'all' ? { all: branches } : { any: branches })}>
+          <SelectTrigger aria-label="Match"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Match all of</SelectItem>
+            <SelectItem value="any">Match any of</SelectItem>
+          </SelectContent>
+        </Select>
         <Button type="button" variant="outline" size="sm" onClick={addCondition} disabled={full}>Add condition</Button>
         <Button type="button" variant="outline" size="sm" onClick={addGroup} disabled={full || tooDeep}>Add group</Button>
       </div>
@@ -231,7 +246,7 @@ function FilterGroup({ value, onChange, lists, depth, total }: GroupProps) {
 
       <div className="space-y-2">
         {branches.map((branch, index) => (
-          <div key={index} className="flex items-start gap-2">
+          <div key={index} className={cn('flex items-start gap-2', isGroup(branch) && 'ml-4')}>
             <div className="flex-1">
               {isGroup(branch) ? (
                 <FilterGroup value={branch} onChange={(g) => setBranch(index, g)} lists={lists} depth={depth + 1} total={total} />

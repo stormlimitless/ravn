@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -31,7 +32,7 @@ export function WebhookForm({ mode, initial }: { mode: 'create' | 'edit'; initia
           <legend className="text-sm font-medium">Events</legend>
           {WEBHOOK_EVENT_TYPES.map((type) => (
             <div key={type} className="flex items-center gap-2">
-              <input type="checkbox" id={`event-${type}`} name="events" value={type} defaultChecked={initial.events.includes(type)} className="h-4 w-4 rounded border-input" />
+              <Checkbox id={`event-${type}`} name="events" value={type} defaultChecked={initial.events.includes(type)} />
               <Label htmlFor={`event-${type}`} className="font-normal">{type}</Label>
             </div>
           ))}

@@ -3,6 +3,7 @@
 import { useActionState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { startImportAction, type FormState } from './actions'
 
@@ -21,9 +22,12 @@ export function ImportForm({ importId, columns, lists }: { importId: string; col
             <TableRow key={c.header}>
               <TableCell><code className="text-xs">{c.header}</code></TableCell>
               <TableCell>
-                <select name={`map:${c.header}`} defaultValue={c.role} className="h-9 rounded-md border bg-background px-2 text-sm" aria-label={`Import ${c.header} as`}>
-                  {(Object.keys(ROLE_LABELS) as Column['role'][]).map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-                </select>
+                <Select name={`map:${c.header}`} defaultValue={c.role}>
+                  <SelectTrigger aria-label={`Import ${c.header} as`}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(ROLE_LABELS) as Column['role'][]).map((r) => <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </TableCell>
               <TableCell><Input name={`attr:${c.header}`} defaultValue={c.attributeKey} className="w-48 font-mono text-xs" aria-label={`Attribute key for ${c.header}`} /></TableCell>
             </TableRow>
@@ -33,10 +37,13 @@ export function ImportForm({ importId, columns, lists }: { importId: string; col
       <div className="flex flex-wrap items-end gap-2">
         <label className="text-sm space-y-1">
           <span className="block text-muted-foreground">Add imported contacts to list</span>
-          <select name="listId" defaultValue="" className="h-9 rounded-md border bg-background px-2 text-sm" aria-label="Target list">
-            <option value="">No list</option>
-            {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
+          <Select name="listId" defaultValue="">
+            <SelectTrigger aria-label="Target list"><SelectValue placeholder="No list" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">No list</SelectItem>
+              {lists.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </label>
         <Button type="submit" disabled={pending}>Start import</Button>
       </div>
