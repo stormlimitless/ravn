@@ -6,6 +6,8 @@ import { autosaveDesignAction } from './actions'
 
 const HISTORY_LIMIT = 50
 const DEBOUNCE_MS = 1000
+/** A pause this long ends a run of typing, so undo steps back a phrase rather than a letter. */
+const COALESCE_MS = 1200
 
 export type SaveStatus = { state: 'clean' | 'pending' | 'saving' | 'saved' | 'error'; message?: string }
 
@@ -17,7 +19,11 @@ export type DesignEditorState = {
   status: SaveStatus
   canUndo: boolean
   canRedo: boolean
-  setBlocks: (blocks: DesignBlock[]) => void
+  /**
+   * `coalesce` groups consecutive changes under one undo entry — typing passes the block's id, so
+   * a run of keystrokes collapses into a single step instead of flushing the 50-deep history.
+   */
+  setBlocks: (blocks: DesignBlock[], coalesce?: string) => void
   setStyles: (styles: DesignStyles) => void
   replaceDesign: (design: CampaignDesign) => void
   setText: (text: string) => void
@@ -41,23 +47,33 @@ export function useDesignEditor(campaignId: string, initialDesign: CampaignDesig
   // legacy campaign's document only exists in memory until this first save writes it.
   const saved = useRef<{ design: CampaignDesign | null; text: string }>({ design: seed ? null : initialDesign, text: initialText })
 
-  const commit = useCallback((next: (current: CampaignDesign) => CampaignDesign) => {
+  // What the last commit was grouped under, and when: a pause starts a new undo entry even when
+  // the edit is still in the same block.
+  const run = useRef<{ key: string; at: number } | null>(null)
+
+  const commit = useCallback((next: (current: CampaignDesign) => CampaignDesign, coalesce?: string) => {
+    const now = Date.now()
+    const merge = coalesce !== undefined && run.current?.key === coalesce && now - run.current.at < COALESCE_MS
+    run.current = coalesce === undefined ? null : { key: coalesce, at: now }
     setHistory((h) => {
       const present = next(h.present)
       if (present === h.present) return h
+      if (merge) return { ...h, present, future: [] }
       return { past: [...h.past, h.present].slice(-HISTORY_LIMIT), present, future: [] }
     })
   }, [])
 
-  const setBlocks = useCallback((blocks: DesignBlock[]) => commit((d) => (blocks === d.blocks ? d : { ...d, blocks })), [commit])
+  const setBlocks = useCallback((blocks: DesignBlock[], coalesce?: string) => commit((d) => (blocks === d.blocks ? d : { ...d, blocks }), coalesce), [commit])
   const setStyles = useCallback((styles: DesignStyles) => commit((d) => ({ ...d, styles })), [commit])
   const replaceDesign = useCallback((design: CampaignDesign) => commit(() => design), [commit])
 
   const undo = useCallback(() => {
+    run.current = null
     setHistory((h) => (h.past.length === 0 ? h : { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], future: [h.present, ...h.future].slice(0, HISTORY_LIMIT) }))
   }, [])
 
   const redo = useCallback(() => {
+    run.current = null
     setHistory((h) => (h.future.length === 0 ? h : { past: [...h.past, h.present].slice(-HISTORY_LIMIT), present: h.future[0], future: h.future.slice(1) }))
   }, [])
 

@@ -89,6 +89,8 @@ function DropZone({ target, design, h, inline }: { target: DropTarget; design: C
   const type = draggedType(h.drag, design)
   const allowed = type !== null && canDrop(target, type)
   const active = allowed && sameTarget(h.dropTarget, target)
+  // Only at the root: inside a column the cell already says where content goes.
+  const dragging = allowed && !inline && h.drag !== null
   const accept = (e: DragEvent) => {
     if (!allowed) return
     e.preventDefault()
@@ -107,10 +109,16 @@ function DropZone({ target, design, h, inline }: { target: DropTarget; design: C
         e.stopPropagation()
         h.onDrop(target)
       }}
-      className={inline ? 'h-3' : 'h-3 w-full'}
+      className={inline ? 'h-3' : dragging ? 'w-full py-1' : 'h-3 w-full'}
       aria-hidden
     >
-      <div className={`mx-auto h-0.5 rounded-full transition-colors ${active ? 'bg-primary' : h.drag && allowed ? 'bg-primary/20' : 'bg-transparent'}`} style={{ width: active ? '100%' : '92%' }} />
+      {dragging ? (
+        <div className={`flex items-center justify-center rounded-lg border-2 border-dashed py-6 text-xs font-medium transition-colors ${active ? 'border-primary bg-primary/5 text-primary' : 'border-primary/30 text-muted-foreground'}`}>
+          Drop content here
+        </div>
+      ) : (
+        <div className={`mx-auto h-0.5 rounded-full transition-colors ${active ? 'bg-primary' : 'bg-transparent'}`} style={{ width: active ? '100%' : '92%' }} />
+      )}
     </div>
   )
 }
