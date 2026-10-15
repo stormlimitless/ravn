@@ -15,3 +15,12 @@ test('rejects nested values, bad keys and too many keys', () => {
   expect(ContactInputSchema.safeParse({ email: 'a@x.io', attributes: many }).success).toBe(false)
   expect(ContactInputSchema.safeParse({ email: 'not-an-email' }).success).toBe(false)
 })
+
+// The contacts dialog posts straight into this schema, so these bounds are what stops a
+// hand-posted form writing a name or an address longer than the API and CSV import allow.
+test('bounds the length of the fields a form can post', () => {
+  expect(ContactInputSchema.safeParse({ email: 'a@x.io', firstName: 'o'.repeat(100) }).success).toBe(true)
+  expect(ContactInputSchema.safeParse({ email: 'a@x.io', firstName: 'o'.repeat(101) }).success).toBe(false)
+  expect(ContactInputSchema.safeParse({ email: 'a@x.io', lastName: 'o'.repeat(101) }).success).toBe(false)
+  expect(ContactInputSchema.safeParse({ email: `${'o'.repeat(320)}@x.io` }).success).toBe(false)
+})

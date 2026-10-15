@@ -2,28 +2,31 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { z } from 'zod'
 import { requireOrg } from '@/lib/auth/current-user'
-import { ContactError, deleteContact, getContact, unsubscribeContact, updateContactTags, upsertContact } from '@/lib/contacts/contacts'
+import { ContactError, ContactInputSchema, deleteContact, getContact, unsubscribeContact, updateContactTags, upsertContact } from '@/lib/contacts/contacts'
 import { getListById } from '@/lib/contacts/lists'
 import { resubscribeToList, unsubscribeFromList } from '@/lib/contacts/memberships'
 
 export async function createContactAction(formData: FormData) {
   const { org } = await requireOrg()
-  const email = z.email().safeParse(String(formData.get('email') ?? '').trim())
-  if (!email.success) redirect('/contacts?error=invalid_email')
   const field = (name: string) => String(formData.get(name) ?? '').trim() || undefined
   const list = field('list')
-  const input = {
-    email: email.data,
+  // Parsed through the same schema the API and the CSV importer use, so a hand-posted form
+  // cannot write a name or an address longer than those paths allow.
+  const input = ContactInputSchema.safeParse({
+    email: field('email'),
     firstName: field('firstName'),
     lastName: field('lastName'),
     lists: list ? [list] : undefined,
-    source: 'manual' as const,
+    source: 'manual',
+  })
+  if (!input.success) {
+    const onEmail = input.error.issues.some((i) => i.path[0] === 'email')
+    redirect(`/contacts?error=${onEmail ? 'invalid_email' : 'invalid_contact'}`)
   }
   // The list was picked from a select of real lists, so this only fires if it was deleted
   // between rendering the dialog and submitting it.
-  const created = await upsertContact(org.id, input).catch((err: unknown) => {
+  const created = await upsertContact(org.id, input.data).catch((err: unknown) => {
     if (err instanceof ContactError && err.code === 'list_not_found') redirect('/contacts?error=list_not_found')
     throw err
   })
