@@ -69,7 +69,7 @@ export async function listTemplates(organizationId: string) {
   return prisma.template.findMany({
     where: { organizationId },
     orderBy: { updatedAt: 'desc' },
-    select: { id: true, slug: true, name: true, updatedAt: true, currentVersion: { select: { version: true, subject: true } } },
+    select: { id: true, slug: true, name: true, updatedAt: true, currentVersion: { select: { version: true, subject: true, html: true } } },
   })
 }
 
