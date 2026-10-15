@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
-import { Home, Megaphone, Workflow, Users, Palette, BarChart3, Plug, Settings, ChevronDown } from 'lucide-react'
+import { Home, Megaphone, Workflow, Users, Palette, BarChart3, Plug, Pencil, Settings, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 type Link_ = { href: string; label: string }
@@ -130,8 +130,21 @@ function NavGroup({ entry }: { entry: Extract<Entry, { type: 'group' }> }) {
 }
 
 export function Nav() {
+  const pathname = usePathname()
   return (
     <nav className="flex flex-col gap-4">
+      {/* Mailchimp's primary action sits above the nav itself, not inside it. */}
+      <Link
+        href="/create"
+        aria-current={pathname === '/create' ? 'page' : undefined}
+        className={cn(
+          'flex items-center justify-center gap-2 rounded-full border px-3 py-2 text-sm font-medium hover:bg-muted',
+          pathname === '/create' && 'bg-muted'
+        )}
+      >
+        <Pencil className="size-4 shrink-0" />
+        Create
+      </Link>
       <NavLink href={TOP.href} label={TOP.label} icon={TOP.icon} />
       <div className="flex flex-col gap-0.5">
         {ENTRIES.map((entry) =>
