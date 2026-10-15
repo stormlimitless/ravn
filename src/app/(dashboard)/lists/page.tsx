@@ -1,5 +1,7 @@
 import Link from 'next/link'
+import { List as ListIcon } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
+import { EmptyState } from '@/components/empty-state'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,7 +25,7 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
         <Button type="submit">Create list</Button>
       </form>
       {lists.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No lists yet.</p>
+        <EmptyState icon={ListIcon} title="No lists yet." />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Slug</TableHead><TableHead>Subscribed</TableHead><TableHead>Unsubscribed</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>

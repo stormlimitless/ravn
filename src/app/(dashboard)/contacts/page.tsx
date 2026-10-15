@@ -1,10 +1,13 @@
 import Link from 'next/link'
+import { Users } from 'lucide-react'
 import type { ContactStatus } from '@prisma/client'
 import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
+import { EmptyState } from '@/components/empty-state'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
 import { listContacts } from '@/lib/contacts/contacts'
@@ -40,14 +43,20 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
         <form className="flex flex-wrap gap-2">
           <Input name="search" placeholder="Email starts with" defaultValue={q.search ?? ''} className="w-56" aria-label="Search" />
           <Input name="tag" placeholder="Tag" defaultValue={q.tag ?? ''} className="w-40" aria-label="Tag" />
-          <select name="list" defaultValue={q.list ?? ''} className="h-9 rounded-md border bg-background px-2 text-sm" aria-label="List">
-            <option value="">Any list</option>
-            {lists.map((l) => <option key={l.id} value={l.slug}>{l.name}</option>)}
-          </select>
-          <select name="status" defaultValue={q.status ?? ''} className="h-9 rounded-md border bg-background px-2 text-sm" aria-label="Status">
-            <option value="">Any status</option>
-            {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          <Select name="list" defaultValue={q.list ?? ''}>
+            <SelectTrigger aria-label="List"><SelectValue placeholder="Any list" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">Any list</SelectItem>
+              {lists.map((l) => <SelectItem key={l.id} value={l.slug}>{l.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select name="status" defaultValue={q.status ?? ''}>
+            <SelectTrigger aria-label="Status"><SelectValue placeholder="Any status" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">Any status</SelectItem>
+              {STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+            </SelectContent>
+          </Select>
           <Button type="submit" variant="outline">Filter</Button>
         </form>
         <form action={createContactAction} className="flex gap-2">
@@ -56,7 +65,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
         </form>
       </div>
       {page.items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No contacts match.</p>
+        <EmptyState icon={Users} title="No contacts match." />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Email</TableHead><TableHead>Name</TableHead><TableHead>Status</TableHead><TableHead>Tags</TableHead><TableHead>Source</TableHead><TableHead>Added</TableHead></TableRow></TableHeader>

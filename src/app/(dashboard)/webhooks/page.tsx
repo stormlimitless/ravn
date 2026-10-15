@@ -1,6 +1,8 @@
 import Link from 'next/link'
+import { Plug } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
+import { EmptyState } from '@/components/empty-state'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
 import { listEndpoints } from '@/lib/webhooks/endpoints'
@@ -20,7 +22,7 @@ export default async function WebhooksPage() {
         </div>
       )}
       {page.items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No webhook endpoints yet.</p>
+        <EmptyState icon={Plug} title="No webhook endpoints yet." />
       ) : (
         <Table>
           <TableHeader>

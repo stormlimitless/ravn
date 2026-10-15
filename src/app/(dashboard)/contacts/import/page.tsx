@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { prisma } from '@/lib/db/prisma'
 import { requireOrg } from '@/lib/auth/current-user'
 import { formErrorMessage } from '@/lib/form-errors'
+import { ImportSteps } from './import-steps'
 
 export default async function ImportPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { org } = await requireOrg()
@@ -15,6 +16,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader title="Import contacts" description="Upload a CSV with a header row. You choose which columns become email, name, tags and attributes on the next step." />
+      <ImportSteps current={1} />
       {q.error && <Alert variant="destructive" className="mb-4"><AlertTitle>Error</AlertTitle><AlertDescription>{formErrorMessage(q.error)}</AlertDescription></Alert>}
       <form method="post" action="/contacts/import/upload" encType="multipart/form-data" className="flex flex-wrap items-center gap-2 mb-8">
         <input type="file" name="file" accept=".csv,text/csv" required className="text-sm" aria-label="CSV file" />

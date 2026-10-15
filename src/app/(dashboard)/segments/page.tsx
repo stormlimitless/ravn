@@ -1,5 +1,7 @@
 import Link from 'next/link'
+import { Filter } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
+import { EmptyState } from '@/components/empty-state'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -19,7 +21,7 @@ export default async function SegmentsPage({ searchParams }: { searchParams: Pro
       <PageHeader title="Segments" description="A saved definition of which contacts. Narrow a campaign with one, or branch an automation on one." actions={<Link href="/segments/new"><Button>New segment</Button></Link>} />
       {q.error && <Alert variant="destructive" className="mb-4"><AlertTitle>Error</AlertTitle><AlertDescription>{formErrorMessage(q.error)}</AlertDescription></Alert>}
       {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No segments yet.</p>
+        <EmptyState icon={Filter} title="No segments yet." />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Slug</TableHead><TableHead>Members</TableHead><TableHead>Created</TableHead><TableHead></TableHead></TableRow></TableHeader>

@@ -3,8 +3,10 @@
 import { useActionState, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { LivePreview } from '@/components/live-preview'
 import { previewContext } from '@/lib/campaigns/sample'
@@ -39,61 +41,83 @@ export function CampaignEditor({ mode, initial, lists, segments, templates, iden
   const previewHtml = contentMode === 'template' ? template?.html ?? '' : form.html
   const previewText = contentMode === 'template' ? template?.text ?? null : form.text || null
   const data = useMemo(() => previewContext({ name: form.name, subject: form.subject }), [form.name, form.subject])
-  const field = (key: keyof EditorValues) => ({ value: form[key], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm({ ...form, [key]: e.target.value }) })
-  const select = 'h-9 w-full rounded-md border bg-background px-2 text-sm'
+  const field = (key: keyof EditorValues) => ({ value: form[key], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [key]: e.target.value }) })
+  const selectField = (key: keyof EditorValues) => ({ value: form[key], onValueChange: (v: string | null) => setForm({ ...form, [key]: v ?? '' }) })
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
-      <form action={action} className="space-y-4">
+      <form action={action} className="space-y-6">
         <input type="hidden" name="id" value={form.id} />
         <input type="hidden" name="contentMode" value={contentMode} />
         <input type="hidden" name="scheduledAtIso" value={scheduledAt ? new Date(scheduledAt).toISOString() : ''} />
-        <div className="space-y-1"><Label htmlFor="name">Name</Label><Input id="name" name="name" placeholder="September newsletter" {...field('name')} required /></div>
-        <div className="space-y-1"><Label htmlFor="subject">Subject</Label><Input id="subject" name="subject" placeholder="Hi {{contact.firstName}}, here is what's new" {...field('subject')} required /></div>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1"><Label htmlFor="from">From address</Label><Input id="from" name="from" type="email" {...field('from')} required /></div>
-          <div className="space-y-1"><Label htmlFor="fromName">From name</Label><Input id="fromName" name="fromName" {...field('fromName')} /></div>
-        </div>
-        <p className="text-xs text-muted-foreground">Verified: {identities.length > 0 ? identities.join(', ') : 'none yet'}</p>
-        <div className="space-y-1"><Label htmlFor="replyTo">Reply-to (optional)</Label><Input id="replyTo" name="replyTo" type="email" {...field('replyTo')} /></div>
-        <div className="grid grid-cols-3 gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="listId">List</Label>
-            <select id="listId" name="listId" className={select} {...field('listId')} required>
-              <option value="">Choose a list</option>
-              {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="segmentId">Narrow by segment (optional)</Label>
-            <select id="segmentId" name="segmentId" className={select} {...field('segmentId')}>
-              <option value="">Everyone on the list</option>
-              {segments.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </div>
-          <div className="space-y-1"><Label htmlFor="tagFilter">Only contacts with tag (optional)</Label><Input id="tagFilter" name="tagFilter" placeholder="vip" {...field('tagFilter')} /></div>
-        </div>
-        <p className="text-sm">{!form.listId || count === null ? 'Choose a list to see the audience size.' : `${count} eligible recipient${count === 1 ? '' : 's'}`}</p>
 
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Content</legend>
-          <div className="flex gap-4 text-sm">
-            <label className="flex items-center gap-1"><input type="radio" name="contentModeChoice" checked={contentMode === 'html'} onChange={() => setContentMode('html')} /> Write HTML</label>
-            <label className="flex items-center gap-1"><input type="radio" name="contentModeChoice" checked={contentMode === 'template'} onChange={() => setContentMode('template')} /> Use a template</label>
-          </div>
-          {contentMode === 'template' ? (
-            <select name="templateId" className={select} aria-label="Template" {...field('templateId')}>
-              <option value="">Choose a template</option>
-              {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          ) : (
-            <>
-              <div className="space-y-1"><Label htmlFor="html">HTML</Label><Textarea id="html" name="html" rows={16} className="font-mono text-xs" {...field('html')} /></div>
-              <div className="space-y-1"><Label htmlFor="text">Plain text (optional)</Label><Textarea id="text" name="text" rows={4} className="font-mono text-xs" {...field('text')} /></div>
-            </>
-          )}
-          <p className="text-xs text-muted-foreground">Variables: contact.email, contact.firstName, contact.lastName, any contact attribute, unsubscribeUrl, campaign.name. An unsubscribe footer is added when unsubscribeUrl is not used.</p>
-        </fieldset>
+        <Card>
+          <CardHeader><CardTitle>Details</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-1"><Label htmlFor="name">Name</Label><Input id="name" name="name" placeholder="September newsletter" {...field('name')} required /></div>
+            <div className="space-y-1"><Label htmlFor="subject">Subject</Label><Input id="subject" name="subject" placeholder="Hi {{contact.firstName}}, here is what's new" {...field('subject')} required /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1"><Label htmlFor="from">From address</Label><Input id="from" name="from" type="email" {...field('from')} required /></div>
+              <div className="space-y-1"><Label htmlFor="fromName">From name</Label><Input id="fromName" name="fromName" {...field('fromName')} /></div>
+            </div>
+            <p className="text-xs text-muted-foreground">Verified: {identities.length > 0 ? identities.join(', ') : 'none yet'}</p>
+            <div className="space-y-1"><Label htmlFor="replyTo">Reply-to (optional)</Label><Input id="replyTo" name="replyTo" type="email" {...field('replyTo')} /></div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>Audience</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-3 gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="listId">List</Label>
+                <Select name="listId" {...selectField('listId')} required>
+                  <SelectTrigger id="listId" className="w-full"><SelectValue placeholder="Choose a list" /></SelectTrigger>
+                  <SelectContent>
+                    {lists.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="segmentId">Narrow by segment (optional)</Label>
+                <Select name="segmentId" {...selectField('segmentId')}>
+                  <SelectTrigger id="segmentId" className="w-full"><SelectValue placeholder="Everyone on the list" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">Everyone on the list</SelectItem>
+                    {segments.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1"><Label htmlFor="tagFilter">Only contacts with tag (optional)</Label><Input id="tagFilter" name="tagFilter" placeholder="vip" {...field('tagFilter')} /></div>
+            </div>
+            <p className="text-sm">{!form.listId || count === null ? 'Choose a list to see the audience size.' : `${count} eligible recipient${count === 1 ? '' : 's'}`}</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>Content</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex gap-4 text-sm">
+              <label className="flex items-center gap-1"><input type="radio" name="contentModeChoice" checked={contentMode === 'html'} onChange={() => setContentMode('html')} /> Write HTML</label>
+              <label className="flex items-center gap-1"><input type="radio" name="contentModeChoice" checked={contentMode === 'template'} onChange={() => setContentMode('template')} /> Use a template</label>
+            </div>
+            {contentMode === 'template' ? (
+              <Select name="templateId" {...selectField('templateId')}>
+                <SelectTrigger aria-label="Template" className="w-full"><SelectValue placeholder="Choose a template" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">Choose a template</SelectItem>
+                  {templates.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            ) : (
+              <>
+                <div className="space-y-1"><Label htmlFor="html">HTML</Label><Textarea id="html" name="html" rows={16} className="font-mono text-xs" {...field('html')} /></div>
+                <div className="space-y-1"><Label htmlFor="text">Plain text (optional)</Label><Textarea id="text" name="text" rows={4} className="font-mono text-xs" {...field('text')} /></div>
+              </>
+            )}
+            <p className="text-xs text-muted-foreground">Variables: contact.email, contact.firstName, contact.lastName, any contact attribute, unsubscribeUrl, campaign.name. An unsubscribe footer is added when unsubscribeUrl is not used.</p>
+          </CardContent>
+        </Card>
 
         {state.error && <p className="text-sm text-destructive">{state.error}</p>}
         {state.ok && <p className="text-sm text-emerald-700">Draft saved.</p>}

@@ -1,9 +1,12 @@
 import Link from 'next/link'
+import { Mail } from 'lucide-react'
 import type { MessageState, Prisma } from '@prisma/client'
 import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
+import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { prisma } from '@/lib/db/prisma'
 import { requireOrg } from '@/lib/auth/current-user'
@@ -61,10 +64,13 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       <PageHeader title="Messages" />
       <form className="flex flex-wrap gap-2 mb-4">
         {q.campaign && <input type="hidden" name="campaign" value={q.campaign} />}
-        <select name="state" defaultValue={q.state ?? ''} className="h-9 rounded-md border bg-background px-2 text-sm">
-          <option value="">Any state</option>
-          {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
+        <Select name="state" defaultValue={q.state ?? ''}>
+          <SelectTrigger><SelectValue placeholder="Any state" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">Any state</SelectItem>
+            {STATES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Input name="to" placeholder="Recipient" defaultValue={q.to ?? ''} className="w-56" />
         <Input name="tag" placeholder="Tag" defaultValue={q.tag ?? ''} className="w-40" />
         <Input name="since" type="date" aria-label="From date" defaultValue={q.since ?? ''} className="w-40" />
@@ -72,7 +78,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
         <Button type="submit" variant="outline">Filter</Button>
       </form>
       {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No messages match.</p>
+        <EmptyState icon={Mail} title="No messages match." />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>State</TableHead><TableHead>To</TableHead><TableHead>Subject</TableHead><TableHead>Tags</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>

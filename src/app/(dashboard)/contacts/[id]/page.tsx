@@ -6,7 +6,11 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { EmptyState } from '@/components/empty-state'
+import { Workflow, Activity, Mail, List as ListIcon } from 'lucide-react'
 import { prisma } from '@/lib/db/prisma'
 import { requireOrg } from '@/lib/auth/current-user'
 import { getContact } from '@/lib/contacts/contacts'
@@ -48,118 +52,124 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
       <div className="grid xl:grid-cols-[1fr_360px] gap-6">
         <div className="space-y-6">
           <Card>
-            <CardHeader><CardTitle className="text-base">Lists</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              {contact.memberships.length === 0 ? <p className="text-sm text-muted-foreground">Not on any list.</p> : (
-                <Table>
-                  <TableHeader><TableRow><TableHead>List</TableHead><TableHead>Status</TableHead><TableHead>Since</TableHead><TableHead /></TableRow></TableHeader>
-                  <TableBody>
-                    {contact.memberships.map((m) => (
-                      <TableRow key={m.id}>
-                        <TableCell><Link className="underline" href={`/lists/${m.list.slug}`}>{m.list.name}</Link></TableCell>
-                        <TableCell><StateBadge value={m.status} /></TableCell>
-                        <TableCell className="text-xs">{(m.status === 'subscribed' ? m.subscribedAt : m.unsubscribedAt ?? m.subscribedAt).toLocaleDateString()}</TableCell>
-                        <TableCell className="text-right">
-                          {(m.status === 'subscribed' || active) && (
-                            <form action={setMembershipAction}>
-                              <input type="hidden" name="id" value={contact.id} />
-                              <input type="hidden" name="listId" value={m.listId} />
-                              <input type="hidden" name="action" value={m.status === 'subscribed' ? 'unsubscribe' : 'subscribe'} />
-                              <Button size="sm" variant="ghost" type="submit">{m.status === 'subscribed' ? 'Unsubscribe' : 'Subscribe'}</Button>
-                            </form>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-              {active && available.length > 0 && (
-                <form action={setMembershipAction} className="flex gap-2">
-                  <input type="hidden" name="id" value={contact.id} />
-                  <input type="hidden" name="action" value="subscribe" />
-                  <select name="listId" className="h-9 rounded-md border bg-background px-2 text-sm" aria-label="Add to list">
-                    {available.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                  </select>
-                  <Button type="submit" variant="outline" size="sm">Add to list</Button>
-                </form>
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader><CardTitle className="text-base">Attributes</CardTitle></CardHeader>
-            <CardContent>
-              {attributes.length === 0 ? <p className="text-sm text-muted-foreground">No attributes.</p> : (
-                <dl className="text-sm grid grid-cols-[160px_1fr] gap-y-1">
-                  {attributes.map(([k, v]) => (
-                    <div key={k} className="contents">
-                      <dt className="text-muted-foreground font-mono text-xs">{k}</dt>
-                      <dd>{String(v)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader><CardTitle className="text-base">Messages</CardTitle></CardHeader>
-            <CardContent>
-              {messages.length === 0 ? <p className="text-sm text-muted-foreground">No messages yet.</p> : (
-                <Table>
-                  <TableHeader><TableRow><TableHead>State</TableHead><TableHead>Subject</TableHead><TableHead>Sent</TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {messages.map((m) => (
-                      <TableRow key={m.id}>
-                        <TableCell><StateBadge value={m.state} /></TableCell>
-                        <TableCell><Link className="underline" href={`/messages/${m.id}`}>{m.subject}</Link>{m.campaignId && <Link className="ml-2 text-xs text-muted-foreground underline" href={`/campaigns/${m.campaignId}`}>campaign</Link>}{m.automationRunId && <span className="ml-2 text-xs text-muted-foreground">automation</span>}</TableCell>
-                        <TableCell className="text-xs">{m.createdAt.toLocaleString()}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader><CardTitle className="text-base">Automations</CardTitle></CardHeader>
-            <CardContent>
-              {runs.items.length === 0 ? <p className="text-sm text-muted-foreground">No automation runs.</p> : (
-                <Table>
-                  <TableHeader><TableRow><TableHead>Automation</TableHead><TableHead>State</TableHead><TableHead>Step</TableHead><TableHead>Next</TableHead><TableHead>Reason</TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {runs.items.map((r) => (
-                      <TableRow key={r.id}>
-                        <TableCell><Link className="underline" href={`/automations/${r.automationId}`}>{r.automation.name}</Link></TableCell>
-                        <TableCell><StateBadge value={r.state} /></TableCell>
-                        <TableCell className="text-xs">{Math.min(r.stepIndex, stepCountOf(r.stepsSnapshot))} of {stepCountOf(r.stepsSnapshot)}</TableCell>
-                        <TableCell className="text-xs">{r.state === 'running' && r.nextAt ? r.nextAt.toLocaleString() : '—'}</TableCell>
-                        <TableCell className="text-xs text-muted-foreground">{r.stopReason ?? r.error ?? ''}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader><CardTitle className="text-base">Events</CardTitle></CardHeader>
-            <CardContent>
-              {events.length === 0 ? <p className="text-sm text-muted-foreground">No events yet.</p> : (
-                <Table>
-                  <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Occurred</TableHead><TableHead>Properties</TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {events.map((e) => (
-                      <TableRow key={e.id}>
-                        <TableCell><code className="text-xs">{e.name}</code></TableCell>
-                        <TableCell className="text-xs">{e.occurredAt.toLocaleString()}</TableCell>
-                        <TableCell className="text-xs">
-                          <details><summary className="cursor-pointer text-muted-foreground">show</summary><pre className="mt-1 whitespace-pre-wrap font-mono">{JSON.stringify(e.properties, null, 2)}</pre></details>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
+            <CardContent className="pt-4">
+              <Tabs defaultValue="lists">
+                <TabsList>
+                  <TabsTrigger value="lists">Lists ({contact.memberships.length})</TabsTrigger>
+                  <TabsTrigger value="attributes">Attributes ({attributes.length})</TabsTrigger>
+                  <TabsTrigger value="messages">Messages ({messages.length})</TabsTrigger>
+                  <TabsTrigger value="automations">Automations ({runs.items.length})</TabsTrigger>
+                  <TabsTrigger value="events">Events ({events.length})</TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="lists" className="space-y-4 pt-4">
+                  {contact.memberships.length === 0 ? <EmptyState icon={ListIcon} title="Not on any list." /> : (
+                    <Table>
+                      <TableHeader><TableRow><TableHead>List</TableHead><TableHead>Status</TableHead><TableHead>Since</TableHead><TableHead /></TableRow></TableHeader>
+                      <TableBody>
+                        {contact.memberships.map((m) => (
+                          <TableRow key={m.id}>
+                            <TableCell><Link className="underline" href={`/lists/${m.list.slug}`}>{m.list.name}</Link></TableCell>
+                            <TableCell><StateBadge value={m.status} /></TableCell>
+                            <TableCell className="text-xs">{(m.status === 'subscribed' ? m.subscribedAt : m.unsubscribedAt ?? m.subscribedAt).toLocaleDateString()}</TableCell>
+                            <TableCell className="text-right">
+                              {(m.status === 'subscribed' || active) && (
+                                <form action={setMembershipAction}>
+                                  <input type="hidden" name="id" value={contact.id} />
+                                  <input type="hidden" name="listId" value={m.listId} />
+                                  <input type="hidden" name="action" value={m.status === 'subscribed' ? 'unsubscribe' : 'subscribe'} />
+                                  <Button size="sm" variant="ghost" type="submit">{m.status === 'subscribed' ? 'Unsubscribe' : 'Subscribe'}</Button>
+                                </form>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                  {active && available.length > 0 && (
+                    <form action={setMembershipAction} className="flex gap-2">
+                      <input type="hidden" name="id" value={contact.id} />
+                      <input type="hidden" name="action" value="subscribe" />
+                      <Select name="listId" defaultValue={available[0]?.id}>
+                        <SelectTrigger aria-label="Add to list"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {available.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      <Button type="submit" variant="outline" size="sm">Add to list</Button>
+                    </form>
+                  )}
+                </TabsContent>
+
+                <TabsContent value="attributes" className="pt-4">
+                  {attributes.length === 0 ? <EmptyState title="No attributes." /> : (
+                    <dl className="text-sm grid grid-cols-[160px_1fr] gap-y-1">
+                      {attributes.map(([k, v]) => (
+                        <div key={k} className="contents">
+                          <dt className="text-muted-foreground font-mono text-xs">{k}</dt>
+                          <dd>{String(v)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </TabsContent>
+
+                <TabsContent value="messages" className="pt-4">
+                  {messages.length === 0 ? <EmptyState icon={Mail} title="No messages yet." /> : (
+                    <Table>
+                      <TableHeader><TableRow><TableHead>State</TableHead><TableHead>Subject</TableHead><TableHead>Sent</TableHead></TableRow></TableHeader>
+                      <TableBody>
+                        {messages.map((m) => (
+                          <TableRow key={m.id}>
+                            <TableCell><StateBadge value={m.state} /></TableCell>
+                            <TableCell><Link className="underline" href={`/messages/${m.id}`}>{m.subject}</Link>{m.campaignId && <Link className="ml-2 text-xs text-muted-foreground underline" href={`/campaigns/${m.campaignId}`}>campaign</Link>}{m.automationRunId && <span className="ml-2 text-xs text-muted-foreground">automation</span>}</TableCell>
+                            <TableCell className="text-xs">{m.createdAt.toLocaleString()}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </TabsContent>
+
+                <TabsContent value="automations" className="pt-4">
+                  {runs.items.length === 0 ? <EmptyState icon={Workflow} title="No automation runs." /> : (
+                    <Table>
+                      <TableHeader><TableRow><TableHead>Automation</TableHead><TableHead>State</TableHead><TableHead>Step</TableHead><TableHead>Next</TableHead><TableHead>Reason</TableHead></TableRow></TableHeader>
+                      <TableBody>
+                        {runs.items.map((r) => (
+                          <TableRow key={r.id}>
+                            <TableCell><Link className="underline" href={`/automations/${r.automationId}`}>{r.automation.name}</Link></TableCell>
+                            <TableCell><StateBadge value={r.state} /></TableCell>
+                            <TableCell className="text-xs">{Math.min(r.stepIndex, stepCountOf(r.stepsSnapshot))} of {stepCountOf(r.stepsSnapshot)}</TableCell>
+                            <TableCell className="text-xs">{r.state === 'running' && r.nextAt ? r.nextAt.toLocaleString() : '—'}</TableCell>
+                            <TableCell className="text-xs text-muted-foreground">{r.stopReason ?? r.error ?? ''}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </TabsContent>
+
+                <TabsContent value="events" className="pt-4">
+                  {events.length === 0 ? <EmptyState icon={Activity} title="No events yet." /> : (
+                    <Table>
+                      <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Occurred</TableHead><TableHead>Properties</TableHead></TableRow></TableHeader>
+                      <TableBody>
+                        {events.map((e) => (
+                          <TableRow key={e.id}>
+                            <TableCell><code className="text-xs">{e.name}</code></TableCell>
+                            <TableCell className="text-xs">{e.occurredAt.toLocaleString()}</TableCell>
+                            <TableCell className="text-xs">
+                              <details className="group"><summary className="cursor-pointer text-muted-foreground marker:content-none before:content-['show_'] group-open:before:content-['hide_']">details</summary><pre className="mt-1 whitespace-pre-wrap rounded bg-muted p-2 font-mono">{JSON.stringify(e.properties, null, 2)}</pre></details>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </TabsContent>
+              </Tabs>
             </CardContent>
           </Card>
         </div>

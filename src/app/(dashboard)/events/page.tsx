@@ -1,5 +1,7 @@
 import Link from 'next/link'
+import { Activity } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
+import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -26,7 +28,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
         <Button type="submit" variant="outline">Filter</Button>
       </form>
       {page.items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No events match.</p>
+        <EmptyState icon={Activity} title="No events match." />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Contact</TableHead><TableHead>Occurred</TableHead><TableHead>Properties</TableHead></TableRow></TableHeader>

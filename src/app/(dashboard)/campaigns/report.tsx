@@ -1,6 +1,8 @@
 import Link from 'next/link'
+import { AlertTriangle, CheckCircle2, Eye, Flag, type LucideIcon, Mail, MousePointerClick, SkipForward, UserMinus, Users } from 'lucide-react'
 import type { Campaign } from '@prisma/client'
 import { StateBadge } from '@/components/state-badge'
+import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -14,8 +16,19 @@ import { CampaignLifecycleActions } from './lifecycle-actions'
 
 const PAGE = 50
 
-function Stat({ label, value, sub }: { label: string; value: number | string; sub?: string }) {
-  return <Card><CardHeader className="pb-2"><CardDescription>{label}</CardDescription><CardTitle className="text-3xl tabular-nums">{value}</CardTitle></CardHeader>{sub && <CardContent className="text-xs text-muted-foreground">{sub}</CardContent>}</Card>
+function Stat({ icon: Icon, label, value, sub }: { icon: LucideIcon; label: string; value: number | string; sub?: string }) {
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <CardDescription>{label}</CardDescription>
+          <Icon className="size-4 text-muted-foreground" />
+        </div>
+        <CardTitle className="text-3xl tabular-nums">{value}</CardTitle>
+      </CardHeader>
+      {sub && <CardContent className="text-xs text-muted-foreground">{sub}</CardContent>}
+    </Card>
+  )
 }
 
 export async function CampaignReport({ organizationId, campaign, cursor }: { organizationId: string; campaign: Campaign; cursor?: string }) {
@@ -42,15 +55,15 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
   return (
     <div className="space-y-8">
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <Stat label="Recipients" value={campaign.recipientCount} />
-        <Stat label="Skipped" value={campaign.skippedCount} sub={percent(campaign.skippedCount, campaign.recipientCount + campaign.skippedCount)} />
-        <Stat label="Sent" value={s.sent} sub={s.queued > 0 ? `${s.queued} queued` : undefined} />
-        <Stat label="Delivered" value={s.delivered} sub={percent(s.delivered, s.sent)} />
-        <Stat label="Opened" value={s.opened} sub={percent(s.opened, s.sent)} />
-        <Stat label="Clicked" value={s.clicked} sub={percent(s.clicked, s.sent)} />
-        <Stat label="Bounced" value={s.bounced} sub={percent(s.bounced, s.sent)} />
-        <Stat label="Complaints" value={s.complained} sub={percent(s.complained, s.sent)} />
-        <Stat label="Unsubscribed" value={s.unsubscribed} sub={percent(s.unsubscribed, s.sent)} />
+        <Stat icon={Users} label="Recipients" value={campaign.recipientCount} />
+        <Stat icon={SkipForward} label="Skipped" value={campaign.skippedCount} sub={percent(campaign.skippedCount, campaign.recipientCount + campaign.skippedCount)} />
+        <Stat icon={Mail} label="Sent" value={s.sent} sub={s.queued > 0 ? `${s.queued} queued` : undefined} />
+        <Stat icon={CheckCircle2} label="Delivered" value={s.delivered} sub={percent(s.delivered, s.sent)} />
+        <Stat icon={Eye} label="Opened" value={s.opened} sub={percent(s.opened, s.sent)} />
+        <Stat icon={MousePointerClick} label="Clicked" value={s.clicked} sub={percent(s.clicked, s.sent)} />
+        <Stat icon={AlertTriangle} label="Bounced" value={s.bounced} sub={percent(s.bounced, s.sent)} />
+        <Stat icon={Flag} label="Complaints" value={s.complained} sub={percent(s.complained, s.sent)} />
+        <Stat icon={UserMinus} label="Unsubscribed" value={s.unsubscribed} sub={percent(s.unsubscribed, s.sent)} />
       </div>
 
       <Card>
@@ -79,7 +92,7 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
       <div>
         <h2 className="text-sm font-medium text-muted-foreground mb-2">Recipients</h2>
         {page.items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{campaign.state === 'scheduled' ? 'Recipients are resolved when sending starts.' : 'No recipients.'}</p>
+          <EmptyState icon={Users} title={campaign.state === 'scheduled' ? 'Recipients are resolved when sending starts.' : 'No recipients.'} />
         ) : (
           <Table>
             <TableHeader><TableRow><TableHead>Contact</TableHead><TableHead>State</TableHead><TableHead>Detail</TableHead></TableRow></TableHeader>

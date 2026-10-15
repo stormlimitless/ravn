@@ -1,10 +1,13 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Plug } from 'lucide-react'
 import type { WebhookDeliveryState } from '@prisma/client'
 import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
+import { EmptyState } from '@/components/empty-state'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cursorPage } from '@/lib/api/pagination'
 import { requireOrg } from '@/lib/auth/current-user'
@@ -87,16 +90,17 @@ export default async function WebhookEndpointPage({
 
       <h2 className="text-sm font-medium mb-2">Deliveries</h2>
       <form className="flex gap-2 mb-4">
-        <select name="state" defaultValue={filter ?? ''} className="h-9 rounded-md border bg-background px-2 text-sm" aria-label="Delivery state">
-          <option value="">Any state</option>
-          {STATES.map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
+        <Select name="state" defaultValue={filter ?? ''}>
+          <SelectTrigger aria-label="Delivery state"><SelectValue placeholder="Any state" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="">Any state</SelectItem>
+            {STATES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Button type="submit" variant="outline">Filter</Button>
       </form>
       {page.items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No deliveries yet.</p>
+        <EmptyState icon={Plug} title="No deliveries yet." />
       ) : (
         <Table>
           <TableHeader>
