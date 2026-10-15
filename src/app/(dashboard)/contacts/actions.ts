@@ -42,41 +42,51 @@ export type FormState = { error?: string; ok?: boolean }
  */
 const BULK_MAX = 100
 
-/**
- * One action for all three bulk operations: they share the selected ids and a single
- * `useActionState` in the toolbar, and differ only in which verb the clicked button submits.
- */
-export async function bulkContactsAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const { org } = await requireOrg()
+/** The ticked rows, de-duplicated. `null` means the form posted a selection worth refusing. */
+function selectedIds(formData: FormData): string[] | null {
   const ids = [...new Set(formData.getAll('ids').map(String).filter(Boolean))]
-  if (ids.length === 0) return { error: 'Select at least one contact.' }
-  if (ids.length > BULK_MAX) return { error: `Select at most ${BULK_MAX} contacts at a time.` }
+  return ids.length === 0 || ids.length > BULK_MAX ? null : ids
+}
 
-  const intent = String(formData.get('intent') ?? '')
-  let touched: number
-  switch (intent) {
-    case 'tag': {
-      try {
-        touched = await tagContacts(org.id, ids, String(formData.get('tag') ?? ''))
-      } catch (err) {
-        if (!(err instanceof TagError)) throw err
-        return { error: err.message }
-      }
-      break
-    }
-    case 'unsubscribe':
-      touched = await unsubscribeContacts(org.id, ids)
-      break
-    case 'delete':
-      touched = await deleteContacts(org.id, ids)
-      break
-    default:
-      return { error: 'Choose what to do with the selected contacts.' }
+const refused = (): FormState => ({ error: `Select between one and ${BULK_MAX} contacts.` })
+
+export async function tagContactsAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { org } = await requireOrg()
+  const ids = selectedIds(formData)
+  if (!ids) return refused()
+  let tagged: number
+  try {
+    tagged = await tagContacts(org.id, ids, String(formData.get('tag') ?? ''))
+  } catch (err) {
+    if (!(err instanceof TagError)) throw err
+    return { error: err.message }
   }
-
   revalidatePath('/contacts')
   for (const id of ids) revalidatePath(`/contacts/${id}`)
-  if (touched === 0) return { error: 'Those contacts could not be found.' }
+  // Contacts already at the tag ceiling are skipped rather than failing the whole batch.
+  if (tagged === 0) return { error: 'No contacts could take that tag.' }
+  return { ok: true }
+}
+
+export async function unsubscribeContactsAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { org } = await requireOrg()
+  const ids = selectedIds(formData)
+  if (!ids) return refused()
+  const unsubscribed = await unsubscribeContacts(org.id, ids)
+  revalidatePath('/contacts')
+  for (const id of ids) revalidatePath(`/contacts/${id}`)
+  if (unsubscribed === 0) return { error: 'Those contacts could not be found.' }
+  return { ok: true }
+}
+
+export async function deleteContactsAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { org } = await requireOrg()
+  const ids = selectedIds(formData)
+  if (!ids) return refused()
+  const removed = await deleteContacts(org.id, ids)
+  // Only the list: the detail pages of deleted contacts have nothing left to revalidate.
+  revalidatePath('/contacts')
+  if (removed === 0) return { error: 'Those contacts could not be found.' }
   return { ok: true }
 }
 

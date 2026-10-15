@@ -9,8 +9,9 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { listCampaignPage } from '@/lib/campaigns/campaigns'
 import { EMPTY_STATS, getCampaignStats, percent } from '@/lib/campaigns/stats'
+import { SelectAllRows, SelectionProvider, SelectRow } from '@/components/selection'
 import { CampaignActions, type RowActions } from './campaign-actions'
-import { BulkMoveToolbar, CampaignSelection, SelectAllCampaigns, SelectCampaign } from './campaign-selection'
+import { BulkMoveToolbar } from './campaign-selection'
 import { archivedOf, campaignsHref, folderIdOf, queryRecord, stateOf, type CampaignQuery } from './query'
 
 /** Keep in sync with loading.tsx. */
@@ -74,12 +75,12 @@ export async function CampaignList({
 
   return (
     <>
-      <CampaignSelection>
+      <SelectionProvider rows={page.items.map((c) => c.id)}>
         <BulkMoveToolbar folders={folders} />
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-8"><SelectAllCampaigns ids={page.items.map((c) => c.id)} /></TableHead>
+              <TableHead className="w-8"><SelectAllRows label="campaign" /></TableHead>
               <TableHead>Name</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Audience</TableHead>
@@ -92,7 +93,7 @@ export async function CampaignList({
               const s = stats.get(c.id) ?? EMPTY_STATS
               return (
                 <TableRow key={c.id}>
-                  <TableCell><SelectCampaign id={c.id} label={c.name} /></TableCell>
+                  <TableCell><SelectRow id={c.id} label={c.name} /></TableCell>
                   <TableCell className="max-w-xs whitespace-normal">
                     <Link href={`/campaigns/${c.id}`} title={c.subject} className="font-semibold hover:underline">{c.name}</Link>
                     <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground"><Mail className="size-3.5" />Regular email</p>
@@ -117,7 +118,7 @@ export async function CampaignList({
             })}
           </TableBody>
         </Table>
-      </CampaignSelection>
+      </SelectionProvider>
       <ListPagination page={page} hrefFor={(p) => campaignsHref(query, { page: p })} action="/campaigns" fields={queryRecord(query)} />
     </>
   )
