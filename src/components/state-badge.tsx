@@ -7,6 +7,7 @@ const TONES: Record<string, string> = {
   delivered: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
   active: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
   subscribed: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
+  published: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
   done: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
   sent: 'bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200',
   queued: 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-200',
