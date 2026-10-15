@@ -3,7 +3,6 @@
 import { ChevronLeft, Copy, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ALIGNS, HEADING_LEVELS, SOCIAL_LABELS, SOCIAL_PLATFORMS, type Align, type BlockLayout, type DesignBlock, type SocialPlatform } from '@/lib/campaigns/design'
@@ -23,13 +22,18 @@ function CanvasHint() {
   )
 }
 
+/**
+ * The label wraps its control rather than sitting beside it: the children are inputs, textareas,
+ * selects and button groups, so there is no single id to point `htmlFor` at, and without the
+ * association a screen reader announces every inspector field as unlabelled.
+ */
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-1">
-      <Label className="text-xs text-muted-foreground">{label}</Label>
+    <label className="block space-y-1">
+      <span className="block text-xs text-muted-foreground">{label}</span>
       {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
+      {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+    </label>
   )
 }
 
