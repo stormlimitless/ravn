@@ -19,7 +19,7 @@ export const ContactInputSchema = z.object({
   attributes: AttributesSchema.optional(),
   tags: z.array(z.string().min(1).max(64)).max(50).optional(),
   lists: z.array(z.string().min(1).max(100)).max(20).optional(),
-  source: z.enum(['import', 'api', 'manual']).optional(),
+  source: z.enum(['import', 'api', 'manual', 'form']).optional(),
 })
 
 export type ContactInput = z.infer<typeof ContactInputSchema>
