@@ -46,7 +46,7 @@ test('a malformed document degrades field by field instead of throwing', () => {
     version: DESIGN_VERSION,
     styles: { email: 'not an object', text: { p: { size: 'huge', color: 'red' } }, button: { radius: 9999 } },
     blocks: [
-      { id: 'a', type: 'heading', text: 'Kept', level: 99 },
+      { id: 'a', type: 'heading', html: '', text: 'Kept', level: 99 },
       { id: 'b', type: 'wormhole', text: 'dropped' },
       'not a block',
       null,
@@ -62,7 +62,7 @@ test('a malformed document degrades field by field instead of throwing', () => {
 })
 
 test('blocks missing an id are given one rather than colliding on empty string', () => {
-  const parsed = CampaignDesignSchema.parse({ version: DESIGN_VERSION, styles: {}, blocks: [{ type: 'paragraph', text: 'one' }, { type: 'paragraph', text: 'two' }] })
+  const parsed = CampaignDesignSchema.parse({ version: DESIGN_VERSION, styles: {}, blocks: [{ type: 'paragraph', html: '', text: 'one' }, { type: 'paragraph', html: '', text: 'two' }] })
   const [a, b] = parsed.blocks
   expect(a.id).not.toBe('')
   expect(a.id).not.toBe(b.id)
@@ -83,7 +83,7 @@ test('legacy blocks stored in the html marker migrate into a design document', (
   expect(migrated.version).toBe(DESIGN_VERSION)
   expect(migrated.blocks.map((b) => b.type)).toEqual(['heading', 'paragraph', 'image', 'button', 'divider', 'spacer'])
   expect(migrated.blocks.map((b) => b.id)).toEqual(['l1', 'l2', 'l3', 'l4', 'l5', 'l6'])
-  expect(migrated.blocks[0]).toMatchObject({ type: 'heading', text: 'Autumn news', level: 1 })
+  expect(migrated.blocks[0]).toMatchObject({ type: 'heading', html: '', text: 'Autumn news', level: 1 })
   expect(migrated.blocks[5]).toMatchObject({ type: 'spacer', height: 40 })
   // The migrated document still carries every word the old one rendered.
   const html = renderDesign(migrated)
@@ -131,8 +131,8 @@ test('every block type renders inside the shared 600px table shell with no flex,
 
 test('text blocks render as real heading and paragraph tags carrying the style values', () => {
   const doc = design([
-    { id: 'h', type: 'heading', text: 'Title', level: 3, align: 'center', color: '#112233' },
-    { id: 'p', type: 'paragraph', text: 'Line one\nLine two', align: null, color: null },
+    { id: 'h', type: 'heading', html: '', text: 'Title', level: 3, align: 'center', color: '#112233' },
+    { id: 'p', type: 'paragraph', html: '', text: 'Line one\nLine two', align: null, color: null },
   ])
   const html = renderDesign(doc)
   expect(html).toMatch(/<h3 style="[^"]*text-align:center/)
@@ -184,8 +184,8 @@ test('equal columns render through the ghost-table pattern Outlook needs', () =>
       ratio: 'equal',
       gap: 24,
       columns: [
-        { blocks: [{ id: 'a', type: 'paragraph', text: 'Left', align: null, color: null }] },
-        { blocks: [{ id: 'b', type: 'paragraph', text: 'Right', align: null, color: null }] },
+        { blocks: [{ id: 'a', type: 'paragraph', html: '', text: 'Left', align: null, color: null }] },
+        { blocks: [{ id: 'b', type: 'paragraph', html: '', text: 'Right', align: null, color: null }] },
       ],
     },
   ])
@@ -225,7 +225,7 @@ test('a hostile colour never reaches a style attribute', () => {
       divider: { color: 'rgb(255,0,0)' },
       link: { color: '#0000ff' },
     },
-    blocks: [{ id: 'h', type: 'heading', text: 'Hi', level: 1 }, { id: 'd', type: 'divider' }, { id: 'b', type: 'button', label: 'Go', href: 'https://ok.test' }],
+    blocks: [{ id: 'h', type: 'heading', html: '', text: 'Hi', level: 1 }, { id: 'd', type: 'divider' }, { id: 'b', type: 'button', label: 'Go', href: 'https://ok.test' }],
   })
   const html = renderDesign(doc)
   expect(html).not.toMatch(/<script/i)
@@ -243,7 +243,7 @@ test('a hostile font family is reduced to a quoted name plus our own fallbacks',
   const doc = CampaignDesignSchema.parse({
     version: DESIGN_VERSION,
     styles: { text: { p: { font: "Comic'; } body { background: url(javascript:alert(1)) } p {" } } },
-    blocks: [{ id: 'p', type: 'paragraph', text: 'Hi' }],
+    blocks: [{ id: 'p', type: 'paragraph', html: '', text: 'Hi' }],
   })
   expect(doc.styles.text.p.font).toBe('Comic body background urljavascriptalert1 p')
   const html = renderDesign(doc)
@@ -289,7 +289,7 @@ test('a javascript href on a button never reaches the rendered email', () => {
 })
 
 test('text content is escaped, so a block value cannot open a tag', () => {
-  const html = renderDesign(design([{ id: 'p', type: 'paragraph', text: '</p><script>alert(1)</script>', align: null, color: null }]))
+  const html = renderDesign(design([{ id: 'p', type: 'paragraph', html: '', text: '</p><script>alert(1)</script>', align: null, color: null }]))
   expect(html).not.toMatch(/<script/i)
   expect(html).toContain('&lt;script&gt;')
 })
@@ -304,9 +304,32 @@ test('alt text and titles are attribute-escaped', () => {
 
 test('designHasContent ignores scaffolding but notices anything a recipient would see', () => {
   expect(designHasContent(blankDesign([blankBlock('spacer')]))).toBe(false)
-  expect(designHasContent(blankDesign([{ id: 'p', type: 'paragraph', text: '  ', align: null, color: null }]))).toBe(false)
+  expect(designHasContent(blankDesign([{ id: 'p', type: 'paragraph', html: '', text: '  ', align: null, color: null }]))).toBe(false)
   expect(designHasContent(blankDesign([blankBlock('divider')]))).toBe(true)
   expect(designHasContent(blankDesign([blankBlock('heading')]))).toBe(true)
   expect(designHasContent(blankDesign([layoutBlock(2)]))).toBe(false)
   expect(designHasContent(blankDesign([prebuiltLayout('text-text')]))).toBe(true)
+})
+
+test('rich text renders as markup, and plain text is still escaped', () => {
+  const doc = design([
+    { id: 'a', type: 'paragraph', html: '<b>bold</b> <a href="https://x.test">link</a>', text: 'bold link', align: null, color: null },
+    { id: 'b', type: 'paragraph', html: '', text: 'plain <not a tag>', align: null, color: null },
+  ])
+  const html = renderDesign(doc)
+  expect(html).toContain('<b>bold</b> <a href="https://x.test">link</a>')
+  expect(html).toContain('plain &lt;not a tag&gt;')
+})
+
+// The document is attacker-controlled input: it arrives as JSON from the browser and is re-rendered
+// into an email, so the sanitizer has to run at parse time rather than being trusted on the way in.
+test('a stored document cannot smuggle markup through the rich-text field', () => {
+  const parsed = parseCampaignDesign({
+    version: 1,
+    blocks: [{ id: 'a', type: 'paragraph', text: '', html: '<script>alert(1)</script><a href="javascript:alert(1)">x</a><b>keep</b>' }],
+  })
+  const block = parsed?.blocks[0]
+  expect(block && 'html' in block ? block.html : null).toBe('alert(1)x<b>keep</b>')
+  expect(renderDesign(parsed!)).not.toContain('<script')
+  expect(renderDesign(parsed!)).not.toContain('javascript:')
 })

@@ -5,7 +5,7 @@ import { designChecks } from '@/app/(dashboard)/campaigns/editor/checks'
 import { blankDesign } from '@/lib/campaigns/design'
 
 function para(id: string, text = id): ColumnLeaf {
-  return { id, type: 'paragraph', text, align: null, color: null }
+  return { id, type: 'paragraph', text, html: '', align: null, color: null }
 }
 
 function columns(id: string, cells: ColumnLeaf[][]): DesignBlock {
@@ -116,7 +116,7 @@ test('the optimize checks report the problems a design actually has', () => {
   expect(found).toContain('plaintext')
 
   const clean = blankDesign([
-    { id: 'h', type: 'heading', text: 'Hello', level: 1, align: null, color: null },
+    { id: 'h', type: 'heading', text: 'Hello', html: '', level: 1, align: null, color: null },
     { id: 'i', type: 'image', assetId: null, src: 'https://x.test/a.png', alt: 'A photo', href: '', width: 600, height: 0, align: null, radius: 0 },
   ])
   expect(designChecks(clean, 'Hello')).toEqual([])

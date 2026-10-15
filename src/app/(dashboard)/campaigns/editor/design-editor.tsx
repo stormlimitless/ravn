@@ -52,6 +52,7 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
   const [panel, setPanel] = useState<PanelId>('add')
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [drag, setDrag] = useState<DragPayload | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -84,6 +85,9 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
   const handlers = {
     stacked: device === 'mobile',
     selectedId,
+    editingId,
+    onEditing: setEditingId,
+    onText: (id: string, html: string) => editor.setBlocks(updateBlock(design.blocks, id, { html } as Partial<DesignBlock>)),
     drag,
     dropTarget,
     onSelect: setSelectedId,

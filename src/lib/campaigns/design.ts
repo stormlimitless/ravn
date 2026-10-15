@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { assetUrl, safeHref, safeSrc } from './design-urls'
+import { sanitizeInline } from './rich-text'
 import {
   button as emailButton,
   columns as emailColumns,
@@ -71,36 +73,19 @@ function escapeAttr(s: string): string {
   return escapeHtml(s).replace(/"/g, '&quot;')
 }
 
+/**
+ * What a text block renders as: its sanitized inline markup when the canvas has produced any,
+ * otherwise the escaped plain text that every document written before inline editing carries.
+ */
+function richText(block: { html: string; text: string }): string {
+  return block.html || multiline(block.text)
+}
+
 function multiline(s: string): string {
   return escapeHtml(s).replace(/\r?\n/g, '<br />')
 }
 
-/**
- * Link targets are author input that ends up in an `href`. Anything carrying a scheme has to be one
- * of the four that make sense in an inbox — `javascript:` and `data:` never do. Schemeless values
- * pass through so `{{unsubscribeUrl}}` and other merge tags still work.
- */
-export function safeHref(value: unknown): string {
-  if (typeof value !== 'string') return ''
-  const v = value.trim().slice(0, 2000)
-  if (!v) return ''
-  if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return /^(https?|mailto|tel):/i.test(v) ? v : ''
-  return v
-}
-
-/** Image sources additionally allow inline `data:image/…`, which is what `placeholderImage` returns. */
-export function safeSrc(value: unknown): string {
-  if (typeof value !== 'string') return ''
-  const v = value.trim().slice(0, 100_000)
-  if (!v) return ''
-  if (/^data:image\//i.test(v)) return v
-  if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return /^https?:/i.test(v) ? v : ''
-  return v
-}
-
-export function assetUrl(baseUrl: string, assetId: string): string {
-  return `${baseUrl.replace(/\/+$/, '')}/api/assets/${encodeURIComponent(assetId)}`
-}
+export { assetUrl, safeHref, safeSrc } from './design-urls'
 
 // ---------------------------------------------------------------------------- field helpers
 // Every leaf accepts an optional `unknown` and narrows it, so a hostile, stale or half-written
@@ -257,8 +242,10 @@ function keepValid<T>(schema: z.ZodType<T>) {
   )
 }
 
-const HeadingSchema = z.object({ id: idField, type: z.literal('heading'), text: str(2000, 'Heading'), level: levelField, align: optAlign, color: optColor })
-const ParagraphSchema = z.object({ id: idField, type: z.literal('paragraph'), text: str(20_000, ''), align: optAlign, color: optColor })
+const richField = field(sanitizeInline)
+
+const HeadingSchema = z.object({ id: idField, type: z.literal('heading'), text: str(2000, 'Heading'), html: richField, level: levelField, align: optAlign, color: optColor })
+const ParagraphSchema = z.object({ id: idField, type: z.literal('paragraph'), text: str(20_000, ''), html: richField, align: optAlign, color: optColor })
 const ButtonSchema = z.object({ id: idField, type: z.literal('button'), label: str(200, 'Click here'), href: hrefField, align: optAlign, fullWidth: bool(false) })
 const DividerSchema = z.object({ id: idField, type: z.literal('divider') })
 const SpacerSchema = z.object({ id: idField, type: z.literal('spacer'), height: int(4, 200, 24) })
@@ -331,9 +318,9 @@ export function blankBlock(type: DesignBlockType): DesignBlock {
   const id = newBlockId()
   switch (type) {
     case 'heading':
-      return { id, type, text: 'Heading', level: 2, align: null, color: null }
+      return { id, type, text: 'Heading', html: '', level: 2, align: null, color: null }
     case 'paragraph':
-      return { id, type, text: 'Write something here.', align: null, color: null }
+      return { id, type, text: 'Write something here.', html: '', align: null, color: null }
     case 'button':
       return { id, type, label: 'Click here', href: '', align: null, fullWidth: false }
     case 'divider':
@@ -365,8 +352,8 @@ export function layoutBlock(count: 1 | 2 | 3 | 4, ratio: ColumnRatio = 'equal'):
 
 export function prebuiltLayout(kind: 'image-text' | 'text-text'): DesignBlock {
   const text = (heading: string): ColumnLeaf[] => [
-    { id: newBlockId(), type: 'heading', text: heading, level: 3, align: null, color: null },
-    { id: newBlockId(), type: 'paragraph', text: 'Write something here.', align: null, color: null },
+    { id: newBlockId(), type: 'heading', text: heading, html: '', level: 3, align: null, color: null },
+    { id: newBlockId(), type: 'paragraph', text: 'Write something here.', html: '', align: null, color: null },
   ]
   if (kind === 'text-text') return { id: newBlockId(), type: 'columns', ratio: 'equal', gap: 24, columns: [{ blocks: text('First') }, { blocks: text('Second') }] }
   return {
@@ -398,9 +385,9 @@ export function designFromLegacyBlocks(blocks: Block[]): CampaignDesign {
       const id = block.id || newBlockId()
       switch (block.type) {
         case 'heading':
-          return { id, type: 'heading', text: block.text ?? '', level: ([1, 2, 3].includes(block.level) ? block.level : 2) as HeadingLevel, align: null, color: null }
+          return { id, type: 'heading', text: block.text ?? '', html: '', level: ([1, 2, 3].includes(block.level) ? block.level : 2) as HeadingLevel, align: null, color: null }
         case 'paragraph':
-          return { id, type: 'paragraph', text: block.text ?? '', align: null, color: null }
+          return { id, type: 'paragraph', text: block.text ?? '', html: '', align: null, color: null }
         case 'image':
           return { id, type: 'image', assetId: null, src: safeSrc(block.src), alt: block.alt ?? '', href: safeHref(block.href), width: CONTAINER, height: 0, align: null, radius: 0 }
         case 'button':
@@ -502,10 +489,10 @@ function blockFragment(block: ColumnLeaf, ctx: Ctx): string {
     case 'heading': {
       const role = `h${block.level}` as TextRole
       const style = inlineText(t, s.text[role], block, 14)
-      return `<h${block.level} style="${style}">${multiline(block.text)}</h${block.level}>`
+      return `<h${block.level} style="${style}">${richText(block)}</h${block.level}>`
     }
     case 'paragraph':
-      return `<p style="${inlineText(t, s.text.p, block, 16)}">${multiline(block.text)}</p>`
+      return `<p style="${inlineText(t, s.text.p, block, 16)}">${richText(block)}</p>`
     case 'button':
       return emailButton(t, escapeHtml(block.label), escapeAttr(block.href), { align: block.align ?? s.button.align, full: block.fullWidth || s.button.fullWidth })
     case 'image': {
