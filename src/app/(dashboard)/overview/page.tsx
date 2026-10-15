@@ -1,8 +1,11 @@
 import Link from 'next/link'
+import { BarChart3 } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
+import { EmptyState } from '@/components/empty-state'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { requireOrg } from '@/lib/auth/current-user'
 import { getOverviewStats, type Counts } from '@/lib/stats'
+import { SentChart } from './sent-chart'
 
 function Stat({ label, value, sub }: { label: string; value: number | string; sub?: string }) {
   return (
@@ -31,8 +34,8 @@ function StatRow({ counts, label }: { counts: Counts; label: string }) {
 export default async function OverviewPage() {
   const { org } = await requireOrg()
   const stats = await getOverviewStats(org.id)
-  const max = Math.max(1, ...stats.perDay.map((d) => d.sent))
   const setupDone = stats.setup.awsConnected && stats.setup.identityVerified && stats.setup.eventsConfirmed
+  const hasSent = stats.perDay.some((d) => d.sent > 0)
   return (
     <>
       <PageHeader title="Overview" />
@@ -51,14 +54,7 @@ export default async function OverviewPage() {
         <StatRow counts={stats.last30} label="Last 30 days" />
         <div>
           <h2 className="text-sm font-medium text-muted-foreground mb-2">Sent per day, last 14 days</h2>
-          <div className="flex items-end gap-1 h-32 rounded border p-3">
-            {stats.perDay.map((d) => (
-              <div key={d.day} title={`${d.day}: ${d.sent} sent, ${d.bounced} bounced, ${d.complained} complaints`} className="flex-1 flex flex-col justify-end gap-px">
-                <div className="bg-rose-400 rounded-t-sm" style={{ height: `${((d.bounced + d.complained) / max) * 100}%` }} />
-                <div className="bg-sky-500 rounded-sm" style={{ height: `${((d.sent - d.bounced - d.complained) / max) * 100}%` }} />
-              </div>
-            ))}
-          </div>
+          {hasSent ? <SentChart data={stats.perDay} /> : <EmptyState icon={BarChart3} title="No messages sent in the last 14 days." />}
         </div>
       </div>
     </>

@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
+import { JsonDetails } from '@/components/json-details'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -161,7 +162,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
                             <TableCell><code className="text-xs">{e.name}</code></TableCell>
                             <TableCell className="text-xs">{e.occurredAt.toLocaleString()}</TableCell>
                             <TableCell className="text-xs">
-                              <details className="group"><summary className="cursor-pointer text-muted-foreground marker:content-none before:content-['show_'] group-open:before:content-['hide_']">details</summary><pre className="mt-1 whitespace-pre-wrap rounded bg-muted p-2 font-mono">{JSON.stringify(e.properties, null, 2)}</pre></details>
+                              <JsonDetails value={e.properties} />
                             </TableCell>
                           </TableRow>
                         ))}

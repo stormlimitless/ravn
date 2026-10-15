@@ -1,11 +1,26 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
+import { AlertTriangle, Ban, Clock, Eye, Flag, MousePointerClick, Send, type LucideIcon } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { prisma } from '@/lib/db/prisma'
 import { requireOrg } from '@/lib/auth/current-user'
+
+const TIMELINE_ICONS: Record<string, LucideIcon> = {
+  Queued: Clock,
+  'Sent to SES': Send,
+  delivery: Send,
+  bounce: AlertTriangle,
+  complaint: Flag,
+  reject: Ban,
+  open: Eye,
+  click: MousePointerClick,
+  renderingFailure: AlertTriangle,
+  unsubscribe: Ban,
+  Failed: AlertTriangle,
+}
 
 export default async function MessagePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -50,14 +65,23 @@ export default async function MessagePage({ params }: { params: Promise<{ id: st
         <Card>
           <CardHeader><CardTitle className="text-base">Timeline</CardTitle></CardHeader>
           <CardContent>
-            <ol className="space-y-3 text-sm">
-              {timeline.map((t, i) => (
-                <li key={i} className="border-l-2 pl-3">
-                  <div className="font-medium capitalize">{t.label}</div>
-                  <div className="text-xs text-muted-foreground">{t.at.toLocaleString()}</div>
-                  {'detail' in t && t.detail && <div className="text-xs break-all">{t.detail}</div>}
-                </li>
-              ))}
+            <ol className="text-sm">
+              {timeline.map((t, i) => {
+                const Icon = TIMELINE_ICONS[t.label] ?? Clock
+                return (
+                  <li key={i} className="flex gap-3">
+                    <div className="flex flex-col items-center">
+                      <div className="flex size-6 shrink-0 items-center justify-center rounded-full border bg-muted"><Icon className="size-3.5" /></div>
+                      {i < timeline.length - 1 && <div className="my-1 w-px flex-1 bg-border" />}
+                    </div>
+                    <div className="pb-4">
+                      <div className="font-medium capitalize">{t.label}</div>
+                      <div className="text-xs text-muted-foreground">{t.at.toLocaleString()}</div>
+                      {'detail' in t && t.detail && <div className="text-xs break-all">{t.detail}</div>}
+                    </div>
+                  </li>
+                )
+              })}
             </ol>
           </CardContent>
         </Card>

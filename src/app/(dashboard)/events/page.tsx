@@ -2,16 +2,12 @@ import Link from 'next/link'
 import { Activity } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { EmptyState } from '@/components/empty-state'
+import { JsonDetails } from '@/components/json-details'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
 import { listEvents } from '@/lib/events/events'
-
-function preview(properties: unknown): string {
-  const text = JSON.stringify(properties)
-  return text.length > 80 ? `${text.slice(0, 77)}...` : text
-}
 
 export default async function EventsPage({ searchParams }: { searchParams: Promise<{ name?: string; email?: string; cursor?: string }> }) {
   const { org } = await requireOrg()
@@ -38,7 +34,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                 <TableCell><code className="text-xs">{e.name}</code></TableCell>
                 <TableCell><Link className="underline" href={`/contacts/${e.contactId}`}>{e.contact.email}</Link></TableCell>
                 <TableCell className="text-xs">{e.occurredAt.toLocaleString()}</TableCell>
-                <TableCell className="text-xs font-mono text-muted-foreground">{preview(e.properties)}</TableCell>
+                <TableCell className="text-xs"><JsonDetails value={e.properties} /></TableCell>
               </TableRow>
             ))}
           </TableBody>
