@@ -3,7 +3,7 @@
 import { Fragment, type CSSProperties, type DragEvent } from 'react'
 import { ArrowDown, ArrowUp, Copy, GripVertical, Play, Trash2 } from 'lucide-react'
 import { placeholderImage } from '@/lib/email/catalog/blocks'
-import { SOCIAL_LABELS, type Align, type CampaignDesign, type ColumnLeaf, type DesignBlock, type DesignStyles, type TextRole, type TextStyle } from '@/lib/campaigns/design'
+import { SOCIAL_LABELS, type Align, type CampaignDesign, type ColumnLeaf, type DesignBlock, type DesignStyles, type MobileTextStyle, type TextRole, type TextStyle } from '@/lib/campaigns/design'
 import { canDrop, type DropTarget } from './block-ops'
 import { RichTextBlock } from './rich-text-block'
 import { TextToolbar } from './text-toolbar'
@@ -43,13 +43,15 @@ function fontOf(name: string | null): string {
   return name ? `'${name}', ${FALLBACK_FONT}` : FALLBACK_FONT
 }
 
-function textCss(s: TextStyle, override: { align: Align | null; color: string | null }): CSSProperties {
+function textCss(s: TextStyle, override: { align: Align | null; color: string | null }, mobile?: MobileTextStyle): CSSProperties {
+  const size = mobile?.size ?? s.size
+  const lineHeight = mobile?.lineHeight ?? s.lineHeight
   return {
     margin: 0,
     whiteSpace: 'pre-wrap',
     fontFamily: fontOf(s.font),
-    fontSize: s.size,
-    lineHeight: `${Math.round(s.size * s.lineHeight)}px`,
+    fontSize: size,
+    lineHeight: `${Math.round(size * lineHeight)}px`,
     letterSpacing: s.letterSpacing,
     color: override.color ?? s.color,
     textAlign: override.align ?? s.align,
@@ -153,7 +155,7 @@ function LeafPreview({ block, styles, h }: { block: ColumnLeaf; styles: DesignSt
           html={block.html}
           text={block.text}
           placeholder="Heading"
-          style={textCss(styles.text[role], block)}
+          style={textCss(styles.text[role], block, h.stacked ? styles.mobile[role] : undefined)}
           onChange={(html) => h.onText(block.id, html)}
           onEditing={(editing) => h.onEditing(editing ? block.id : null)}
         />
@@ -166,7 +168,7 @@ function LeafPreview({ block, styles, h }: { block: ColumnLeaf; styles: DesignSt
           html={block.html}
           text={block.text}
           placeholder="Write something here."
-          style={textCss(styles.text.p, block)}
+          style={textCss(styles.text.p, block, h.stacked ? styles.mobile.p : undefined)}
           onChange={(html) => h.onText(block.id, html)}
           onEditing={(editing) => h.onEditing(editing ? block.id : null)}
         />

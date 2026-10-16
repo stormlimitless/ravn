@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ALIGNS, TEXT_ROLES, type Align, type DesignStyles, type TextRole, type TextStyle } from '@/lib/campaigns/design'
+import { ALIGNS, TEXT_ROLES, type Align, type DesignStyles, type MobileTextStyle, type TextRole, type TextStyle } from '@/lib/campaigns/design'
 
 const ROLE_LABELS: Record<TextRole, string> = { p: 'P', h1: 'H1', h2: 'H2', h3: 'H3', h4: 'H4' }
 const ALIGN_ICONS = { left: AlignLeft, center: AlignCenter, right: AlignRight } as const
@@ -124,6 +124,8 @@ export function StylesPanel({ styles, brandColors, brandFonts, onChange }: Props
   const swatches = [...new Set(brandColors)].slice(0, 12)
   const fonts = [...new Set([...brandFonts, ...FONT_CHOICES])]
   const patchText = (role: TextRole, patch: Partial<TextStyle>) => onChange({ ...styles, text: { ...styles.text, [role]: { ...styles.text[role], ...patch } } })
+  const setMobile = (role: TextRole, patch: Partial<MobileTextStyle>) =>
+    onChange({ ...styles, mobile: { ...styles.mobile, [role]: { ...styles.mobile[role], ...patch } } })
 
   return (
     <Tabs defaultValue="desktop">
@@ -178,17 +180,38 @@ export function StylesPanel({ styles, brandColors, brandFonts, onChange }: Props
       </TabsContent>
 
       <TabsContent value="mobile" className="space-y-3 pt-3">
-        <div className="rounded-lg border p-3 text-sm">
-          <p className="font-medium">Mobile inherits the desktop styles</p>
-          <p className="mt-1 text-muted-foreground">Email allows one stylesheet, and the shared email layout spends it on the responsive rules below. Separate mobile type and colour would need per-element media queries that most inboxes strip.</p>
-        </div>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-          <li>Below 620px the 600px container becomes full width.</li>
-          <li>Columns stop sitting side by side and stack in document order.</li>
-          <li>The gap between columns collapses to nothing.</li>
-          <li>Image-beside-text layouts stack image first, then the copy.</li>
+        <p className="text-sm text-muted-foreground">
+          Type sizes a phone should use instead. Leave a field empty to keep the desktop value.
+        </p>
+        {TEXT_ROLES.map((role) => (
+          <Row key={role} label={ROLE_LABELS[role]}>
+            <Input
+              type="number"
+              min={8}
+              max={96}
+              placeholder={String(styles.text[role].size)}
+              aria-label={`${ROLE_LABELS[role]} mobile size`}
+              value={styles.mobile[role].size ?? ''}
+              onChange={(e) => setMobile(role, { size: e.target.value === '' ? null : Number(e.target.value) })}
+              className="h-7 w-20"
+            />
+            <Input
+              type="number"
+              min={1}
+              max={3}
+              step={0.1}
+              placeholder={String(styles.text[role].lineHeight)}
+              aria-label={`${ROLE_LABELS[role]} mobile line height`}
+              value={styles.mobile[role].lineHeight ?? ''}
+              onChange={(e) => setMobile(role, { lineHeight: e.target.value === '' ? null : Number(e.target.value) })}
+              className="h-7 w-20"
+            />
+          </Row>
+        ))}
+        <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+          <li>Below 620px the container becomes full width and columns stack in document order.</li>
+          <li>Overrides ship as one media query; a client that strips it keeps the desktop sizes.</li>
         </ul>
-        <p className="text-xs text-muted-foreground">Switch the canvas to Mobile to see it.</p>
       </TabsContent>
     </Tabs>
   )

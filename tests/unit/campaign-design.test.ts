@@ -135,7 +135,7 @@ test('text blocks render as real heading and paragraph tags carrying the style v
     { id: 'p', type: 'paragraph', html: '', text: 'Line one\nLine two', align: null, color: null },
   ])
   const html = renderDesign(doc)
-  expect(html).toMatch(/<h3 style="[^"]*text-align:center/)
+  expect(html).toMatch(/<h3 class="t-h3" style="[^"]*text-align:center/)
   expect(html).toContain('color:#112233')
   expect(html).toContain('Line one<br />Line two')
 })
@@ -383,7 +383,28 @@ test('control characters cannot smuggle a scheme into any href or src', () => {
 
 test('copy carrying a list is wrapped in a div, since a list closes a paragraph', () => {
   const withList = renderDesign(design([{ id: 'p1', type: 'paragraph', text: '', html: '<ul><li>a</li><li>b</li></ul>', align: null, color: null }]))
-  expect(withList).toMatch(/<div style="[^"]*"><ul><li>a<\/li><li>b<\/li><\/ul><\/div>/)
+  expect(withList).toMatch(/<div class="t-p" style="[^"]*"><ul><li>a<\/li><li>b<\/li><\/ul><\/div>/)
   const plain = renderDesign(design([{ id: 'p2', type: 'paragraph', text: '', html: '<b>just copy</b>', align: null, color: null }]))
-  expect(plain).toMatch(/<p style="[^"]*"><b>just copy<\/b><\/p>/)
+  expect(plain).toMatch(/<p class="t-p" style="[^"]*"><b>just copy<\/b><\/p>/)
+})
+
+test('mobile overrides ship as an important media query, and nothing when unset', () => {
+  const plain = renderDesign(design([blankBlock('paragraph')]))
+  expect(plain).not.toContain('max-width:620px){.t-')
+
+  const doc = design([blankBlock('paragraph')])
+  doc.styles = { ...doc.styles, mobile: { ...doc.styles.mobile, p: { size: 14, lineHeight: 1.4 } } }
+  const html = renderDesign(doc)
+  // Inline styles beat a plain rule, so the override has to be !important to take effect.
+  expect(html).toContain('.t-p{font-size:14px!important;line-height:20px!important}')
+  expect(html).toMatch(/@media only screen and \(max-width:620px\)\{\.t-p\{/)
+  // The desktop value is untouched.
+  expect(html).toMatch(/<p class="t-p" style="[^"]*font-size:16px/)
+})
+
+test('a mobile override inherits the desktop line height when only the size is set', () => {
+  const doc = design([blankBlock('heading')])
+  doc.styles = { ...doc.styles, mobile: { ...doc.styles.mobile, h2: { size: 20, lineHeight: null } } }
+  const html = renderDesign(doc)
+  expect(html).toContain(`.t-h2{font-size:20px!important;line-height:${Math.round(20 * doc.styles.text.h2.lineHeight)}px!important}`)
 })
