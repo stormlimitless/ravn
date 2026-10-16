@@ -22,7 +22,7 @@ import {
 import { BRAND_HINTS, loadBrandTheme } from '@/lib/email/catalog/brand-kit'
 import { listRecentlySentTemplates, pageSaved, type SavedTemplate } from '@/lib/email/catalog/saved'
 import { listTemplates } from '@/lib/email/templates'
-import { HrefSelect, type HrefOption } from '../href-select'
+import { FilterSelect, type FilterOption } from '@/components/filter-select'
 import { previewHtml } from '../preview'
 import { TemplateThumbnail } from '../template-thumbnail'
 import { pickerHref, pickerIsFiltered, railCategory, PICKER_KEYS, RAIL_VIEWS, type PickerQuery, type Rail } from '../query'
@@ -103,9 +103,9 @@ export async function CatalogPicker({ orgId, query }: { orgId: string; query: Pi
   const count = catalogItems.length + savedItems.length
 
   const perCategory = countByCategory()
-  const formatOptions: HrefOption[] = [{ value: '', label: 'All', href: pickerHref(query, { format: '' }) }, ...CATALOG_FORMATS_IN_USE.map((f) => ({ value: f, label: FORMAT_LABELS[f], href: pickerHref(query, { format: f }) }))]
-  const typeOptions: HrefOption[] = [{ value: '', label: 'All', href: pickerHref(query, { type: '' }) }, ...CATALOG_TYPES_IN_USE.map((v) => ({ value: v, label: TEMPLATE_TYPE_LABELS[v], href: pickerHref(query, { type: v }) }))]
-  const sortOptions: HrefOption[] = CATALOG_SORTS.map((s) => ({ value: s, label: SORT_LABELS[s], href: pickerHref(query, { sort: s }) }))
+  const formatOptions: FilterOption[] = [{ value: '', label: 'All', href: pickerHref(query, { format: '' }) }, ...CATALOG_FORMATS_IN_USE.map((f) => ({ value: f, label: FORMAT_LABELS[f], href: pickerHref(query, { format: f }) }))]
+  const typeOptions: FilterOption[] = [{ value: '', label: 'All', href: pickerHref(query, { type: '' }) }, ...CATALOG_TYPES_IN_USE.map((v) => ({ value: v, label: TEMPLATE_TYPE_LABELS[v], href: pickerHref(query, { type: v }) }))]
+  const sortOptions: FilterOption[] = CATALOG_SORTS.map((s) => ({ value: s, label: SORT_LABELS[s], href: pickerHref(query, { sort: s }) }))
 
   const rails: Array<{ rail: Rail; label: string; count: number }> = [
     { rail: 'all', label: RAIL_VIEW_LABELS.all, count: CATALOG.length },
@@ -135,15 +135,15 @@ export async function CatalogPicker({ orgId, query }: { orgId: string; query: Pi
 
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">Format</span>
-          <HrefSelect value={query.format} options={formatOptions} placeholder="All" label="Filter by format" className="rounded-full px-3" />
+          <FilterSelect value={query.format} options={formatOptions} placeholder="All" label="Filter by format" className="rounded-full px-3" />
           <span className="text-xs text-muted-foreground">Template type</span>
-          <HrefSelect value={query.type} options={typeOptions} placeholder="All" label="Filter by template type" className="rounded-full px-3" />
+          <FilterSelect value={query.type} options={typeOptions} placeholder="All" label="Filter by template type" className="rounded-full px-3" />
           {/* Format and template type are the only axes the catalog has, so there is no panel. */}
           <Button variant="outline" size="sm" disabled title="Format and template type are the only filters today.">All filters</Button>
           {pickerIsFiltered(query) && <Link href={pickerHref(query, { rail: 'all', q: '', format: '', type: '', sort: 'recommended' })} className="text-xs underline">Clear all</Link>}
           <span className="text-xs text-muted-foreground tabular-nums">{count} {count === 1 ? 'template' : 'templates'}</span>
           <span className="ml-auto text-xs text-muted-foreground">Sort by:</span>
-          <HrefSelect value={query.sort} options={sortOptions} label="Sort templates" />
+          <FilterSelect value={query.sort} options={sortOptions} label="Sort templates" />
         </div>
 
         <div className="mb-5 flex flex-wrap items-center gap-2">

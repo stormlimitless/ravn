@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { SelectAllRows, SelectionProvider, SelectRow } from '@/components/selection'
 import { QueryFields } from './chrome'
 import { ManageFoldersDialog, RenameAssetDialog } from './dialogs'
-import { HrefSelect, type HrefOption } from './href-select'
+import { FilterSelect, type FilterOption } from '@/components/filter-select'
 import { contentHref, DEFAULT_QUERY, folderIdOf, KIND_LABELS, KINDS, SORT_LABELS, type ContentQuery } from './query'
 import { BulkAssetToolbar } from './selection'
 
@@ -118,17 +118,17 @@ function ViewToggle({ query, disabled }: { query: ContentQuery; disabled?: boole
 }
 
 function options(query: ContentQuery, folders: FolderWithCount[]) {
-  const kind: HrefOption[] = [
+  const kind: FilterOption[] = [
     { value: '', label: 'All files', href: contentHref(query, { kind: '' }) },
     ...KINDS.map((k) => ({ value: k, label: KIND_LABELS[k], href: contentHref(query, { kind: k }) })),
   ]
-  const folder: HrefOption[] = [
+  const folder: FilterOption[] = [
     { value: '', label: 'All folders', href: contentHref(query, { folder: '' }) },
     { value: 'unfiled', label: 'Unfiled', href: contentHref(query, { folder: 'unfiled' }) },
     ...folders.map((f) => ({ value: f.id, label: `${f.name} (${f.assetCount})`, href: contentHref(query, { folder: f.id }) })),
   ]
-  const sort: HrefOption[] = SORTS.map((s) => ({ value: s, label: SORT_LABELS[s], href: contentHref(query, { sort: s }) }))
-  const per: HrefOption[] = PER_PAGE.map((p) => ({ value: String(p), label: String(p), href: contentHref(query, { per: p }) }))
+  const sort: FilterOption[] = SORTS.map((s) => ({ value: s, label: SORT_LABELS[s], href: contentHref(query, { sort: s }) }))
+  const per: FilterOption[] = PER_PAGE.map((p) => ({ value: String(p), label: String(p), href: contentHref(query, { per: p }) }))
   return { kind, folder, sort, per }
 }
 
@@ -137,11 +137,11 @@ export function ToolbarRow({ query, folders, disabled }: { query: ContentQuery; 
   const o = options(query, folders)
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">
-      <HrefSelect value={query.kind} options={o.kind} placeholder="Filter" label="Filter by file type" size="sm" className="rounded-full px-3" disabled={disabled} />
-      <HrefSelect value={query.folder} options={o.folder} placeholder="Folder" label="Filter by folder" size="sm" className="rounded-full px-3" disabled={disabled} />
+      <FilterSelect value={query.kind} options={o.kind} placeholder="Filter" label="Filter by file type" size="sm" className="rounded-full px-3" disabled={disabled} />
+      <FilterSelect value={query.folder} options={o.folder} placeholder="Folder" label="Filter by folder" size="sm" className="rounded-full px-3" disabled={disabled} />
       {!disabled && <ManageFoldersDialog folders={folders.map((f) => ({ id: f.id, name: f.name, assetCount: f.assetCount }))} />}
       <span className="ml-auto text-xs text-muted-foreground">Sort by</span>
-      <HrefSelect value={query.sort} options={o.sort} label="Sort by" size="sm" disabled={disabled} />
+      <FilterSelect value={query.sort} options={o.sort} label="Sort by" size="sm" disabled={disabled} />
       <ViewToggle query={query} disabled={disabled} />
     </div>
   )
@@ -156,12 +156,12 @@ function PageLink({ href, label, icon: Icon, disabled }: { href: string; label: 
   )
 }
 
-function Footer({ query, page, perOptions }: { query: ContentQuery; page: AssetPage; perOptions: HrefOption[] }) {
+function Footer({ query, page, perOptions }: { query: ContentQuery; page: AssetPage; perOptions: FilterOption[] }) {
   const from = page.total === 0 ? 0 : (page.page - 1) * page.perPage + 1
   const to = Math.min(page.total, page.page * page.perPage)
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-3 text-xs text-muted-foreground">
-      <HrefSelect value={String(page.perPage)} options={perOptions} label="Results per page" size="sm" />
+      <FilterSelect value={String(page.perPage)} options={perOptions} label="Results per page" size="sm" />
       <span className="tabular-nums">Showing results {from} - {to} of {page.total}</span>
       <div className="ml-auto flex items-center gap-1">
         <PageLink href={contentHref(query, { page: 1 })} label="First page" icon={ChevronsLeft} disabled={page.page <= 1} />

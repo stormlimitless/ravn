@@ -9,26 +9,37 @@ import { cn } from '@/lib/utils'
 export type FilterOption = { value: string; label: string; href: string }
 
 /**
- * A filter pill that navigates instead of submitting. Options and hrefs are built server-side,
- * which keeps the URL-state helpers — and the prisma-backed sort contract they import — out of
- * the client bundle.
+ * A select that navigates instead of submitting. Options and hrefs are built server-side, which
+ * keeps the URL-state helpers — and the prisma-backed sort contracts they import — out of the
+ * client bundle.
+ *
+ * Two readings of the same control: with `prefix` the trigger reads `Type: All`, the way Mailchimp
+ * labels its list pills; with `placeholder` it reads the chosen option, or the placeholder while
+ * nothing is chosen.
  */
 export function FilterSelect({
-  prefix,
   value,
   options,
+  prefix,
+  placeholder,
+  label,
+  size = 'sm',
   className,
   disabled,
 }: {
-  /** Rendered in the trigger as `Type: All`, the way Mailchimp labels its pills. */
-  prefix: string
   value: string
   options: FilterOption[]
+  prefix?: string
+  placeholder?: string
+  /** Accessible name; defaults to the prefix, which is already a description of the control. */
+  label?: string
+  size?: 'sm' | 'default'
   className?: string
   disabled?: boolean
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
+  const labelOf = (v: string | null) => options.find((o) => o.value === (v ?? ''))?.label
   return (
     <Select
       value={value}
@@ -38,8 +49,10 @@ export function FilterSelect({
         if (hit) start(() => router.push(hit.href))
       }}
     >
-      <SelectTrigger size="sm" aria-label={prefix} className={cn('rounded-full px-3', className)}>
-        <SelectValue>{(v: string | null) => `${prefix}: ${options.find((o) => o.value === (v ?? ''))?.label ?? options[0]?.label ?? ''}`}</SelectValue>
+      <SelectTrigger size={size} aria-label={label ?? prefix} className={cn(prefix && 'rounded-full px-3', className)}>
+        <SelectValue>
+          {(v: string | null) => (prefix ? `${prefix}: ${labelOf(v) ?? options[0]?.label ?? ''}` : (labelOf(v) ?? placeholder ?? ''))}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {options.map((o) => (
