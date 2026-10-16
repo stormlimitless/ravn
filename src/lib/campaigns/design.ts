@@ -145,7 +145,11 @@ export type TextStyle = {
   direction: Direction
 }
 
+/** What a text role overrides on a narrow screen; `null` is "keep the desktop value". */
+export type MobileTextStyle = { size: number | null; lineHeight: number | null }
+
 export type DesignStyles = {
+  mobile: Record<TextRole, MobileTextStyle>
   email: { background: string; contentBackground: string; contentWidth: number }
   text: Record<TextRole, TextStyle>
   link: { color: string; underline: boolean }
@@ -158,6 +162,7 @@ function textDefaults(size: number, bold: boolean, lineHeight: number, textColor
 }
 
 export const DEFAULT_STYLES: DesignStyles = {
+  mobile: Object.fromEntries(TEXT_ROLES.map((role) => [role, { size: null, lineHeight: null }])) as Record<TextRole, MobileTextStyle>,
   email: { background: '#f1efec', contentBackground: '#ffffff', contentWidth: 536 },
   text: {
     p: textDefaults(16, false, 1.6, '#3a3a3a'),
@@ -188,8 +193,28 @@ function textStyleSchema(fallback: TextStyle) {
     .catch(fallback)
 }
 
+/** `null` means "inherit the desktop value", which is what an untouched mobile field holds. */
+const optInt = (min: number, max: number) =>
+  field((v) => {
+    if (v === null || v === undefined || v === '') return null
+    const n = Number(v)
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.trunc(n))) : null
+  })
+
+const optDec = (min: number, max: number) =>
+  field((v) => {
+    if (v === null || v === undefined || v === '') return null
+    const n = Number(v)
+    return Number.isFinite(n) ? Math.round(Math.min(max, Math.max(min, n)) * 100) / 100 : null
+  })
+
+const MobileTextSchema = z.object({ size: optInt(8, 96), lineHeight: optDec(1, 3) }).catch({ size: null, lineHeight: null })
+
 const StylesSchema = z
   .object({
+    mobile: z
+      .object(Object.fromEntries(TEXT_ROLES.map((role) => [role, MobileTextSchema])) as Record<TextRole, typeof MobileTextSchema>)
+      .catch(DEFAULT_STYLES.mobile),
     email: z
       .object({
         background: color(DEFAULT_STYLES.email.background),
@@ -505,14 +530,14 @@ function blockFragment(block: ColumnLeaf, ctx: Ctx): string {
     case 'heading': {
       const role = `h${block.level}` as TextRole
       const style = inlineText(t, s.text[role], block, 14)
-      return `<h${block.level} style="${style}">${richText(block)}</h${block.level}>`
+      return `<h${block.level} class="t-${role}" style="${style}">${richText(block)}</h${block.level}>`
     }
     case 'paragraph': {
       const body = richText(block)
       // A list is block-level: inside a <p> it would close it and lose the paragraph's styling,
       // so copy carrying one is wrapped in a <div> with the same inline style instead.
       const tag = /<(?:ul|ol)\b/i.test(body) ? 'div' : 'p'
-      return `<${tag} style="${inlineText(t, s.text.p, block, 16)}">${body}</${tag}>`
+      return `<${tag} class="t-p" style="${inlineText(t, s.text.p, block, 16)}">${body}</${tag}>`
     }
     case 'button':
       return emailButton(t, escapeHtml(block.label), escapeAttr(block.href), { align: block.align ?? s.button.align, full: block.fullWidth || s.button.fullWidth })
@@ -610,7 +635,29 @@ export function renderDesign(design: CampaignDesign, opts: RenderOptions = {}): 
   const rows = [emailSpacer(24, styles.email.contentBackground), ...design.blocks.map((block) => blockRow(block, ctx)), emailSpacer(24, styles.email.contentBackground)]
   // The title defaults to empty on purpose: email clients ignore it, and `hasContent` reads the
   // stripped html, where stray title text would make an empty design look designed.
-  return emailDocument({ t: theme, title: escapeHtml(opts.title ?? ''), preheader: escapeHtml(opts.preheader ?? ''), rows: rows.filter(Boolean).join('\n') })
+  return emailDocument({
+    t: theme,
+    title: escapeHtml(opts.title ?? ''),
+    preheader: escapeHtml(opts.preheader ?? ''),
+    rows: rows.filter(Boolean).join('\n'),
+    css: mobileCss(styles),
+  })
+}
+
+/**
+ * The per-role mobile overrides, as a media query. Text is styled inline, which wins over a plain
+ * rule, so each declaration has to be `!important` to take effect — the same reason the shared
+ * `MEDIA` block in the catalog does it.
+ */
+function mobileCss(styles: DesignStyles): string {
+  const rules = TEXT_ROLES.flatMap((role) => {
+    const override = styles.mobile[role]
+    const size = override.size ?? styles.text[role].size
+    const lineHeight = override.lineHeight ?? styles.text[role].lineHeight
+    if (override.size === null && override.lineHeight === null) return []
+    return [`.t-${role}{font-size:${size}px!important;line-height:${Math.round(size * lineHeight)}px!important}`]
+  })
+  return rules.length === 0 ? '' : `@media only screen and (max-width:620px){${rules.join('')}}`
 }
 
 /** True when the document would render something a recipient can see. */

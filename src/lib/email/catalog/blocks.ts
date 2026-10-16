@@ -140,7 +140,7 @@ export function footer(t: CatalogTheme): string {
 const MEDIA = `.hide-lg{display:none}@media only screen and (max-width:620px){.hide-sm{display:none!important}.hide-lg{display:table-row!important}.container{width:100%!important}.col{max-width:100%!important;display:block!important}.gap{display:none!important;width:0!important}.stack{display:block!important;width:100%!important}}`
 
 /** Wraps the rows in the document shell: preheader first, then the centred 600px card. */
-export function emailDocument({ t, title, preheader, rows }: { t: CatalogTheme; title: string; preheader: string; rows: string }): string {
+export function emailDocument({ t, title, preheader, rows, css = '' }: { t: CatalogTheme; title: string; preheader: string; rows: string; css?: string }): string {
   return `<!doctype html>
 <html lang="en" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
@@ -150,7 +150,7 @@ export function emailDocument({ t, title, preheader, rows }: { t: CatalogTheme; 
 <meta name="x-apple-disable-message-reformatting" />
 <title>${title}</title>
 <!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->
-<style type="text/css">${MEDIA}</style>
+<style type="text/css">${MEDIA}${css}</style>
 </head>
 <body style="margin:0;padding:0;width:100%;background-color:${t.page};-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
 <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;color:${t.page};">${preheader}</div>
