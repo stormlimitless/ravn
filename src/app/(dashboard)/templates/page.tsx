@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { requireOrg } from '@/lib/auth/current-user'
 import { listSavedTemplates, SAVED_PER_PAGE, SAVED_SORTS, SAVED_SORT_LABELS, type SavedPage } from '@/lib/email/catalog/saved'
 import { formErrorMessage } from '@/lib/form-errors'
-import { HrefSelect, type HrefOption } from './href-select'
+import { FilterSelect, type FilterOption } from '@/components/filter-select'
 import { previewHtml } from './preview'
 import { RowActions } from './row-actions'
 import { BulkTemplateToolbar, SelectAllTemplates, SelectTemplate, TemplateSelection } from './selection'
@@ -40,11 +40,11 @@ function PageLink({ href, label, icon: Icon, disabled }: { href: string; label: 
 function Footer({ query, page }: { query: SavedQuery; page: SavedPage }) {
   const from = page.total === 0 ? 0 : (page.page - 1) * page.per + 1
   const to = Math.min(page.total, page.page * page.per)
-  const perOptions: HrefOption[] = SAVED_PER_PAGE.map((p) => ({ value: String(p), label: String(p), href: savedHref(query, { per: p }) }))
+  const perOptions: FilterOption[] = SAVED_PER_PAGE.map((p) => ({ value: String(p), label: String(p), href: savedHref(query, { per: p }) }))
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-3 text-xs text-muted-foreground">
       <span>View</span>
-      <HrefSelect value={String(page.per)} options={perOptions} label="Templates per page" />
+      <FilterSelect value={String(page.per)} options={perOptions} label="Templates per page" />
       <span className="tabular-nums">{from} - {to} of {page.total}</span>
       <div className="ml-auto flex items-center gap-1">
         <PageLink href={savedHref(query, { page: 1 })} label="First page" icon={ChevronsLeft} disabled={page.page <= 1} />
@@ -70,7 +70,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
   const page = await listSavedTemplates(org.id, query)
   const here = savedHref(query, { page: page.page })
   const slugs = page.items.map((t) => t.slug)
-  const sortOptions: HrefOption[] = SAVED_SORTS.map((s) => ({ value: s, label: SAVED_SORT_LABELS[s], href: savedHref(query, { sort: s }) }))
+  const sortOptions: FilterOption[] = SAVED_SORTS.map((s) => ({ value: s, label: SAVED_SORT_LABELS[s], href: savedHref(query, { sort: s }) }))
 
   return (
     <>
@@ -93,9 +93,9 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
             <span className="sr-only">Select all templates on this page</span>
           </label>
           {/* Templates have no folders in the schema yet — an inert control beats a lie. */}
-          <HrefSelect value="" options={[]} placeholder="Folder" label="Filter by folder" className="rounded-full px-3" disabled />
+          <FilterSelect value="" options={[]} placeholder="Folder" label="Filter by folder" className="rounded-full px-3" disabled />
           <span className="text-xs text-muted-foreground">Sort by</span>
-          <HrefSelect value={query.sort} options={sortOptions} label="Sort by" />
+          <FilterSelect value={query.sort} options={sortOptions} label="Sort by" />
           <form action="/templates" className="relative ml-auto w-full max-w-xs">
             <QueryFields query={query} except={['q', 'page']} />
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
