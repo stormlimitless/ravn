@@ -180,12 +180,12 @@ function LeafPreview({ block, styles, h }: { block: ColumnLeaf; styles: DesignSt
           <span
             style={{
               display: block.fullWidth || styles.button.fullWidth ? 'block' : 'inline-block',
-              padding: '14px 30px',
+              padding: `${styles.button.paddingY}px ${styles.button.paddingX}px`,
               borderRadius: styles.button.radius,
               background: styles.button.background,
               color: styles.button.color,
               fontFamily: fontOf(styles.text.p.font),
-              fontSize: 15,
+              fontSize: styles.button.fontSize,
               fontWeight: 700,
             }}
           >
@@ -294,7 +294,15 @@ function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; 
       )}
       {selected && <Toolbar id={block.id} h={h} canUp={canUp} canDown={canDown} text={block.type === 'heading' || block.type === 'paragraph'} isParagraph={block.type === 'paragraph'} />}
       {block.type === 'divider' ? (
-        <div style={{ padding: `${styles.divider.spacing}px 0` }}><div style={{ height: 1, background: styles.divider.color }} /></div>
+        <div style={{ padding: `${styles.divider.spacing}px 0` }}>
+          <div
+            style={
+              styles.divider.style === 'solid'
+                ? { height: styles.divider.thickness, background: styles.divider.color }
+                : { borderTop: `${styles.divider.thickness}px ${styles.divider.style} ${styles.divider.color}` }
+            }
+          />
+        </div>
       ) : block.type === 'spacer' ? (
         <div className="flex items-center justify-center bg-[repeating-linear-gradient(45deg,transparent,transparent_6px,rgba(0,0,0,0.04)_6px,rgba(0,0,0,0.04)_12px)] text-[10px] text-muted-foreground" style={{ height: block.height }}>
           {block.height}px

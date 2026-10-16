@@ -36,8 +36,13 @@ export function spacer(height: number, bg?: string): string {
   return `<tr><td${bg ? ` bgcolor="${bg}"` : ''} height="${height}" style="height:${height}px;line-height:${height}px;font-size:0;${bg ? `background-color:${bg};` : ''}">&nbsp;</td></tr>`
 }
 
-export function divider(t: CatalogTheme, padding = `24px ${GUTTER}px`): string {
-  return row(`<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr><td height="1" style="height:1px;line-height:1px;font-size:0;background-color:${t.border};">&nbsp;</td></tr></table>`, { padding })
+export function divider(t: CatalogTheme, padding = `24px ${GUTTER}px`, { thickness = 1, style = 'solid' }: { thickness?: number; style?: 'solid' | 'dashed' | 'dotted' } = {}): string {
+  // A filled cell is the most robust solid rule; dashes and dots have to come from a border.
+  const cell =
+    style === 'solid'
+      ? `<td height="${thickness}" style="height:${thickness}px;line-height:${thickness}px;font-size:0;background-color:${t.border};">&nbsp;</td>`
+      : `<td height="${thickness}" style="height:${thickness}px;line-height:0;font-size:0;border-top:${thickness}px ${style} ${t.border};">&nbsp;</td>`
+  return row(`<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr>${cell}</tr></table>`, { padding })
 }
 
 export function eyebrow(t: CatalogTheme, text: string, color = t.accent): string {
@@ -65,8 +70,13 @@ export function link(t: CatalogTheme, label: string, href: string): string {
 }
 
 /** Bulletproof button: a one-cell table with bgcolor, so Outlook paints it without the radius. */
-export function button(t: CatalogTheme, label: string, href: string, { align = 'left', full = false }: { align?: Align; full?: boolean } = {}): string {
-  const inner = `<tr><td align="center" bgcolor="${t.accent}" style="border-radius:${t.radius}px;background-color:${t.accent};"><a href="${href}" style="display:inline-block;padding:14px 30px;font-family:${t.bodyFont};font-size:15px;line-height:18px;font-weight:bold;color:${t.accentText};text-decoration:none;border-radius:${t.radius}px;">${label}</a></td></tr>`
+export function button(
+  t: CatalogTheme,
+  label: string,
+  href: string,
+  { align = 'left', full = false, fontSize = 15, paddingY = 14, paddingX = 30 }: { align?: Align; full?: boolean; fontSize?: number; paddingY?: number; paddingX?: number } = {},
+): string {
+  const inner = `<tr><td align="center" bgcolor="${t.accent}" style="border-radius:${t.radius}px;background-color:${t.accent};"><a href="${href}" style="display:inline-block;padding:${paddingY}px ${paddingX}px;font-family:${t.bodyFont};font-size:${fontSize}px;line-height:${Math.round(fontSize * 1.2)}px;font-weight:bold;color:${t.accentText};text-decoration:none;border-radius:${t.radius}px;">${label}</a></td></tr>`
   return `<table role="presentation" ${full ? 'width="100%"' : ''} border="0" cellpadding="0" cellspacing="0" align="${align}" style="border-collapse:separate;${align === 'center' ? 'margin:0 auto;' : ''}">${inner}</table>`
 }
 

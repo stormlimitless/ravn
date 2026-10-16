@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ALIGNS, TEXT_ROLES, type Align, type DesignStyles, type MobileTextStyle, type TextRole, type TextStyle } from '@/lib/campaigns/design'
+import { ALIGNS, DIVIDER_STYLES, TEXT_ROLES, type Align, type DesignStyles, type DividerStyle, type MobileTextStyle, type TextRole, type TextStyle } from '@/lib/campaigns/design'
 
 const ROLE_LABELS: Record<TextRole, string> = { p: 'P', h1: 'H1', h2: 'H2', h3: 'H3', h4: 'H4' }
 const ALIGN_ICONS = { left: AlignLeft, center: AlignCenter, right: AlignRight } as const
@@ -166,6 +166,9 @@ export function StylesPanel({ styles, brandColors, brandFonts, onChange }: Props
           <ColorField label="Background" value={styles.button.background} onChange={(background) => onChange({ ...styles, button: { ...styles.button, background } })} swatches={swatches} />
           <ColorField label="Text colour" value={styles.button.color} onChange={(color) => onChange({ ...styles, button: { ...styles.button, color } })} swatches={swatches} />
           <Stepper label="Corner radius" value={styles.button.radius} min={0} max={32} suffix="px" onChange={(radius) => onChange({ ...styles, button: { ...styles.button, radius } })} />
+          <Stepper label="Text size" value={styles.button.fontSize} min={10} max={28} suffix="px" onChange={(fontSize) => onChange({ ...styles, button: { ...styles.button, fontSize } })} />
+          <Stepper label="Padding (vertical)" value={styles.button.paddingY} min={4} max={40} suffix="px" onChange={(paddingY) => onChange({ ...styles, button: { ...styles.button, paddingY } })} />
+          <Stepper label="Padding (sides)" value={styles.button.paddingX} min={6} max={80} suffix="px" onChange={(paddingX) => onChange({ ...styles, button: { ...styles.button, paddingX } })} />
           <AlignPicker value={styles.button.align} onChange={(align) => onChange({ ...styles, button: { ...styles.button, align } })} />
           <Row label="Full width">
             <input type="checkbox" checked={styles.button.fullWidth} onChange={(e) => onChange({ ...styles, button: { ...styles.button, fullWidth: e.target.checked } })} className="size-4" aria-label="Full-width buttons" />
@@ -175,7 +178,14 @@ export function StylesPanel({ styles, brandColors, brandFonts, onChange }: Props
         <Section title="Divider">
           <ColorField label="Colour" value={styles.divider.color} onChange={(color) => onChange({ ...styles, divider: { ...styles.divider, color } })} swatches={swatches} />
           <Stepper label="Spacing" value={styles.divider.spacing} min={0} max={96} step={4} suffix="px" onChange={(spacing) => onChange({ ...styles, divider: { ...styles.divider, spacing } })} />
-          <p className="text-xs text-muted-foreground">Dividers are a 1px rule — the shared email layout draws them as a table cell so Outlook renders them.</p>
+          <Stepper label="Thickness" value={styles.divider.thickness} min={1} max={8} suffix="px" onChange={(thickness) => onChange({ ...styles, divider: { ...styles.divider, thickness } })} />
+          <Row label="Style">
+            <Select value={styles.divider.style} onValueChange={(v) => onChange({ ...styles, divider: { ...styles.divider, style: (v ?? 'solid') as DividerStyle } })}>
+              <SelectTrigger size="sm" aria-label="Divider style" className="w-32"><SelectValue /></SelectTrigger>
+              <SelectContent>{DIVIDER_STYLES.map((d) => <SelectItem key={d} value={d}>{d[0].toUpperCase() + d.slice(1)}</SelectItem>)}</SelectContent>
+            </Select>
+          </Row>
+          <p className="text-xs text-muted-foreground">A solid rule is drawn as a filled table cell so Outlook renders it; dashes and dots come from a border.</p>
         </Section>
       </TabsContent>
 

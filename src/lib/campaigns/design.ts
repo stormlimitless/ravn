@@ -35,6 +35,9 @@ export const DESIGN_VERSION = 1
 export const ALIGNS = ['left', 'center', 'right'] as const
 export type Align = (typeof ALIGNS)[number]
 
+export const DIVIDER_STYLES = ['solid', 'dashed', 'dotted'] as const
+export type DividerStyle = (typeof DIVIDER_STYLES)[number]
+
 export const DIRECTIONS = ['ltr', 'rtl'] as const
 export type Direction = (typeof DIRECTIONS)[number]
 
@@ -153,8 +156,8 @@ export type DesignStyles = {
   email: { background: string; contentBackground: string; contentWidth: number }
   text: Record<TextRole, TextStyle>
   link: { color: string; underline: boolean }
-  button: { background: string; color: string; radius: number; align: Align; fullWidth: boolean }
-  divider: { color: string; spacing: number }
+  button: { background: string; color: string; radius: number; align: Align; fullWidth: boolean; fontSize: number; paddingY: number; paddingX: number }
+  divider: { color: string; spacing: number; thickness: number; style: DividerStyle }
 }
 
 function textDefaults(size: number, bold: boolean, lineHeight: number, textColor: string): TextStyle {
@@ -172,8 +175,8 @@ export const DEFAULT_STYLES: DesignStyles = {
     h4: textDefaults(17, true, 1.35, '#1a1a1a'),
   },
   link: { color: '#007c89', underline: true },
-  button: { background: '#007c89', color: '#ffffff', radius: 4, align: 'left', fullWidth: false },
-  divider: { color: '#e2ded8', spacing: 24 },
+  button: { background: '#007c89', color: '#ffffff', radius: 4, align: 'left', fullWidth: false, fontSize: 15, paddingY: 14, paddingX: 30 },
+  divider: { color: '#e2ded8', spacing: 24, thickness: 1, style: 'solid' },
 }
 
 function textStyleSchema(fallback: TextStyle) {
@@ -238,10 +241,20 @@ const StylesSchema = z
         color: color(DEFAULT_STYLES.button.color),
         radius: int(0, 32, DEFAULT_STYLES.button.radius),
         align: oneOf(ALIGNS, DEFAULT_STYLES.button.align),
+        fontSize: int(10, 28, DEFAULT_STYLES.button.fontSize),
+        paddingY: int(4, 40, DEFAULT_STYLES.button.paddingY),
+        paddingX: int(6, 80, DEFAULT_STYLES.button.paddingX),
         fullWidth: bool(false),
       })
       .catch(DEFAULT_STYLES.button),
-    divider: z.object({ color: color(DEFAULT_STYLES.divider.color), spacing: int(0, 96, DEFAULT_STYLES.divider.spacing) }).catch(DEFAULT_STYLES.divider),
+    divider: z
+      .object({
+        color: color(DEFAULT_STYLES.divider.color),
+        spacing: int(0, 96, DEFAULT_STYLES.divider.spacing),
+        thickness: int(1, 8, DEFAULT_STYLES.divider.thickness),
+        style: oneOf(DIVIDER_STYLES, DEFAULT_STYLES.divider.style),
+      })
+      .catch(DEFAULT_STYLES.divider),
   })
   .catch(DEFAULT_STYLES)
 
@@ -540,7 +553,7 @@ function blockFragment(block: ColumnLeaf, ctx: Ctx): string {
       return `<${tag} class="t-p" style="${inlineText(t, s.text.p, block, 16)}">${body}</${tag}>`
     }
     case 'button':
-      return emailButton(t, escapeHtml(block.label), escapeAttr(block.href), { align: block.align ?? s.button.align, full: block.fullWidth || s.button.fullWidth })
+      return emailButton(t, escapeHtml(block.label), escapeAttr(block.href), { align: block.align ?? s.button.align, full: block.fullWidth || s.button.fullWidth, fontSize: s.button.fontSize, paddingY: s.button.paddingY, paddingX: s.button.paddingX })
     case 'image': {
       const height = imageHeight(block.width, block.height)
       const img = emailImage(escapeAttr(imageSource(ctx, block, 'Image', block.width, height)), escapeAttr(block.alt), block.width, height, { radius: block.radius })
@@ -568,7 +581,7 @@ function blockFragment(block: ColumnLeaf, ctx: Ctx): string {
       return block.html
     case 'survey': {
       const intro = block.intro ? `<p style="${inlineText(t, s.text.p, { align: null, color: null }, 12)}">${textToInline(block.intro)}</p>` : ''
-      const cta = block.url ? emailButton(t, escapeHtml(block.label), escapeAttr(block.url), { align: s.button.align }) : ''
+      const cta = block.url ? emailButton(t, escapeHtml(block.label), escapeAttr(block.url), { align: s.button.align, fontSize: s.button.fontSize, paddingY: s.button.paddingY, paddingX: s.button.paddingX }) : ''
       return `${intro}${cta}`
     }
   }
@@ -602,7 +615,7 @@ function blockRow(block: DesignBlock, ctx: Ctx): string {
   const padding = `${layout?.paddingTop ?? 0}px ${ctx.gutter}px ${layout?.paddingBottom ?? 0}px`
   switch (block.type) {
     case 'divider':
-      return emailDivider(ctx.theme, `${ctx.styles.divider.spacing}px ${ctx.gutter}px`)
+      return emailDivider(ctx.theme, `${ctx.styles.divider.spacing}px ${ctx.gutter}px`, { thickness: ctx.styles.divider.thickness, style: ctx.styles.divider.style })
     case 'spacer':
       return emailSpacer(block.height)
     case 'columns':

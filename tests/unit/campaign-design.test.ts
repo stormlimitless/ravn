@@ -408,3 +408,22 @@ test('a mobile override inherits the desktop line height when only the size is s
   const html = renderDesign(doc)
   expect(html).toContain(`.t-h2{font-size:20px!important;line-height:${Math.round(20 * doc.styles.text.h2.lineHeight)}px!important}`)
 })
+
+test('divider thickness and style reach the email, dashes via a border', () => {
+  const doc = design([blankBlock('divider')])
+  doc.styles = { ...doc.styles, divider: { ...doc.styles.divider, thickness: 3, style: 'dashed' } }
+  const html = renderDesign(doc)
+  expect(html).toContain('border-top:3px dashed')
+  // A solid rule stays a filled cell, which is the shape Outlook renders reliably.
+  const solid = renderDesign(design([blankBlock('divider')]))
+  expect(solid).toMatch(/height="1"[^>]*background-color:/)
+})
+
+test('button text size and padding are style, not hard-coded', () => {
+  const doc = design([{ id: 'b1', type: 'button', label: 'Go', href: 'https://x.test', align: null, fullWidth: false }])
+  doc.styles = { ...doc.styles, button: { ...doc.styles.button, fontSize: 20, paddingY: 8, paddingX: 40 } }
+  const html = renderDesign(doc)
+  expect(html).toContain('padding:8px 40px')
+  expect(html).toContain('font-size:20px')
+  expect(html).toContain('line-height:24px')
+})
