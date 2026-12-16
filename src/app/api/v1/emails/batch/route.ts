@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { withApiKey } from '@/lib/api/auth'
 import { json, parseBody } from '@/lib/api/respond'
 import { createMessage, SendError, SendInputSchema } from '@/lib/email/send'
+import { recordEventForMessage } from '@/lib/events/events'
 import { getQueue } from '@/lib/queue/queue'
 
 const BatchSchema = z.object({ messages: z.array(z.unknown()).min(1).max(100) })
@@ -18,6 +19,7 @@ export const POST = withApiKey('send', async (req, ctx) => {
     }
     try {
       const result = await createMessage(ctx.organizationId, parsed.data, { queue })
+      await recordEventForMessage(ctx.organizationId, result, parsed.data.to, parsed.data.event, { queue })
       results.push({ id: result.id, state: result.state })
     } catch (err) {
       if (err instanceof SendError) results.push({ error: { code: err.code, message: err.message, ...(err.details === undefined ? {} : { details: err.details }) } })

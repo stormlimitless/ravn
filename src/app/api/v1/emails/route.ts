@@ -5,13 +5,16 @@ import { json, parseBody } from '@/lib/api/respond'
 import { cursorPage, parseDateParam, parseLimit } from '@/lib/api/pagination'
 import { MESSAGE_SUMMARY } from '@/lib/api/views'
 import { createMessage, SendInputSchema } from '@/lib/email/send'
+import { recordEventForMessage } from '@/lib/events/events'
 import { getQueue } from '@/lib/queue/queue'
 
 const STATES: MessageState[] = ['queued', 'sending', 'sent', 'delivered', 'bounced', 'complained', 'failed']
 
 export const POST = withApiKey('send', async (req, ctx) => {
   const input = await parseBody(req, SendInputSchema)
-  const result = await createMessage(ctx.organizationId, input, { queue: await getQueue() })
+  const queue = await getQueue()
+  const result = await createMessage(ctx.organizationId, input, { queue })
+  await recordEventForMessage(ctx.organizationId, result, input.to, input.event, { queue })
   return json({ id: result.id, state: result.state }, result.replayed ? 200 : 202)
 })
 

@@ -75,6 +75,22 @@ test('idempotent replay returns 200', async () => {
   expect((await second.json()).id).toBe((await first.json()).id)
 })
 
+test('records the event on each recipient, once per message', async () => {
+  const body = { to: ['A@x.io', 'b@x.io'], subject: 's', html: 'h', idempotencyKey: 'k', event: { name: 'order_accepted_buyer', properties: { OrderNumber: 'ORD-1' } } }
+  const first = await postEmail(post('/api/v1/emails', body))
+  expect(first.status).toBe(202)
+  await postEmail(post('/api/v1/emails', body))
+
+  const events = await testPrisma.event.findMany({ include: { contact: { select: { email: true } } }, orderBy: { contact: { email: 'asc' } } })
+  expect(events.map((e) => [e.contact.email, e.name, e.properties])).toEqual([
+    ['a@x.io', 'order_accepted_buyer', { OrderNumber: 'ORD-1' }],
+    ['b@x.io', 'order_accepted_buyer', { OrderNumber: 'ORD-1' }],
+  ])
+
+  const bad = await postEmail(post('/api/v1/emails', { to: 'a@x.io', subject: 's', html: 'h', event: { name: 'Order Accepted' } }))
+  expect(bad.status).toBe(400)
+})
+
 test('batch queues valid items and reports per-item errors', async () => {
   const res = await postBatch(post('/api/v1/emails/batch', { messages: [{ to: 'a@x.io', subject: 's', html: 'h' }, { to: 'bad' }, { to: 'b@x.io', from: 'x@other.io', subject: 's', html: 'h' }] }))
   expect(res.status).toBe(200)

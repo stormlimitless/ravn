@@ -6,10 +6,9 @@ import { normalizeEmail } from '@/lib/email/suppression'
 import { upsertContact } from '@/lib/contacts/contacts'
 import type { Queue } from '@/lib/queue/queue'
 import { startRuns } from '@/lib/automations/triggers'
-import { EVENT_NAME } from './name'
+import { EVENT_NAME, MAX_PROPERTIES_BYTES } from './name'
 
-export { EVENT_NAME }
-export const MAX_PROPERTIES_BYTES = 16_384
+export { EVENT_NAME, MAX_PROPERTIES_BYTES }
 
 export const EventInputSchema = z.object({
   email: z.email().max(320),
@@ -66,6 +65,25 @@ export async function recordEvent(organizationId: string, input: EventInput, dep
       }
     }
     throw err
+  }
+}
+
+// The event rides along with a message that is already queued, so a failure here is logged rather than
+// thrown: an error response would make the caller retry and send the email twice.
+export async function recordEventForMessage(
+  organizationId: string,
+  message: { id: string; replayed: boolean },
+  recipients: string[],
+  event: { name: string; properties?: Record<string, unknown> } | undefined,
+  deps: { queue: Queue },
+): Promise<void> {
+  if (!event || message.replayed) return
+  for (const email of new Set(recipients.map(normalizeEmail))) {
+    try {
+      await recordEvent(organizationId, { email, name: event.name, properties: event.properties ?? {}, idempotencyKey: `message:${message.id}:${email}` }, deps)
+    } catch (err) {
+      console.error(`Recording event ${event.name} for message ${message.id} failed`, err)
+    }
   }
 }
 
