@@ -6,8 +6,9 @@ services:
       POSTGRES_USER: ravn
       POSTGRES_PASSWORD: ravn
       POSTGRES_DB: ravn
+    # Bound to localhost: the password below is a development default.
     ports:
-      - "15433:5432"
+      - "127.0.0.1:15433:5432"
     volumes:
       - ravn-db:/var/lib/postgresql/data
     healthcheck:
