@@ -6,6 +6,7 @@ import { renderTemplate, TemplateRenderError } from './render'
 import { getTemplate } from './templates'
 import { findSuppressed, normalizeEmail } from './suppression'
 import { addressMatchesIdentity } from './addresses'
+import { EVENT_NAME, MAX_PROPERTIES_BYTES } from '@/lib/events/name'
 
 const address = z.email().max(320)
 const addressList = z.union([address, z.array(address).min(1)]).transform((v) => (Array.isArray(v) ? v : [v]))
@@ -27,6 +28,15 @@ export const SendInputSchema = z
     metadata: z.record(z.string(), z.unknown()).optional(),
     tags: z.array(z.string().min(1).max(64)).max(10).optional(),
     idempotencyKey: z.string().min(1).max(200).optional(),
+    event: z
+      .object({
+        name: z.string().regex(EVENT_NAME, 'Event names are lowercase letters, digits, underscores and dots, starting with a letter'),
+        properties: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .refine((p) => p === undefined || JSON.stringify(p).length <= MAX_PROPERTIES_BYTES, 'Properties must be at most 16 KB'),
+      })
+      .optional(),
   })
   .superRefine((v, ctx) => {
     const hasTemplate = v.template !== undefined

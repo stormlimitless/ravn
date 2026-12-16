@@ -85,6 +85,13 @@ optional `text`), optional `metadata`, up to 10 `tags`, and
 202 with `{ id, state }`, or 200 if `idempotencyKey` matched an existing
 message.
 
+An optional `event` (`name`, optional `properties`, same rules as
+`POST /events`) records that event on every `to` recipient in the same call,
+creating the contact when missing, so a transactional send also shows on the
+contact and can trigger automations. It needs no `write` scope. The event is
+recorded once per message: an idempotent replay does not record it again, and
+a failure to record it does not fail the send.
+
 ### Templates
 
     GET    /templates               list                                      read
