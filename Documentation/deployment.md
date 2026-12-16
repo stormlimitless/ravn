@@ -6,6 +6,11 @@ The provided `docker-compose.yml` runs Postgres, the app and the worker.
     # set RAVN_ENCRYPTION_KEY and PUBLIC_URL (https)
     docker compose up -d --build
 
+The compose file is a starting point, not a hardened setup: change the Postgres
+password (`POSTGRES_PASSWORD` and both `DATABASE_URL` values) before exposing the
+host, and set `ALLOW_SIGNUP=false` once your own organization exists, or anyone
+who can reach the instance can create an account on it.
+
 Migrations run when the app container starts. Put a TLS-terminating reverse
 proxy in front of port 3000; SNS will only deliver events to an HTTPS endpoint
 and cookies are marked Secure when `PUBLIC_URL` starts with https.
