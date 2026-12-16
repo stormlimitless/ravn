@@ -7,7 +7,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const { user, org } = await requireOrg()
   return (
     <div className="min-h-screen bg-muted/40">
-      {/* The yellow hairline across the top of every Mailchimp screen. */}
+      {/* Brand hairline across the top of every screen. */}
       <div className="h-1 w-full bg-brand" />
       <div className="grid grid-cols-[240px_1fr]">
         <aside className="sticky top-0 flex h-screen flex-col gap-6 border-r bg-background p-4">

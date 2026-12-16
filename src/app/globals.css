@@ -51,10 +51,10 @@
 }
 
 :root {
-  /* Mailchimp's palette: Cavendish yellow as the brand mark, teal for every primary action, and a
-     warm near-black rather than pure black. Hex rather than oklch so the brand values stay exact. */
-  --brand: #ffe01b;
-  --brand-foreground: #241c15;
+  /* Indigo as the brand mark, teal for every primary action, and a warm near-black rather
+     than pure black. Hex rather than oklch so the brand values stay exact. */
+  --brand: #3b35b5;
+  --brand-foreground: #ffffff;
 
   --background: #ffffff;
   --foreground: #241c15;
@@ -75,7 +75,7 @@
   --input: #d9d6d0;
   --ring: #007c89;
   --chart-1: #007c89;
-  --chart-2: #ffe01b;
+  --chart-2: #3b35b5;
   --chart-3: #241c15;
   --chart-4: #9fb8ad;
   --chart-5: #d9d6d0;
@@ -91,8 +91,8 @@
 }
 
 .dark {
-  --brand: #ffe01b;
-  --brand-foreground: #241c15;
+  --brand: #7d78e8;
+  --brand-foreground: #14122e;
 
   --background: #1a1512;
   --foreground: #f6f3ee;
@@ -113,7 +113,7 @@
   --input: oklch(1 0 0 / 16%);
   --ring: #2fb3bf;
   --chart-1: #2fb3bf;
-  --chart-2: #ffe01b;
+  --chart-2: #7d78e8;
   --chart-3: #f6f3ee;
   --chart-4: #9fb8ad;
   --chart-5: #6e6a64;
