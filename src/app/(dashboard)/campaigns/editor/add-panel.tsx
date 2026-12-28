@@ -86,7 +86,10 @@ export function AddPanel(props: Props) {
         </div>
       ) : (
         <>
-          <p className="text-xs text-muted-foreground">Drag into the email, click to add at the end, or use the + between blocks.</p>
+          <p className="text-xs text-muted-foreground">
+            <span className="pointer-coarse:hidden">Drag into the email, click to add at the end, or use the + between blocks.</span>
+            <span className="hidden pointer-coarse:inline">Tap to add at the end, or tap a + between blocks to add it there.</span>
+          </p>
           <Tabs defaultValue="content">
             <TabsList className="w-full">
               <TabsTrigger value="content">Blocks</TabsTrigger>
