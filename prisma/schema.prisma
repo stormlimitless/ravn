@@ -164,6 +164,8 @@ model Organization {
   postalAddress     String?
   // Campaigns in a row a contact may ignore before the check-in email; null turns list cleanup off.
   sunsetAfter       Int?
+  // Publishes sent campaigns at /archive/<slug>.
+  archiveEnabled    Boolean             @default(false)
   sendSlotCursor    DateTime?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
@@ -605,6 +607,7 @@ model Campaign {
   expansionCursor   String?
   expansionDone     Boolean             @default(false)
   archivedAt        DateTime?
+  hideFromArchive   Boolean             @default(false)
   createdById       String
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt

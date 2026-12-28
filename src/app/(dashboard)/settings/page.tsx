@@ -2,6 +2,7 @@ import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -61,6 +62,16 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   <p className="text-xs text-muted-foreground">Contacts who open or click none of that many campaigns in a row get one email asking whether they still want them. If they do not answer within {CHECK_IN_GRACE_DAYS} days they become inactive and stop receiving campaigns. Needs a default from address.</p>
                 </div>
                 <div className="space-y-1"><Label htmlFor="postalAddress">Postal address</Label><Textarea id="postalAddress" name="postalAddress" rows={2} maxLength={300} placeholder="Acme AS, Storgata 1, 0155 Oslo, Norway" defaultValue={org.postalAddress ?? ''} disabled={!canManage} /></div>
+                <div className="flex items-start gap-2">
+                  <Checkbox id="archiveEnabled" name="archiveEnabled" defaultChecked={org.archiveEnabled} disabled={!canManage} className="mt-0.5" />
+                  <div className="space-y-1">
+                    <Label htmlFor="archiveEnabled">Public newsletter archive</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Publishes every sent campaign as a web page with an RSS feed, at{' '}
+                      {org.archiveEnabled ? <a href={`/archive/${org.slug}`} target="_blank" rel="noreferrer" className="underline">/archive/{org.slug}</a> : <code>/archive/{org.slug}</code>}. Merge tags about the reader render empty. Hide a single campaign from its report.
+                    </p>
+                  </div>
+                </div>
                 {canManage && <Button type="submit" className="w-fit">Save</Button>}
               </form>
             </CardContent>
