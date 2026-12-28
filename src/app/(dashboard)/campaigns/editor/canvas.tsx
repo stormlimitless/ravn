@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Copy, GripVertical, Play, Trash2 } from 'lucide-rea
 import { placeholderImage } from '@/lib/email/catalog/blocks'
 import { SOCIAL_LABELS, type Align, type CampaignDesign, type ColumnLeaf, type DesignBlock, type DesignStyles, type MobileTextStyle, type TextRole, type TextStyle } from '@/lib/campaigns/design'
 import { canDrop, type DropTarget } from './block-ops'
+import { Inserter } from './inserter'
 import { RichTextBlock } from './rich-text-block'
 import { TextToolbar } from './text-toolbar'
 
@@ -15,7 +16,7 @@ import { TextToolbar } from './text-toolbar'
  * the dashboard as markup — it goes into a sandboxed iframe, the same way template thumbnails do.
  */
 
-export type DragPayload = { kind: 'new'; block: DesignBlock } | { kind: 'move'; id: string }
+export type DragPayload = { kind: 'new'; block: DesignBlock } | { kind: 'section'; blocks: DesignBlock[] } | { kind: 'move'; id: string }
 
 type Handlers = {
   /** True on the mobile canvas, where columns stack the way the sent email's media query does. */
@@ -35,6 +36,7 @@ type Handlers = {
   onNudge: (id: string, delta: -1 | 1) => void
   onDuplicate: (id: string) => void
   onRemove: (id: string) => void
+  onInsert: (index: number, blocks: DesignBlock[]) => void
 }
 
 const FALLBACK_FONT = 'Helvetica, Arial, sans-serif'
@@ -77,6 +79,8 @@ function sameTarget(a: DropTarget | null, b: DropTarget): boolean {
 function draggedType(drag: DragPayload | null, design: CampaignDesign): DesignBlock['type'] | null {
   if (!drag) return null
   if (drag.kind === 'new') return drag.block.type
+  // Rows only, like columns: borrowing that type gives a section the same root-only drop rule.
+  if (drag.kind === 'section') return 'columns'
   const top = design.blocks.find((b) => b.id === drag.id)
   if (top) return top.type
   for (const block of design.blocks) {
@@ -111,9 +115,9 @@ function DropZone({ target, design, h, inline }: { target: DropTarget; design: C
         e.stopPropagation()
         h.onDrop(target)
       }}
-      className={inline ? 'h-3' : dragging ? 'w-full py-1' : 'h-3 w-full'}
-      aria-hidden
+      className={inline ? 'h-3' : dragging ? 'w-full py-1' : 'group/zone relative h-3 w-full'}
     >
+      {!inline && !h.drag && target.kind === 'root' && <Inserter onInsert={(blocks) => h.onInsert(target.index, blocks)} />}
       {dragging ? (
         <div className={`flex items-center justify-center rounded-lg border-2 border-dashed py-6 text-xs font-medium transition-colors ${active ? 'border-primary bg-primary/5 text-primary' : 'border-primary/30 text-muted-foreground'}`}>
           Drop content here
