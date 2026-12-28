@@ -2,7 +2,6 @@
 
 import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
 import type { CampaignDesign, DesignBlock, DesignStyles } from '@/lib/campaigns/design'
-import { autosaveDesignAction } from './actions'
 
 const HISTORY_LIMIT = 50
 const DEBOUNCE_MS = 1000
@@ -29,7 +28,11 @@ export type DesignEditorState = {
   setText: (text: string) => void
   undo: () => void
   redo: () => void
+  /** Saves now instead of waiting for the debounce, or at all when autosave is off. */
+  saveNow: () => void
 }
+
+export type DesignSaver = (design: CampaignDesign, text: string) => Promise<{ ok: true } | { ok: false; error: string }>
 
 /**
  * The editor's single source of truth: a client-side undo stack over the document, plus a debounced
@@ -37,7 +40,7 @@ export type DesignEditorState = {
  * `campaign.html` from the document it just validated, so the saved email can never drift from the
  * saved design.
  */
-export function useDesignEditor(campaignId: string, initialDesign: CampaignDesign, initialText: string, seed = false): DesignEditorState {
+export function useDesignEditor(save: DesignSaver, initialDesign: CampaignDesign, initialText: string, { seed = false, autosave = true }: { seed?: boolean; autosave?: boolean } = {}): DesignEditorState {
   const [history, setHistory] = useState<History>({ past: [], present: initialDesign, future: [] })
   const [text, setTextValue] = useState(initialText)
   const [status, setStatus] = useState<SaveStatus>({ state: seed ? 'pending' : 'clean' })
@@ -77,24 +80,33 @@ export function useDesignEditor(campaignId: string, initialDesign: CampaignDesig
     setHistory((h) => (h.future.length === 0 ? h : { past: [...h.past, h.present].slice(-HISTORY_LIMIT), present: h.future[0], future: h.future.slice(1) }))
   }, [])
 
+  // The caller's function changes identity every render; the latest one is read when a save runs.
+  const saver = useRef(save)
+  useEffect(() => {
+    saver.current = save
+  })
+
+  const persist = useCallback((design: CampaignDesign, text: string) => {
+    startTransition(async () => {
+      setStatus({ state: 'saving' })
+      const result = await saver.current(design, text)
+      if (!result.ok) {
+        setStatus({ state: 'error', message: result.error })
+        return
+      }
+      saved.current = { design, text }
+      setStatus({ state: 'saved' })
+    })
+  }, [])
+
   useEffect(() => {
     const design = history.present
     if (design === saved.current.design && text === saved.current.text) return
     setStatus({ state: 'pending' })
-    const handle = setTimeout(() => {
-      startTransition(async () => {
-        setStatus({ state: 'saving' })
-        const result = await autosaveDesignAction({ id: campaignId, design, text })
-        if (!result.ok) {
-          setStatus({ state: 'error', message: result.error })
-          return
-        }
-        saved.current = { design, text }
-        setStatus({ state: 'saved' })
-      })
-    }, DEBOUNCE_MS)
+    if (!autosave) return
+    const handle = setTimeout(() => persist(design, text), DEBOUNCE_MS)
     return () => clearTimeout(handle)
-  }, [campaignId, history.present, text])
+  }, [autosave, persist, history.present, text])
 
   return {
     design: history.present,
@@ -108,5 +120,6 @@ export function useDesignEditor(campaignId: string, initialDesign: CampaignDesig
     setText: setTextValue,
     undo,
     redo,
+    saveNow: () => persist(history.present, text),
   }
 }

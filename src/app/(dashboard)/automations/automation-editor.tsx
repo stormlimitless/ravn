@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { CodeEditor, mergeTagPaths } from '@/components/code-editor'
 import { LivePreview } from '@/components/live-preview'
 import { previewRunContext } from '@/lib/campaigns/sample'
 import type { AddToListStep, RemoveFromListStep, SendStep, Step, WebhookStep } from '@/lib/automations/schemas'
@@ -275,6 +276,8 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
   )
 }
 
+const RUN_TAGS = [...mergeTagPaths(previewRunContext({ name: '' }, 'event')), 'event.properties.']
+
 function SendStepFields({ n, step, templates, onChange, onPreview }: { n: number; step: SendStep; templates: EditorTemplate[]; onChange: (s: SendStep) => void; onPreview: () => void }) {
   const mode = step.templateId ? 'template' : 'html'
   return (
@@ -305,7 +308,7 @@ function SendStepFields({ n, step, templates, onChange, onPreview }: { n: number
         </Select>
       ) : (
         <>
-          <div className="space-y-1"><Label htmlFor={`html-${n}`}>HTML</Label><Textarea id={`html-${n}`} aria-label={`Step ${n} HTML`} rows={10} className="font-mono text-xs" value={step.html ?? ''} onChange={(e) => onChange({ ...step, html: e.target.value })} /></div>
+          <div className="space-y-1"><Label htmlFor={`html-${n}`}>HTML</Label><CodeEditor id={`html-${n}`} label={`Step ${n} HTML`} height="260px" tags={RUN_TAGS} value={step.html ?? ''} onChange={(html) => onChange({ ...step, html })} /></div>
           <div className="space-y-1"><Label htmlFor={`text-${n}`}>Plain text (optional)</Label><Textarea id={`text-${n}`} aria-label={`Step ${n} text`} rows={3} className="font-mono text-xs" value={step.text ?? ''} onChange={(e) => onChange({ ...step, text: e.target.value || null })} /></div>
         </>
       )}

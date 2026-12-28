@@ -205,6 +205,26 @@ removes the row (and its `CampaignRecipient`s) outright and is restricted to
 `draft` and `cancelled`, so a campaign that actually sent mail can never lose
 its record.
 
+## Templates
+
+A template is a slug, a name and a list of immutable versions; the newest is current.
+Every save creates a version, and **Restore** on an older one saves a copy of it as the
+newest, so history only grows.
+
+A template can be edited two ways:
+
+- **Builder**: the same drag-and-drop editor campaigns use, at
+  `/templates/<slug>/design`. It does not autosave; **Save** writes a version.
+  The version stores the builder document (`TemplateVersion.design`) next to the html,
+  which is rendered on the server from that document.
+- **HTML code**: a code editor with `{{` completion for the merge tags in the sample data.
+  Saving edited html stores no design. Opening such a template in the builder reads the
+  html back into blocks where it can and keeps the rest as Code blocks.
+
+Starting a campaign from a template, or using **Change template** in the builder, opens the
+template's stored blocks when it has them. **Save as a template** from a campaign keeps the
+campaign's blocks too.
+
 ## Pacing
 
 Campaign sends must not exceed the SES account send rate, and transactional

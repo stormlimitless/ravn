@@ -9,6 +9,8 @@ import { ALIGNS, HEADING_LEVELS, SOCIAL_LABELS, SOCIAL_PLATFORMS, type Align, ty
 import { setColumnCount } from './block-ops'
 import type { EditorAsset, EditorResources } from './editor-resources'
 import { CONTENT_ICONS } from './palette'
+import { CodeEditor, mergeTagPaths } from '@/components/code-editor'
+import { previewContext } from '@/lib/campaigns/sample'
 
 type Patch = (patch: Partial<DesignBlock>) => void
 
@@ -125,6 +127,8 @@ function LayoutSection({ layout, brandColors, onChange }: { layout: BlockLayout 
   )
 }
 
+const CAMPAIGN_TAGS = mergeTagPaths(previewContext({ name: '', subject: '' }))
+
 export function Inspector({ block, resources, topLevel, onPatch, onDuplicate, onRemove, onClose }: { block: DesignBlock; resources: EditorResources; topLevel: boolean; onPatch: Patch; onDuplicate: () => void; onRemove: () => void; onClose: () => void }) {
   const Icon = CONTENT_ICONS[block.type]
   const pickImage = (asset: EditorAsset | null) => onPatch({ assetId: asset?.id ?? null, width: asset?.width ?? 600, height: asset?.height ?? 0 } as Partial<DesignBlock>)
@@ -239,7 +243,7 @@ export function Inspector({ block, resources, topLevel, onPatch, onDuplicate, on
 
       {block.type === 'code' && (
         <Field label="HTML" hint="Goes into the email exactly as written. The canvas and the preview render it inside a sandboxed frame, so it cannot touch the dashboard.">
-          <Textarea rows={14} className="font-mono text-xs" value={block.html} onChange={(e) => onPatch({ html: e.target.value })} />
+          <CodeEditor label="Code block HTML" height="320px" tags={CAMPAIGN_TAGS} value={block.html} onChange={(html) => onPatch({ html })} />
         </Field>
       )}
 

@@ -2,6 +2,10 @@
 
 import { useActionState, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { Blocks, Code2 } from 'lucide-react'
+import { CodeEditor, mergeTagPaths } from '@/components/code-editor'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -9,12 +13,12 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { LivePreview } from '@/components/live-preview'
-import { blocksToHtml, parseBlocksFromHtml, type Block } from '@/lib/campaigns/blocks'
-import { BlockBuilder } from '../campaigns/block-builder'
-import { createTemplateAction, deleteTemplateAction, sendTestAction, updateTemplateAction, type FormState } from './actions'
+import { cn } from '@/lib/utils'
+import { createTemplateAction, deleteTemplateAction, restoreTemplateVersionAction, sendTestAction, updateTemplateAction, type FormState } from './actions'
+import { TemplateThumbnail } from './template-thumbnail'
 
 type Initial = { slug: string; name: string; subject: string; html: string; text: string; sampleData: string }
-type Version = { version: number; subject: string; createdAt: string }
+type Version = { version: number; subject: string; createdAt: string; builder: boolean }
 
 function parseSample(raw: string): Record<string, unknown> | null {
   if (!raw.trim()) return {}
@@ -26,22 +30,34 @@ function parseSample(raw: string): Record<string, unknown> | null {
   }
 }
 
-export function TemplateEditor({ mode, initial, versions = [] }: { mode: 'create' | 'edit'; initial: Initial; versions?: Version[] }) {
+function ModeSwitch({ mode, onChange }: { mode: 'builder' | 'code'; onChange: (mode: 'builder' | 'code') => void }) {
+  const item = (value: 'builder' | 'code', label: string, Icon: typeof Blocks) => (
+    <button type="button" role="radio" aria-checked={mode === value} onClick={() => onChange(value)} className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors', mode === value ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+      <Icon className="size-4" /> {label}
+    </button>
+  )
+  return (
+    <div role="radiogroup" aria-label="How to edit the content" className="inline-flex rounded-lg bg-muted p-1">
+      {item('builder', 'Builder', Blocks)}
+      {item('code', 'HTML code', Code2)}
+    </div>
+  )
+}
+
+export function TemplateEditor({ mode, initial, versions = [], builder = false }: { mode: 'create' | 'edit'; initial: Initial; versions?: Version[]; builder?: boolean }) {
   const [form, setForm] = useState(initial)
-  const initialBlocks = useMemo(() => parseBlocksFromHtml(initial.html), [initial.html])
-  const [htmlSubMode, setHtmlSubMode] = useState<'blocks' | 'html'>(initialBlocks ? 'blocks' : initial.html ? 'html' : 'blocks')
-  const [blocks, setBlocks] = useState<Block[]>(initialBlocks ?? [])
-  const blocksHtml = useMemo(() => blocksToHtml(blocks), [blocks])
+  const [content, setContent] = useState<'builder' | 'code'>(mode === 'edit' && builder ? 'builder' : 'code')
   const [state, action, pending] = useActionState<FormState, FormData>(mode === 'create' ? createTemplateAction : updateTemplateAction, {})
   const [testState, testAction, testPending] = useActionState<FormState, FormData>(sendTestAction, {})
   const sample = useMemo(() => parseSample(form.sampleData), [form.sampleData])
-  const previewHtml = htmlSubMode === 'blocks' ? blocksHtml : form.html
+  const tags = useMemo(() => [...mergeTagPaths(sample ?? {}), 'unsubscribeUrl'], [sample])
+  const htmlChanged = form.html !== initial.html
 
   const field = (key: keyof Initial) => ({ value: form[key], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [key]: e.target.value }) })
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
-      <form action={action} className="space-y-6">
+    <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
+      <form action={action} className="min-w-0 space-y-6">
         <input type="hidden" name="slug" value={form.slug} />
 
         <Card>
@@ -54,19 +70,37 @@ export function TemplateEditor({ mode, initial, versions = [] }: { mode: 'create
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Content</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex gap-4 text-sm">
-              <label className="flex items-center gap-1"><input type="radio" name="htmlSubMode" checked={htmlSubMode === 'blocks'} onChange={() => setHtmlSubMode('blocks')} /> Build</label>
-              <label className="flex items-center gap-1"><input type="radio" name="htmlSubMode" checked={htmlSubMode === 'html'} onChange={() => setHtmlSubMode('html')} /> Code</label>
-            </div>
-            {htmlSubMode === 'blocks' ? (
-              <>
-                <BlockBuilder value={blocks} onChange={setBlocks} />
-                <input type="hidden" name="html" value={blocksHtml} />
-              </>
+          <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+            <CardTitle>Content</CardTitle>
+            {mode === 'edit' && <ModeSwitch mode={content} onChange={setContent} />}
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {content === 'builder' ? (
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <div className="shrink-0 overflow-hidden rounded-md border">
+                  <TemplateThumbnail html={form.html} width={200} height={150} scale={0.33} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-sm">
+                    {builder
+                      ? 'Drag and drop blocks, sections and layouts. Every save in the builder becomes a new version here.'
+                      : 'This template is written as HTML. The builder reads it back into blocks where it can, and keeps the rest as Code blocks.'}
+                  </p>
+                  {htmlChanged ? (
+                    <p className="text-sm text-amber-700">Save your HTML changes first: the builder opens the saved version.</p>
+                  ) : (
+                    <Button nativeButton={false} render={<Link href={`/templates/${form.slug}/design`} />}><Blocks /> Open in the builder</Button>
+                  )}
+                </div>
+                <input type="hidden" name="html" value={form.html} />
+              </div>
             ) : (
-              <div className="space-y-1"><Label htmlFor="html">HTML</Label><Textarea id="html" name="html" rows={18} className="font-mono text-xs" {...field('html')} required /></div>
+              <div className="space-y-2">
+                {builder && <Alert><AlertDescription>Saving HTML edits here detaches the template from its builder blocks. The builder can read the HTML back, but custom markup becomes Code blocks.</AlertDescription></Alert>}
+                <Label htmlFor="html-editor">HTML</Label>
+                <CodeEditor id="html-editor" label="HTML" name="html" value={form.html} onChange={(html) => setForm((f) => ({ ...f, html }))} tags={tags} />
+                <p className="text-xs text-muted-foreground">Type <code className="rounded bg-muted px-1">{'{{'}</code> for merge tags from the sample data.</p>
+              </div>
             )}
             <div className="space-y-1"><Label htmlFor="text">Plain text (optional, generated from HTML when empty)</Label><Textarea id="text" name="text" rows={5} className="font-mono text-xs" {...field('text')} /></div>
             <div className="space-y-1"><Label htmlFor="sampleData">Sample data (JSON, used for preview and test sends)</Label><Textarea id="sampleData" name="sampleData" rows={5} className="font-mono text-xs" {...field('sampleData')} /></div>
@@ -77,32 +111,45 @@ export function TemplateEditor({ mode, initial, versions = [] }: { mode: 'create
         {state.ok && <p className="text-sm text-emerald-700">Saved as a new version.</p>}
         <div className="flex gap-2">
           <Button type="submit" disabled={pending}>{mode === 'create' ? 'Create template' : 'Save new version'}</Button>
-          <Link href="/templates" className="text-sm self-center underline">Back</Link>
+          <Link href="/templates" className="self-center text-sm underline">Back</Link>
         </div>
       </form>
 
-      <div className="space-y-4">
-        {sample ? <LivePreview subject={form.subject} html={previewHtml} text={form.text || null} data={sample} /> : <p className="text-sm text-destructive">Sample data is not valid JSON.</p>}
+      <div className="min-w-0 space-y-4">
+        {sample ? <LivePreview subject={form.subject} html={form.html} text={form.text || null} data={sample} /> : <p className="text-sm text-destructive">Sample data is not valid JSON.</p>}
 
         {mode === 'edit' && (
           <div className="space-y-4 border-t pt-4">
-            <form action={testAction} className="flex gap-2 items-end">
+            <form action={testAction} className="flex items-end gap-2">
               <input type="hidden" name="slug" value={form.slug} />
-              <div className="space-y-1 flex-1"><Label htmlFor="to">Send a test with the sample data</Label><Input id="to" name="to" type="email" placeholder="you@example.com" required /></div>
+              <div className="flex-1 space-y-1"><Label htmlFor="to">Send a test with the sample data</Label><Input id="to" name="to" type="email" placeholder="you@example.com" required /></div>
               <Button type="submit" variant="outline" disabled={testPending}>Send test</Button>
             </form>
             {testState.error && <p className="text-sm text-destructive">{testState.error}</p>}
             {testState.ok && <p className="text-sm text-emerald-700">Queued. Check Messages for delivery status.</p>}
             <div>
-              <h3 className="text-sm font-medium mb-2">Versions</h3>
+              <h3 className="mb-2 text-sm font-medium">Versions</h3>
               <Table>
-                <TableHeader><TableRow><TableHead>Version</TableHead><TableHead>Subject</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Version</TableHead><TableHead>Subject</TableHead><TableHead>Created</TableHead><TableHead /></TableRow></TableHeader>
                 <TableBody>
-                  {versions.map((v) => (
+                  {versions.map((v, i) => (
                     <TableRow key={v.version}>
-                      <TableCell className="tabular-nums">v{v.version}</TableCell>
+                      <TableCell className="tabular-nums">
+                        v{v.version} {v.builder && <Badge variant="secondary" className="ml-1">Builder</Badge>}
+                      </TableCell>
                       <TableCell>{v.subject}</TableCell>
                       <TableCell className="text-xs">{new Date(v.createdAt).toLocaleString()}</TableCell>
+                      <TableCell className="text-right">
+                        {i === 0 ? (
+                          <span className="text-xs text-muted-foreground">Current</span>
+                        ) : (
+                          <form action={restoreTemplateVersionAction}>
+                            <input type="hidden" name="slug" value={form.slug} />
+                            <input type="hidden" name="version" value={v.version} />
+                            <Button type="submit" size="xs" variant="ghost" aria-label={`Restore v${v.version}`}>Restore</Button>
+                          </form>
+                        )}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

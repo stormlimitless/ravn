@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { FileText, Palette, Plus, Search } from 'lucide-react'
+import { Blocks, FileText, Palette, Plus, Search } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -27,6 +27,7 @@ import { previewHtml } from '../preview'
 import { TemplateThumbnail } from '../template-thumbnail'
 import { pickerHref, pickerIsFiltered, railCategory, PICKER_KEYS, RAIL_VIEWS, type PickerQuery, type Rail } from '../query'
 import { TemplatePreviewDialog } from './preview-dialog'
+import { createDesignTemplateAction } from '../actions'
 
 const RAIL_VIEW_LABELS: Record<(typeof RAIL_VIEWS)[number], string> = { all: 'All', saved: 'Saved', 'recently-sent': 'Recently sent' }
 
@@ -75,9 +76,26 @@ function ScratchCard({ href }: { href: string }) {
           <Plus className="size-6" />
           <span className="text-xs">Blank HTML</span>
         </div>
-        <p className="mt-2 truncate text-sm font-medium group-hover:underline">Start from scratch</p>
-        <p className="text-xs text-muted-foreground">Email</p>
+        <p className="mt-2 truncate text-sm font-medium group-hover:underline">Write your own HTML</p>
+        <p className="text-xs text-muted-foreground">Code</p>
       </Link>
+    </li>
+  )
+}
+
+function BlankDesignCard() {
+  return (
+    <li>
+      <form action={createDesignTemplateAction} className="h-full">
+        <button type="submit" className="group block h-full w-full rounded-lg border bg-background p-2 text-left transition-shadow hover:shadow-md">
+          <div className="flex h-[180px] w-full max-w-[236px] flex-col items-center justify-center gap-2 rounded border border-dashed border-primary/40 bg-primary/5 text-primary">
+            <Blocks className="size-6" />
+            <span className="text-xs">Drag and drop</span>
+          </div>
+          <p className="mt-2 truncate text-sm font-medium group-hover:underline">Blank design</p>
+          <p className="text-xs text-muted-foreground">Builder</p>
+        </button>
+      </form>
     </li>
   )
 }
@@ -175,9 +193,14 @@ export async function CatalogPicker({ orgId, query }: { orgId: string; query: Pi
             }
           />
         ) : (
-          <ul className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
+          <ul className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-5">
             {/* First card on an unnarrowed "All", the way Mailchimp leads with the blank option. */}
-            {query.rail === 'all' && !query.q && !query.format && !query.type && <ScratchCard href={pickerHref(query, { tab: 'code' })} />}
+            {query.rail === 'all' && !query.q && !query.format && !query.type && (
+              <>
+                <BlankDesignCard />
+                <ScratchCard href={pickerHref(query, { tab: 'code' })} />
+              </>
+            )}
             {savedItems.map((t) => (
               <TemplateCard
                 key={t.id}
