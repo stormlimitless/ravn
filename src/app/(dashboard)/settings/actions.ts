@@ -7,6 +7,7 @@ import { requireAdmin, requireOrg } from '@/lib/auth/current-user'
 import { createInvitation } from '@/lib/auth/invitations'
 import { MemberError, removeMember, updateMemberRole, updateOrganization } from '@/lib/auth/members'
 import { setSignupEnabled } from '@/lib/auth/users'
+import { SUNSET_CHOICES } from '@/lib/contacts/list-cleanup'
 import { clearAwsCredentials, saveAwsCredentials } from '@/lib/ses/setup'
 
 const OrgSchema = z.object({
@@ -15,6 +16,7 @@ const OrgSchema = z.object({
   defaultFromName: z.string().max(100).optional(),
   // Braces would be read as Handlebars once the address is spliced into a campaign footer.
   postalAddress: z.string().max(300).regex(/^[^{}<>]*$/).optional(),
+  sunsetAfter: z.enum(['off', ...SUNSET_CHOICES.map(String)]).optional(),
 })
 const CredentialsSchema = z.object({ accessKeyId: z.string().min(16).max(128), secretAccessKey: z.string().min(16).max(128), region: z.string().regex(/^[a-z]{2}-[a-z]+-\d$/) })
 const InviteSchema = z.object({ email: z.email(), role: z.enum(['admin', 'member']) })
@@ -23,7 +25,8 @@ export async function updateOrganizationAction(formData: FormData) {
   const { org } = await requireAdmin()
   const parsed = OrgSchema.safeParse(Object.fromEntries(formData))
   if (!parsed.success) redirect('/settings?error=invalid_organization')
-  await updateOrganization(org.id, parsed.data)
+  const { sunsetAfter, ...rest } = parsed.data
+  await updateOrganization(org.id, { ...rest, sunsetAfter: sunsetAfter === undefined ? undefined : sunsetAfter === 'off' ? null : Number(sunsetAfter) })
   revalidatePath('/settings')
 }
 

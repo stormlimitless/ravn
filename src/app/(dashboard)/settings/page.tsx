@@ -13,6 +13,7 @@ import { requireOrg } from '@/lib/auth/current-user'
 import { listMembers } from '@/lib/auth/members'
 import { listInvitations } from '@/lib/auth/invitations'
 import { formErrorMessage } from '@/lib/form-errors'
+import { CHECK_IN_GRACE_DAYS, SUNSET_CHOICES } from '@/lib/contacts/list-cleanup'
 import { InviteForm } from './invite-form'
 import { clearAwsCredentialsAction, removeMemberAction, saveAwsCredentialsAction, setSignupEnabledAction, updateOrganizationAction, updateRoleAction } from './actions'
 
@@ -48,6 +49,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <div className="space-y-1"><Label htmlFor="name">Name</Label><Input id="name" name="name" defaultValue={org.name} required disabled={!canManage} /></div>
                 <div className="space-y-1"><Label htmlFor="defaultFrom">Default from address</Label><Input id="defaultFrom" name="defaultFrom" type="email" defaultValue={org.defaultFrom ?? ''} disabled={!canManage} /></div>
                 <div className="space-y-1"><Label htmlFor="defaultFromName">Default from name</Label><Input id="defaultFromName" name="defaultFromName" defaultValue={org.defaultFromName ?? ''} disabled={!canManage} /></div>
+                <div className="space-y-1">
+                  <Label htmlFor="sunsetAfter">List cleanup</Label>
+                  <Select name="sunsetAfter" defaultValue={org.sunsetAfter ? String(org.sunsetAfter) : 'off'} items={{ off: 'Off', ...Object.fromEntries(SUNSET_CHOICES.map((n) => [String(n), `After ${n} ignored campaigns`])) }} disabled={!canManage}>
+                    <SelectTrigger id="sunsetAfter" className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="off">Off</SelectItem>
+                      {SUNSET_CHOICES.map((n) => <SelectItem key={n} value={String(n)}>After {n} ignored campaigns</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">Contacts who open or click none of that many campaigns in a row get one email asking whether they still want them. If they do not answer within {CHECK_IN_GRACE_DAYS} days they become inactive and stop receiving campaigns. Needs a default from address.</p>
+                </div>
                 <div className="space-y-1"><Label htmlFor="postalAddress">Postal address</Label><Textarea id="postalAddress" name="postalAddress" rows={2} maxLength={300} placeholder="Acme AS, Storgata 1, 0155 Oslo, Norway" defaultValue={org.postalAddress ?? ''} disabled={!canManage} /></div>
                 {canManage && <Button type="submit" className="w-fit">Save</Button>}
               </form>

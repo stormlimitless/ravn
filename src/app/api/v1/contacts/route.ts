@@ -5,7 +5,7 @@ import { parseLimit } from '@/lib/api/pagination'
 import { contactView } from '@/lib/api/views'
 import { ContactError, ContactInputSchema, getContact, listContacts, upsertContact } from '@/lib/contacts/contacts'
 
-const STATUSES: ContactStatus[] = ['active', 'unsubscribed', 'bounced', 'complained']
+const STATUSES: ContactStatus[] = ['active', 'unsubscribed', 'bounced', 'complained', 'inactive']
 
 export const POST = withApiKey('write', async (req, ctx) => {
   const input = await parseBody(req, ContactInputSchema)

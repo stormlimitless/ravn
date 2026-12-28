@@ -29,6 +29,7 @@ const TONES: Record<string, string> = {
   stopped: 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-200',
   archived: 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-200',
   paused: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
+  inactive: 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-200',
   disabled: 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-200',
 }
 

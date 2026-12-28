@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import { runListCleanup } from '@/lib/contacts/list-cleanup'
 import { createPgBoss, PgBossQueue } from '@/lib/queue/pg-boss'
 import { setQueue } from '@/lib/queue/queue'
 import { defaultSetupDeps } from '@/lib/ses/setup'
@@ -57,6 +58,11 @@ async function main() {
   await boss.work<{ deliveryId: string }>('webhook.deliver', async (jobs) => {
     for (const job of jobs) await handleWebhookDeliver(job.data)
   })
+
+  await boss.work('contacts.cleanup', async () => {
+    await runListCleanup({ queue })
+  })
+  await boss.schedule('contacts.cleanup', '17 * * * *')
 
   console.log(`ravn worker started (pid ${process.pid})`)
 
