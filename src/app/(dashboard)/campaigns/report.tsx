@@ -1,8 +1,9 @@
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, Eye, Flag, type LucideIcon, Mail, MousePointerClick, SkipForward, UserMinus, Users } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Eye, Flag, type LucideIcon, Mail, MousePointerClick, PauseCircle, SkipForward, UserMinus, Users } from 'lucide-react'
 import type { Campaign } from '@prisma/client'
 import { StateBadge } from '@/components/state-badge'
 import { EmptyState } from '@/components/empty-state'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -11,7 +12,7 @@ import { cursorPage } from '@/lib/api/pagination'
 import { EMPTY_STATS, getCampaignStats, percent } from '@/lib/campaigns/stats'
 import { getSegment } from '@/lib/segments/segments'
 import { getListById } from '@/lib/contacts/lists'
-import { cancelCampaignAction } from './actions'
+import { cancelCampaignAction, pauseCampaignAction, resumeCampaignAction } from './actions'
 import { CampaignLifecycleActions } from './lifecycle-actions'
 
 const PAGE = 50
@@ -50,10 +51,20 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       })
   const page = cursorPage(rows, PAGE)
-  const canCancel = campaign.state === 'scheduled' || campaign.state === 'sending'
+  const canCancel = campaign.state === 'scheduled' || campaign.state === 'sending' || campaign.state === 'paused'
 
   return (
     <div className="space-y-8">
+      {campaign.state === 'paused' && (
+        <Alert>
+          <PauseCircle />
+          <AlertTitle>Sending is paused</AlertTitle>
+          <AlertDescription>
+            <p>{campaign.pausedReason ?? 'The campaign was paused.'}</p>
+            <p>{s.queued} message{s.queued === 1 ? ' is' : 's are'} waiting. Resume to send them, or cancel to drop them.</p>
+          </AlertDescription>
+        </Alert>
+      )}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
         <Stat icon={Users} label="Recipients" value={campaign.recipientCount} />
         <Stat icon={SkipForward} label="Skipped" value={campaign.skippedCount} sub={percent(campaign.skippedCount, campaign.recipientCount + campaign.skippedCount)} />
@@ -80,10 +91,22 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
       </Card>
 
       <div className="flex gap-2">
+        {campaign.state === 'sending' && (
+          <form action={pauseCampaignAction}>
+            <input type="hidden" name="id" value={campaign.id} />
+            <Button type="submit" variant="outline">Pause sending</Button>
+          </form>
+        )}
+        {campaign.state === 'paused' && (
+          <form action={resumeCampaignAction}>
+            <input type="hidden" name="id" value={campaign.id} />
+            <Button type="submit">Resume sending</Button>
+          </form>
+        )}
         {canCancel && (
           <form action={cancelCampaignAction}>
             <input type="hidden" name="id" value={campaign.id} />
-            <Button type="submit" variant="outline" className="text-destructive">{campaign.state === 'sending' ? 'Cancel remaining sends' : 'Cancel campaign'}</Button>
+            <Button type="submit" variant="outline" className="text-destructive">{campaign.state === 'scheduled' ? 'Cancel campaign' : 'Cancel remaining sends'}</Button>
           </form>
         )}
         <CampaignLifecycleActions campaign={campaign} />

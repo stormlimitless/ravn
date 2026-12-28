@@ -7,6 +7,7 @@ import { requireOrg } from '@/lib/auth/current-user'
 import { archiveCampaign, CampaignError, cancelCampaign, createDraft, deleteCampaign, getCampaign, resolveCampaignContent, unarchiveCampaign } from '@/lib/campaigns/campaigns'
 import { campaignContext, ensureUnsubscribeLink } from '@/lib/campaigns/content'
 import { createFolder, deleteFolder, FolderError, moveCampaignsToFolder, renameFolder } from '@/lib/campaigns/folders'
+import { pauseCampaign, resumeCampaign } from '@/lib/campaigns/pause'
 import { SAMPLE_CONTACT } from '@/lib/campaigns/sample'
 import { countAudience } from '@/lib/contacts/audience'
 import { getListById } from '@/lib/contacts/lists'
@@ -51,6 +52,30 @@ export async function cancelCampaignAction(formData: FormData) {
   const id = String(formData.get('id'))
   try {
     await cancelCampaign(org.id, id)
+  } catch (err) {
+    if (!(err instanceof CampaignError)) throw err
+  }
+  revalidatePath('/campaigns')
+  revalidatePath(`/campaigns/${id}`)
+}
+
+export async function pauseCampaignAction(formData: FormData) {
+  const { org, user } = await requireOrg()
+  const id = String(formData.get('id'))
+  try {
+    await pauseCampaign(org.id, id, `Paused by ${user.email}.`)
+  } catch (err) {
+    if (!(err instanceof CampaignError)) throw err
+  }
+  revalidatePath('/campaigns')
+  revalidatePath(`/campaigns/${id}`)
+}
+
+export async function resumeCampaignAction(formData: FormData) {
+  const { org } = await requireOrg()
+  const id = String(formData.get('id'))
+  try {
+    await resumeCampaign(org.id, id, { queue: await getQueue() })
   } catch (err) {
     if (!(err instanceof CampaignError)) throw err
   }

@@ -75,7 +75,7 @@ function condition(c: Condition): Prisma.Sql {
     }
     default: {
       const type = c.op === 'opened' ? 'open' : 'click'
-      const count = Prisma.sql`(SELECT COUNT(*) FROM "Message" m JOIN "MessageEvent" me ON me."messageId" = m.id WHERE m."contactId" = c.id AND me.type = ${type}::"MessageEventType" AND me."occurredAt" > ${since(c.withinDays)})`
+      const count = Prisma.sql`(SELECT COUNT(*) FROM "Message" m JOIN "MessageEvent" me ON me."messageId" = m.id WHERE m."contactId" = c.id AND me.type = ${type}::"MessageEventType" AND NOT me.automated AND me."occurredAt" > ${since(c.withinDays)})`
       return c.negate ? Prisma.sql`${count} = 0` : Prisma.sql`${count} > 0`
     }
   }

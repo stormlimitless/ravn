@@ -81,6 +81,7 @@ enum CampaignState {
   draft
   scheduled
   sending
+  paused
   sent
   cancelled
 }
@@ -151,6 +152,7 @@ model Organization {
   slug              String              @unique
   defaultFrom       String?
   defaultFromName   String?
+  postalAddress     String?
   sendSlotCursor    DateTime?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
@@ -378,6 +380,8 @@ model MessageEvent {
   messageId  String
   type       MessageEventType
   payload    Json
+  // Opens and clicks made by link scanners and security gateways rather than a person.
+  automated  Boolean          @default(false)
   occurredAt DateTime
   createdAt  DateTime         @default(now())
   message    Message          @relation(fields: [messageId], references: [id], onDelete: Cascade)
@@ -560,6 +564,7 @@ model Campaign {
   design            Json?
   folderId          String?
   state             CampaignState       @default(draft)
+  pausedReason      String?
   scheduledAt       DateTime?
   startedAt         DateTime?
   completedAt       DateTime?

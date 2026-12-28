@@ -63,8 +63,27 @@ count will generally be larger than the campaign's eligible-recipient count.
 Segments are described in `segments.md`.
 
 Cancel from `scheduled` simply marks the campaign cancelled; the job exits
-when it sees the state. Cancel from `sending` also fails every message still
-`queued` with `campaign_cancelled`; messages already handed to SES stay.
+when it sees the state. Cancel from `sending` or `paused` also fails every
+message still `queued` with `campaign_cancelled`; messages already handed to
+SES stay.
+
+### Pausing
+
+A `sending` campaign can be paused from its report, and pauses itself when its
+reputation numbers go bad: after every permanent bounce or complaint on one of
+its messages, the hard-bounce rate is checked once 100 messages have been
+sent and the complaint rate once 1,250 have. Above 2.5% bounces or 0.08%
+complaints the campaign moves to `paused` with the reason in `pausedReason`
+and a `campaign.paused` webhook fires. The limits sit under the 5% and 0.1%
+at which SES puts an account under review; they are `HEALTH_LIMITS` in
+`src/lib/campaigns/pause.ts`.
+
+Pausing changes nothing but the state. Expansion stops at the next page
+boundary, the `email.send` handler leaves a paused campaign's messages
+`queued` instead of sending them, and the stuck-message sweep skips them.
+Resuming flips the state back to `sending`, reserves fresh send slots for the
+queued messages, enqueues them again, and enqueues `campaign.send` so
+expansion carries on where it stopped.
 
 The campaign becomes `sent` when expansion is done and no message is left in
 `queued` or `sending`. The five-minute `ses.sync` job performs that check.
@@ -109,6 +128,16 @@ of every future audience and cannot be re-added to a list through the API.
 Both are idempotent and record an `unsubscribe` event on the originating
 message. The mailto address is not read by ravn in this version; it exists
 for clients that require it.
+
+## Opens, clicks and link scanners
+
+Corporate security gateways fetch every link and image in a message as it
+arrives, which SES reports as opens and clicks. Each open and click is stored
+with `automated = true` when its user agent belongs to a scanner or an HTTP
+library, or when it came less than ten seconds after delivery (after the send,
+when the delivery event has not arrived yet). Automated events stay on the
+message's timeline and in webhooks, but campaign open and click counts and the
+`opened` and `clicked` segment conditions ignore them.
 
 ## Bounces and complaints
 
