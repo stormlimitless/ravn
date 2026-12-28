@@ -22,3 +22,10 @@ test('on a phone the sidebar is a menu, and no page scrolls sideways', async ({ 
     expect(overflow, path).toBeLessThanOrEqual(0)
   }
 })
+
+test('on a phone the automation editor drops the diagram and keeps its save buttons in reach', async ({ page }) => {
+  await page.goto('/automations/new?recipe=welcome')
+  await expect(page.getByLabel('Step 1 subject')).toBeVisible()
+  await expect(page.locator('.react-flow')).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Activate' })).toBeInViewport()
+})

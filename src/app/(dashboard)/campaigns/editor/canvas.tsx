@@ -115,7 +115,7 @@ function DropZone({ target, design, h, inline }: { target: DropTarget; design: C
         e.stopPropagation()
         h.onDrop(target)
       }}
-      className={inline ? 'h-3' : dragging ? 'w-full py-1' : 'group/zone relative h-3 w-full'}
+      className={inline ? 'h-3' : dragging ? 'w-full py-1' : 'group/zone relative h-3 w-full pointer-coarse:h-8'}
     >
       {!inline && !h.drag && target.kind === 'root' && <Inserter onInsert={(blocks) => h.onInsert(target.index, blocks)} />}
       {dragging ? (
@@ -130,11 +130,11 @@ function DropZone({ target, design, h, inline }: { target: DropTarget; design: C
 }
 
 function Toolbar({ id, h, canUp, canDown, text, isParagraph }: { id: string; h: Handlers; canUp: boolean; canDown: boolean; text: boolean; isParagraph: boolean }) {
-  const btn = 'flex size-6 items-center justify-center rounded-md text-foreground/70 hover:bg-muted hover:text-foreground disabled:opacity-30 [&_svg]:size-3.5'
+  const btn = 'flex size-6 items-center justify-center rounded-md text-foreground/70 pointer-coarse:size-8 hover:bg-muted hover:text-foreground disabled:opacity-30 [&_svg]:size-3.5'
   // Clear of the block, not overlapping it: the text underneath has to stay clickable.
   return (
-    <div className="absolute right-1 -top-8 z-10 flex items-center gap-0.5 rounded-lg border bg-background p-0.5 shadow-sm">
-      <span className="flex size-6 cursor-grab items-center justify-center text-muted-foreground [&_svg]:size-3.5"><GripVertical /></span>
+    <div className="absolute right-1 -top-8 z-10 pointer-coarse:-top-10 flex items-center gap-0.5 rounded-lg border bg-background p-0.5 shadow-sm">
+      <span className="flex size-6 cursor-grab items-center pointer-coarse:hidden justify-center text-muted-foreground [&_svg]:size-3.5"><GripVertical /></span>
       {text && (
         <>
           <TextToolbar blockId={id} lists={isParagraph} onChange={(html) => h.onText(id, html)} />
@@ -271,6 +271,7 @@ function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; 
   const hiddenHere = block.layout?.hiddenOn === (h.stacked ? 'mobile' : 'desktop')
   return (
     <div
+      data-block={block.id}
       draggable={h.editingId !== block.id}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', block.id)
@@ -289,7 +290,7 @@ function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; 
         // Hidden rows stay visible to edit, faded, the way an editor has to show what it hides.
         opacity: hiddenHere ? 0.4 : undefined,
       }}
-      className={`group/block relative cursor-pointer rounded-sm px-1 py-0.5 outline-offset-2 ${selected ? 'outline-2 outline-primary' : 'hover:outline-1 hover:outline-primary/40'}`}
+      className={`group/block relative scroll-mt-12 cursor-pointer rounded-sm px-1 py-0.5 outline-offset-2 ${selected ? 'outline-2 outline-primary' : 'hover:outline-1 hover:outline-primary/40'}`}
     >
       {hiddenHere && (
         <span className="absolute top-1 left-1 z-10 rounded bg-background/90 px-1 text-[10px] text-muted-foreground">

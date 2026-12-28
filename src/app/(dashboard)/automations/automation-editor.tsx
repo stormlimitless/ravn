@@ -98,7 +98,7 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
         <input type="hidden" name="id" value={form.id} />
         <input type="hidden" name="steps" value={JSON.stringify(form.steps)} />
         <div className="space-y-1"><Label htmlFor="name">Name</Label><Input id="name" name="name" placeholder="Welcome series" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor="triggerType">Trigger</Label>
             <Select name="triggerType" value={form.triggerType} onValueChange={(v) => setForm({ ...form, triggerType: v as EditorTriggerType })}>
@@ -155,7 +155,10 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
         </div>
         <p className="text-xs text-muted-foreground">Verified senders: {identities.length > 0 ? identities.join(', ') : 'none yet'}</p>
 
-        <AutomationCanvas trigger={trigger} steps={form.steps} lists={lists} segments={segments} />
+        {/* On a phone the step list below already reads as the flow; the diagram's nodes would be too small to use. */}
+        <div className="hidden md:block">
+          <AutomationCanvas trigger={trigger} steps={form.steps} lists={lists} segments={segments} />
+        </div>
 
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium">Steps</legend>
@@ -241,12 +244,13 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
           <p className="text-xs text-muted-foreground">Variables: contact.email, contact.firstName, contact.lastName, contact attributes, event.name, event.properties.*, automation.name, unsubscribeUrl (list triggers only).</p>
         </fieldset>
 
-        {state.error && <p className="text-sm text-destructive">{state.error}</p>}
-        {state.ok && <p className="text-sm text-emerald-700">Saved.</p>}
-        <div className="flex gap-2">
+        {/* Pinned so a long series can be saved from wherever you are in it. */}
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t bg-background/95 py-3 backdrop-blur">
           <Button type="submit" name="intent" value="save" variant="outline" disabled={pending}>Save draft</Button>
           <Button type="submit" name="intent" value="activate" disabled={pending}>Activate</Button>
-          <Link href="/automations" className="text-sm self-center underline">Back</Link>
+          <Link href="/automations" className="text-sm underline">Back</Link>
+          {state.error && <p className="w-full text-sm text-destructive">{state.error}</p>}
+          {state.ok && <p className="text-sm text-emerald-700">Saved.</p>}
         </div>
       </form>
 
@@ -276,7 +280,7 @@ function SendStepFields({ n, step, templates, onChange, onPreview }: { n: number
   return (
     <div className="space-y-2" onFocus={onPreview}>
       <div className="space-y-1"><Label htmlFor={`subject-${n}`}>Subject</Label><Input id={`subject-${n}`} aria-label={`Step ${n} subject`} value={step.subject} onChange={(e) => onChange({ ...step, subject: e.target.value })} /></div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div className="space-y-1"><Label htmlFor={`from-${n}`}>From address</Label><Input id={`from-${n}`} type="email" aria-label={`Step ${n} from`} value={step.from} onChange={(e) => onChange({ ...step, from: e.target.value })} /></div>
         <div className="space-y-1"><Label htmlFor={`fromName-${n}`}>From name</Label><Input id={`fromName-${n}`} aria-label={`Step ${n} from name`} value={step.fromName ?? ''} onChange={(e) => onChange({ ...step, fromName: e.target.value || null })} /></div>
       </div>

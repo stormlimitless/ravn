@@ -37,7 +37,7 @@ export function Inserter({ onInsert }: { onInsert: (blocks: DesignBlock[]) => vo
           e.stopPropagation()
           setOpen(true)
         }}
-        className={`absolute top-1/2 left-1/2 z-10 flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-opacity hover:border-primary hover:text-primary focus-visible:opacity-100 ${open ? 'opacity-100' : 'opacity-0 group-hover/zone:opacity-100'}`}
+        className={`absolute top-1/2 left-1/2 z-10 flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-opacity hover:border-primary hover:text-primary focus-visible:opacity-100 ${open ? 'opacity-100' : 'opacity-0 group-hover/zone:opacity-100 pointer-coarse:opacity-100'}`}
       >
         <Plus className="size-3.5" />
       </button>

@@ -214,6 +214,12 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // On a phone the settings sheet covers the lower part of the canvas, so bring the block it edits to the top.
+  useEffect(() => {
+    if (!selectedId || !window.matchMedia('(max-width: 767px)').matches) return
+    document.querySelector(`[data-block="${CSS.escape(selectedId)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [selectedId])
+
   const append = (block: DesignBlock) => {
     editor.setBlocks(insertBlock(design.blocks, block, { kind: 'root', index: design.blocks.length }))
     setSelectedId(block.id)
@@ -319,7 +325,10 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
                 onClose={() => setSelectedId(null)}
               />
             ) : panel === 'add' ? (
-              <AddPanel onDragStart={setDrag} onDragEnd={endDrag} onAppend={append} onAppendMany={(blocks) => editor.setBlocks(insertBlocks(design.blocks, blocks, design.blocks.length))} />
+              <AddPanel onDragStart={setDrag} onDragEnd={endDrag} onAppend={append} onAppendMany={(blocks) => {
+                editor.setBlocks(insertBlocks(design.blocks, blocks, design.blocks.length))
+                setSelectedId(blocks[0]?.id ?? null)
+            }} />
             ) : panel === 'layers' ? (
               <LayersPanel design={design} selectedId={selectedId} onSelect={setSelectedId} onNudge={handlers.onNudge} onRemove={handlers.onRemove} />
             ) : panel === 'styles' ? (
