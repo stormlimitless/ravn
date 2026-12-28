@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, Eye, Flag, type LucideIcon, Mail, MousePointerClick, PauseCircle, SkipForward, UserMinus, Users } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Globe, Eye, Flag, type LucideIcon, Mail, MousePointerClick, PauseCircle, SkipForward, UserMinus, Users } from 'lucide-react'
 import type { Campaign } from '@prisma/client'
 import { StateBadge } from '@/components/state-badge'
 import { EmptyState } from '@/components/empty-state'
@@ -12,7 +12,7 @@ import { cursorPage } from '@/lib/api/pagination'
 import { EMPTY_STATS, getCampaignStats, percent } from '@/lib/campaigns/stats'
 import { getSegment } from '@/lib/segments/segments'
 import { getListById } from '@/lib/contacts/lists'
-import { cancelCampaignAction, pauseCampaignAction, resumeCampaignAction, sendToRestAction } from './actions'
+import { cancelCampaignAction, pauseCampaignAction, resumeCampaignAction, sendToRestAction, setArchiveVisibilityAction } from './actions'
 import { CampaignLifecycleActions } from './lifecycle-actions'
 import { AbTestResults } from './ab-test-results'
 import { ProviderBreakdown } from './provider-breakdown'
@@ -34,11 +34,45 @@ function Stat({ icon: Icon, label, value, sub }: { icon: LucideIcon; label: stri
   )
 }
 
+function ArchiveCard({ campaign, org }: { campaign: Campaign; org: { slug: string; archiveEnabled: boolean } }) {
+  const url = `/archive/${org.slug}/${campaign.id}`
+  const shown = org.archiveEnabled && !campaign.hideFromArchive
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <Globe className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <div className="text-sm">
+            <p className="font-medium">Public archive</p>
+            <p className="text-muted-foreground">
+              {!org.archiveEnabled ? (
+                <>The archive is off. Turn it on in <Link href="/settings" className="underline">Settings</Link> to publish sent campaigns.</>
+              ) : shown ? (
+                <>Readable by anyone at <a href={url} target="_blank" rel="noreferrer" className="underline">{url}</a></>
+              ) : (
+                'Hidden from the archive.'
+              )}
+            </p>
+          </div>
+        </div>
+        {org.archiveEnabled && (
+          <form action={setArchiveVisibilityAction}>
+            <input type="hidden" name="id" value={campaign.id} />
+            <input type="hidden" name="hide" value={shown ? '1' : '0'} />
+            <Button type="submit" size="sm" variant="outline">{shown ? 'Hide from archive' : 'Show in archive'}</Button>
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 export async function CampaignReport({ organizationId, campaign, cursor }: { organizationId: string; campaign: Campaign; cursor?: string }) {
-  const [statsMap, list, segment] = await Promise.all([
+  const [statsMap, list, segment, org] = await Promise.all([
     getCampaignStats(organizationId, [campaign.id]),
     getListById(organizationId, campaign.listId),
     campaign.segmentId ? getSegment(organizationId, campaign.segmentId) : null,
+    prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { slug: true, archiveEnabled: true } }),
   ])
   const s = statsMap.get(campaign.id) ?? EMPTY_STATS
   let cursorValid = true
@@ -94,6 +128,8 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
 
       <AbTestResults organizationId={organizationId} campaign={campaign} />
       <ProviderBreakdown organizationId={organizationId} campaignId={campaign.id} />
+
+      {campaign.state === 'sent' && <ArchiveCard campaign={campaign} org={org} />}
 
       <Card>
         <CardHeader><CardTitle className="text-base">Details</CardTitle></CardHeader>

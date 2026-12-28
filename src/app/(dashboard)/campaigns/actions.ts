@@ -17,6 +17,7 @@ import { getSegment } from '@/lib/segments/segments'
 import { parseFilter } from '@/lib/segments/schemas'
 import { createMessage, SendError } from '@/lib/email/send'
 import { getQueue } from '@/lib/queue/queue'
+import { prisma } from '@/lib/db/prisma'
 
 export type FormState = { error?: string; ok?: boolean }
 
@@ -214,4 +215,11 @@ export async function createDraftAction(formData: FormData): Promise<void> {
   }
   revalidatePath('/campaigns')
   redirect(`/campaigns/${id}/start`)
+}
+
+export async function setArchiveVisibilityAction(formData: FormData) {
+  const { org } = await requireOrg()
+  const id = String(formData.get('id'))
+  await prisma.campaign.updateMany({ where: { id, organizationId: org.id }, data: { hideFromArchive: formData.get('hide') === '1' } })
+  revalidatePath(`/campaigns/${id}`)
 }

@@ -225,6 +225,18 @@ Starting a campaign from a template, or using **Change template** in the builder
 template's stored blocks when it has them. **Save as a template** from a campaign keeps the
 campaign's blocks too.
 
+## Public archive
+
+With **Public newsletter archive** on in Settings, every sent campaign is published at
+`/archive/<org-slug>`, newest first, with an RSS feed at `/archive/<org-slug>/feed.xml`.
+**Hide from archive** on a campaign's report takes a single campaign out.
+
+The page shows the html snapshot that was sent, with the postal address footer and, for an
+A/B test, the winning subject. Merge tags render for an anonymous reader, so
+`{{contact.firstName}}` comes out empty and `{{unsubscribeUrl}}` is `#`. The email itself is
+served from `/archive/<org-slug>/<id>/email` with a `sandbox` Content-Security-Policy and
+embedded in a sandboxed frame, so its markup gets an opaque origin and cannot run scripts.
+
 ## Pacing
 
 Campaign sends must not exceed the SES account send rate, and transactional
