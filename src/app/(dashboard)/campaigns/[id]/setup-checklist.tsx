@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { CheckCircle2, ChevronLeft, Circle } from 'lucide-react'
+import { CheckCircle2, ChevronLeft, Circle, CircleDashed } from 'lucide-react'
 import type { Campaign } from '@prisma/client'
 import { StateBadge } from '@/components/state-badge'
 import { LivePreview } from '@/components/live-preview'
@@ -63,6 +63,7 @@ function targetItems(data: SetupData): Record<string, string> {
 function SectionCard({
   id,
   complete,
+  optional,
   summary,
   expanded,
   campaignId,
@@ -71,6 +72,8 @@ function SectionCard({
 }: {
   id: SectionId
   complete: boolean
+  /** An optional step that has not been set up: neither done nor blocking. */
+  optional?: boolean
   summary: React.ReactNode
   expanded: boolean
   campaignId: string
@@ -81,9 +84,18 @@ function SectionCard({
   return (
     <Card>
       <CardContent className="flex items-start gap-3">
-        {complete ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" /> : <Circle className="mt-0.5 size-5 shrink-0 text-muted-foreground" />}
+        {optional ? (
+          <CircleDashed className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+        ) : complete ? (
+          <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" />
+        ) : (
+          <Circle className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+        )}
         <div className="min-w-0 flex-1">
-          <p className="font-medium">{SECTION_LABELS[id]}</p>
+          <p className="font-medium">
+            {SECTION_LABELS[id]}
+            {optional && <span className="ml-2 text-xs font-normal text-muted-foreground">Optional</span>}
+          </p>
           <div className="mt-0.5 text-sm text-muted-foreground">{summary}</div>
         </div>
         <Link href={editHref ?? (expanded ? `/campaigns/${campaignId}` : `/campaigns/${campaignId}?section=${id}`)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
@@ -297,6 +309,7 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, lis
       <SectionCard
         id="test"
         complete={complete('test')}
+        optional={!isAbTest(campaign)}
         expanded={section === 'test'}
         campaignId={campaign.id}
         summary={
@@ -357,6 +370,7 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, lis
       <SectionCard
         id="schedule"
         complete={complete('schedule')}
+        optional={!campaign.scheduledAt}
         expanded={section === 'schedule'}
         campaignId={campaign.id}
         summary={campaign.scheduledAt ? campaign.scheduledAt.toLocaleString() : 'Send immediately'}

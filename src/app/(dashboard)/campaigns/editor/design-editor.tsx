@@ -1,13 +1,14 @@
 'use client'
 
 import { useEffect, useMemo, useState, useTransition } from 'react'
-import { ChevronDown, ChevronLeft, Eye, Monitor, Plus, Redo2, Settings2, Smartphone, Sparkles, Undo2, Wand2 } from 'lucide-react'
+import { AlignLeft, ChevronDown, ChevronLeft, Eye, Image as ImageIcon, Monitor, MousePointerClick, Plus, Redo2, Settings2, Smartphone, Sparkles, Type, Undo2 } from 'lucide-react'
 import { LivePreview } from '@/components/live-preview'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { designFromHtml, renderDesign, type CampaignDesign, type DesignBlock } from '@/lib/campaigns/design'
+import { blankBlock, designFromHtml, renderDesign, type CampaignDesign, type DesignBlock } from '@/lib/campaigns/design'
+import { addressLines, containsAddress, FOOTER_TEXT } from '@/lib/campaigns/footer'
 import { inlineToText } from '@/lib/campaigns/rich-text'
 import { previewContext } from '@/lib/campaigns/sample'
 import { saveAsTemplateAction } from '../[id]/actions'
@@ -26,6 +27,10 @@ type Props = {
   campaignId: string
   name: string
   subject: string
+  from: string
+  fromName: string | null
+  previewText: string
+  postalAddress: string | null
   initialDesign: CampaignDesign
   initialText: string
   resources: EditorResources
@@ -46,9 +51,46 @@ type PanelId = (typeof RAIL)[number]['id']
 
 const EXIT_FORM = 'save-and-exit'
 
+const QUICK_ADD = [
+  { type: 'heading', label: 'Heading', icon: Type },
+  { type: 'paragraph', label: 'Paragraph', icon: AlignLeft },
+  { type: 'image', label: 'Image', icon: ImageIcon },
+  { type: 'button', label: 'Button', icon: MousePointerClick },
+] as const
+
+function Envelope({ from, fromName, subject, previewText }: { from: string; fromName: string | null; subject: string; previewText: string }) {
+  const sender = fromName || from
+  return (
+    <div className="flex items-start gap-3 rounded-lg border bg-background px-4 py-3 text-sm shadow-xs" title="How the email shows up in an inbox. Change these on the campaign page.">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-semibold text-brand-foreground uppercase" aria-hidden>{(sender || '?').slice(0, 1)}</span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate">
+          <span className="font-semibold">{sender || <span className="text-muted-foreground">No sender yet</span>}</span>
+          {fromName && from && <span className="ml-1.5 text-xs text-muted-foreground">{from}</span>}
+        </p>
+        <p className="truncate font-medium">{subject || <span className="font-normal text-muted-foreground">No subject yet</span>}</p>
+        <p className="truncate text-muted-foreground">{previewText || 'No preview text: inboxes show the first words of the email instead.'}</p>
+      </div>
+    </div>
+  )
+}
+
+function FooterPreview({ html, postalAddress }: { html: string; postalAddress: string | null }) {
+  const unsubscribe = !html.includes('unsubscribeUrl')
+  const address = postalAddress?.trim() && !containsAddress(html, postalAddress) ? addressLines(postalAddress).join(', ') : null
+  if (!unsubscribe && !address) return null
+  return (
+    <div className="mt-4 border-t border-dashed pt-3 text-center text-xs text-muted-foreground">
+      {unsubscribe && <p>{FOOTER_TEXT} <span className="underline">Unsubscribe</span>.</p>}
+      {address && <p>{address}</p>}
+      <p className="mt-1 text-[10px] font-medium tracking-wide uppercase">Added by ravn when sent</p>
+    </div>
+  )
+}
+
 const SAVE_LABELS: Record<string, string> = { clean: 'All changes saved', pending: 'Unsaved changes', saving: 'Saving…', saved: 'Changes saved' }
 
-export function DesignEditor({ campaignId, name, subject, initialDesign, initialText, resources, templates, migrated, notice }: Props) {
+export function DesignEditor({ campaignId, name, subject, from, fromName, previewText, postalAddress, initialDesign, initialText, resources, templates, migrated, notice }: Props) {
   const editor = useDesignEditor(campaignId, initialDesign, initialText, migrated)
   const [panel, setPanel] = useState<PanelId>('add')
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
@@ -165,9 +207,6 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
         {/* Submits the same save as the main button: a plain link would drop a pending autosave. */}
         <Button type="submit" form={EXIT_FORM} size="icon-sm" variant="ghost" aria-label="Save and go back"><ChevronLeft /></Button>
         <p className="truncate text-sm font-semibold">{name || 'Untitled campaign'}</p>
-        <button type="button" disabled title="Needs an AI service ravn is not connected to." className="flex cursor-not-allowed items-center gap-1 rounded-full border px-2.5 py-1 text-xs text-muted-foreground">
-          <Wand2 className="size-3.5" /> Help me design my email
-        </button>
         <div className="ml-auto flex items-center gap-1.5">
           <span className={`mr-1 text-xs ${status.state === 'error' ? 'text-destructive' : 'text-muted-foreground'}`} role="status">{saveLabel}</span>
           <Button type="button" size="icon-sm" variant="ghost" aria-label="Undo" disabled={!editor.canUndo} onClick={editor.undo}><Undo2 /></Button>
@@ -256,7 +295,24 @@ export function DesignEditor({ campaignId, name, subject, initialDesign, initial
               )
             })}
           </div>
-          <Canvas design={design} width={device === 'desktop' ? 600 : 375} h={handlers} />
+          <Canvas
+            design={design}
+            width={device === 'desktop' ? 600 : 375}
+            h={handlers}
+            envelope={<Envelope from={from} fromName={fromName} subject={subject} previewText={previewText} />}
+            footer={<FooterPreview html={html} postalAddress={postalAddress} />}
+            empty={
+              <div className="rounded-lg border border-dashed px-6 py-12 text-center">
+                <p className="font-medium">Start your email</p>
+                <p className="mt-1 text-sm text-muted-foreground">Add a first block, or drag one in from the left.</p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {QUICK_ADD.map(({ type, label, icon: Icon }) => (
+                    <Button key={type} type="button" size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); append(blankBlock(type)) }}><Icon /> {label}</Button>
+                  ))}
+                </div>
+              </div>
+            }
+          />
         </div>
       </div>
 

@@ -43,8 +43,8 @@ export const CONTENT_TILES: ContentTile[] = [
 ]
 
 /**
- * Tiles Mailchimp ships that this app has no honest implementation for. They are shown disabled
- * with the reason rather than hidden, so the gap is visible instead of looking like an oversight —
+ * Blocks Mailchimp ships that this app has no honest implementation for. They are listed with the
+ * reason, collapsed under the palette, so the gap is visible instead of looking like an oversight —
  * and never rendered as a block that invents products or copy.
  */
 export const UNAVAILABLE_TILES: Array<{ label: string; icon: LucideIcon; reason: string }> = [
