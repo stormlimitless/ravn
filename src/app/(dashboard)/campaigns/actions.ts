@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireOrg } from '@/lib/auth/current-user'
 import { archiveCampaign, CampaignError, cancelCampaign, createDraft, deleteCampaign, getCampaign, resolveCampaignContent, unarchiveCampaign } from '@/lib/campaigns/campaigns'
-import { campaignContext, ensureUnsubscribeLink } from '@/lib/campaigns/content'
+import { campaignContext, ensurePostalAddress, ensureUnsubscribeLink } from '@/lib/campaigns/content'
 import { createFolder, deleteFolder, FolderError, moveCampaignsToFolder, renameFolder } from '@/lib/campaigns/folders'
 import { pauseCampaign, resumeCampaign } from '@/lib/campaigns/pause'
 import { SAMPLE_CONTACT } from '@/lib/campaigns/sample'
@@ -26,7 +26,7 @@ export async function sendCampaignTestAction(_prev: FormState, formData: FormDat
   const campaign = await getCampaign(org.id, String(formData.get('id')))
   if (!campaign) return { error: 'Campaign not found.' }
   try {
-    const source = ensureUnsubscribeLink(await resolveCampaignContent(org.id, campaign))
+    const source = ensurePostalAddress(ensureUnsubscribeLink(await resolveCampaignContent(org.id, campaign)), org.postalAddress)
     await createMessage(
       org.id,
       { to: [to.data], from: campaign.from, fromName: campaign.fromName ?? undefined, replyTo: campaign.replyTo ?? undefined, subject: source.subject, html: source.html, text: source.text ?? undefined, data: campaignContext(SAMPLE_CONTACT, campaign).data, tags: ['campaign-test', campaign.id] },

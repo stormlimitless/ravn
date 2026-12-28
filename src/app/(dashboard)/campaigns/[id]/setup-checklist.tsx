@@ -13,8 +13,10 @@ import { MERGE_TAGS, type CampaignSetup } from '@/lib/campaigns/audience-targeti
 import { previewContext } from '@/lib/campaigns/sample'
 import type { SetupData } from '../editor-data'
 import { CampaignLifecycleActions } from '../lifecycle-actions'
-import { saveFromSectionAction, saveSubjectSectionAction, saveToSectionAction, sendCampaignAction } from './actions'
+import type { ReviewItem } from '@/lib/campaigns/review'
+import { saveFromSectionAction, saveSubjectSectionAction, saveToSectionAction } from './actions'
 import { ScheduleForm } from './schedule-form'
+import { ReviewList, SendDialog } from './send-dialog'
 import { SECTION_EDIT_LABELS, SECTION_LABELS, SECTION_PROMPTS, sectionComplete, sendBlocker, type CampaignSnapshot, type SectionId } from './sections'
 import { TestEmailForm } from './test-email-form'
 
@@ -27,6 +29,7 @@ type Props = {
   listName: string | null
   includeSegmentName: string | null
   excludeSegmentName: string | null
+  review: ReviewItem[]
 }
 
 // A datetime-local input wants the local wall clock with no zone; the stored instant is rendered in
@@ -104,7 +107,7 @@ function SaveRow({ campaignId }: { campaignId: string }) {
   )
 }
 
-export function SetupChecklist({ campaign, setup, recipients, data, section, listName, includeSegmentName, excludeSegmentName }: Props) {
+export function SetupChecklist({ campaign, setup, recipients, data, section, listName, includeSegmentName, excludeSegmentName, review }: Props) {
   const snapshot: CampaignSnapshot = {
     state: campaign.state,
     listId: campaign.listId,
@@ -319,10 +322,7 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, lis
         </div>
         <div className="flex items-center gap-2">
           <Link href="/campaigns" className={buttonVariants({ variant: 'ghost' })}>Finish later</Link>
-          <form action={sendCampaignAction}>
-            <input type="hidden" name="id" value={campaign.id} />
-            <Button type="submit" disabled={!ready} title={blocker ?? undefined}>{campaign.scheduledAt ? 'Schedule' : 'Send'}</Button>
-          </form>
+          <SendDialog campaignId={campaign.id} recipients={recipients} scheduledAt={campaign.scheduledAt ? campaign.scheduledAt.toLocaleString() : null} blocker={blocker} review={review} />
         </div>
       </div>
 
@@ -332,6 +332,14 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, lis
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           {checklist}
           <div className="space-y-4">
+            {review.length > 0 && (
+              <Card>
+                <CardContent>
+                  <p className="mb-3 font-medium">Pre-send checks</p>
+                  <ReviewList items={review} />
+                </CardContent>
+              </Card>
+            )}
             <LivePreview subject={campaign.subject} html={campaign.html ?? ''} text={campaign.text} data={previewContext(campaign)} height={420} />
             <TestEmailForm campaignId={campaign.id} />
           </div>

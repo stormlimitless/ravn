@@ -9,7 +9,13 @@ import { MemberError, removeMember, updateMemberRole, updateOrganization } from 
 import { setSignupEnabled } from '@/lib/auth/users'
 import { clearAwsCredentials, saveAwsCredentials } from '@/lib/ses/setup'
 
-const OrgSchema = z.object({ name: z.string().min(1).max(100), defaultFrom: z.union([z.email(), z.literal('')]).optional(), defaultFromName: z.string().max(100).optional() })
+const OrgSchema = z.object({
+  name: z.string().min(1).max(100),
+  defaultFrom: z.union([z.email(), z.literal('')]).optional(),
+  defaultFromName: z.string().max(100).optional(),
+  // Braces would be read as Handlebars once the address is spliced into a campaign footer.
+  postalAddress: z.string().max(300).regex(/^[^{}<>]*$/).optional(),
+})
 const CredentialsSchema = z.object({ accessKeyId: z.string().min(16).max(128), secretAccessKey: z.string().min(16).max(128), region: z.string().regex(/^[a-z]{2}-[a-z]+-\d$/) })
 const InviteSchema = z.object({ email: z.email(), role: z.enum(['admin', 'member']) })
 
