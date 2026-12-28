@@ -63,6 +63,7 @@ test('import a CSV, send a campaign to that list and read the report', async ({ 
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('3 recipients')).toBeVisible()
   await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /^Send( anyway)?$/ }).click()
   await expect(page).toHaveURL(/\/campaigns\/[a-z0-9]+$/)
   await expect(page.getByText('scheduled', { exact: true })).toBeVisible()
   runJobs()

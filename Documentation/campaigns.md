@@ -67,6 +67,25 @@ when it sees the state. Cancel from `sending` or `paused` also fails every
 message still `queued` with `campaign_cancelled`; messages already handed to
 SES stay.
 
+### Review before sending
+
+Send in the dashboard opens a confirmation that lists what the pre-send
+review (`src/lib/campaigns/review.ts`) found. It checks that the sender is
+verified, not on a mailbox provider's domain such as gmail.com (whose DMARC
+policy fails mail sent through SES), and that the domain or its parent
+publishes a DMARC record, which Gmail and Yahoo require of bulk senders. It
+checks the subject for length, capitals and repeated exclamation marks, that
+preview text is set, that the final HTML stays under Gmail's 102 KB clipping
+limit, and flags images without alt text and links that are empty, point at
+a placeholder host or use plain http. An unverified sender blocks the send;
+everything else is a warning the sender can override.
+
+The organization's postal address, set under Settings, is appended to every
+campaign's footer unless every line of it already appears in the email, the
+same way the unsubscribe footer is added when the content has no
+`{{unsubscribeUrl}}`. Commercial email needs one under CAN-SPAM and similar
+laws, so the review warns when none is set.
+
 ### Pausing
 
 A `sending` campaign can be paused from its report, and pauses itself when its

@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { requireOrg } from '@/lib/auth/current-user'
 import { countTargetedAudience, readSetup, resolveTargeting } from '@/lib/campaigns/audience-targeting'
 import { getCampaign } from '@/lib/campaigns/campaigns'
+import { reviewCampaign } from '@/lib/campaigns/review'
 import { listFolders } from '@/lib/campaigns/folders'
 import { getListById } from '@/lib/contacts/lists'
 import { formErrorMessage } from '@/lib/form-errors'
@@ -43,6 +44,8 @@ export default async function CampaignPage({ params, searchParams }: { params: P
     // The recipient figure the checklist shows is the one the send uses: the live include/exclude count.
     const filter = await resolveTargeting(org.id, campaign, setup, { getSegment })
     const recipients = list ? await countTargetedAudience(filter) : 0
+    // The review looks up DNS, so it waits until there is a subject and sender worth reviewing.
+    const review = campaign.subject && campaign.from ? await reviewCampaign(org.id, campaign) : []
 
     return (
       <>
@@ -57,6 +60,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
           listName={list?.name ?? null}
           includeSegmentName={includeSegment?.name ?? null}
           excludeSegmentName={excludeSegment?.name ?? null}
+          review={review}
         />
         <div className="mt-6">{folderRow}</div>
       </>

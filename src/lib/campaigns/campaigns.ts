@@ -9,7 +9,7 @@ import { normalizeEmail } from '@/lib/email/suppression'
 import { countAudience } from '@/lib/contacts/audience'
 import { getSegment } from '@/lib/segments/segments'
 import { parseFilter } from '@/lib/segments/schemas'
-import { campaignContext, ensureUnsubscribeLink } from './content'
+import { campaignContext, ensurePostalAddress, ensureUnsubscribeLink } from './content'
 import { CAMPAIGN_SEND_EXPIRY_SECONDS } from './expand'
 import { SAMPLE_CONTACT } from './sample'
 
@@ -259,8 +259,9 @@ export async function scheduleCampaign(organizationId: string, id: string, sched
     throw err
   }
   const content = await resolveCampaignContent(organizationId, campaign)
+  const org = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { postalAddress: true } })
   try {
-    renderTemplate(ensureUnsubscribeLink(content), campaignContext(SAMPLE_CONTACT, campaign).data)
+    renderTemplate(ensurePostalAddress(ensureUnsubscribeLink(content), org.postalAddress), campaignContext(SAMPLE_CONTACT, campaign).data)
   } catch (err) {
     if (err instanceof TemplateRenderError) throw new CampaignError('render_error', err.message)
     throw err

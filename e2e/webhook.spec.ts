@@ -71,6 +71,8 @@ test('create a webhook endpoint, send a campaign and see the delivery', async ({
   await page.getByLabel('Subject', { exact: true }).fill('Hello')
   await page.getByRole('button', { name: 'Save' }).click()
   await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /^Send( anyway)?$/ }).click()
+  await expect(page.getByText('scheduled', { exact: true })).toBeVisible()
 
   runJobs()
   await page.goto('/webhooks')

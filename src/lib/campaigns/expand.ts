@@ -6,7 +6,7 @@ import { getSegment } from '@/lib/segments/segments'
 import { parseFilter, type Filter } from '@/lib/segments/schemas'
 import { campaignView } from '@/lib/api/views'
 import { recordWebhookEvent } from '@/lib/webhooks/events'
-import { campaignContext, ensureUnsubscribeLink, listUnsubscribeHeaders } from './content'
+import { campaignContext, ensurePostalAddress, ensureUnsubscribeLink, listUnsubscribeHeaders } from './content'
 import { effectiveRate, reserveSendSlots, slotTimes } from './pacing'
 import { EMPTY_STATS, getCampaignStats } from './stats'
 
@@ -35,6 +35,7 @@ export async function expandCampaign(campaignId: string, deps: ExpandDeps): Prom
     if (campaign.html === null) throw new Error(`Campaign ${campaignId} has no content snapshot`)
     const html = campaign.html
     const config = await prisma.sesConfiguration.findUnique({ where: { organizationId: campaign.organizationId }, select: { sandbox: true, maxSendRate: true } })
+    const org = await prisma.organization.findUniqueOrThrow({ where: { id: campaign.organizationId }, select: { postalAddress: true } })
     const rate = effectiveRate(config)
     if (segmentFilter === undefined) {
       const segment = campaign.segmentId ? await getSegment(campaign.organizationId, campaign.segmentId) : null
@@ -45,7 +46,7 @@ export async function expandCampaign(campaignId: string, deps: ExpandDeps): Prom
       await prisma.campaign.updateMany({ where: { id: campaignId, state: 'sending' }, data: { expansionDone: true } })
       return
     }
-    const source = ensureUnsubscribeLink({ subject: campaign.subject, html, text: campaign.text })
+    const source = ensurePostalAddress(ensureUnsubscribeLink({ subject: campaign.subject, html, text: campaign.text }), org.postalAddress)
 
     // The sender is the same for every contact, so it is resolved once per page instead of once per message inside the transaction.
     let sender: { from: string; fromName: string | null }

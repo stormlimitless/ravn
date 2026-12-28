@@ -2,6 +2,7 @@ import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -41,12 +42,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
         <TabsContent value="organization" className="pt-4">
           <Card>
-            <CardHeader><CardTitle>Organization</CardTitle><CardDescription>The default from address is used when an API call omits `from`. It must belong to a verified identity.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>Organization</CardTitle><CardDescription>The default from address is used when an API call omits `from`. It must belong to a verified identity. The postal address goes in the footer of every campaign, as anti-spam laws require.</CardDescription></CardHeader>
             <CardContent>
               <form action={updateOrganizationAction} className="grid gap-4 max-w-lg">
                 <div className="space-y-1"><Label htmlFor="name">Name</Label><Input id="name" name="name" defaultValue={org.name} required disabled={!canManage} /></div>
                 <div className="space-y-1"><Label htmlFor="defaultFrom">Default from address</Label><Input id="defaultFrom" name="defaultFrom" type="email" defaultValue={org.defaultFrom ?? ''} disabled={!canManage} /></div>
                 <div className="space-y-1"><Label htmlFor="defaultFromName">Default from name</Label><Input id="defaultFromName" name="defaultFromName" defaultValue={org.defaultFromName ?? ''} disabled={!canManage} /></div>
+                <div className="space-y-1"><Label htmlFor="postalAddress">Postal address</Label><Textarea id="postalAddress" name="postalAddress" rows={2} maxLength={300} placeholder="Acme AS, Storgata 1, 0155 Oslo, Norway" defaultValue={org.postalAddress ?? ''} disabled={!canManage} /></div>
                 {canManage && <Button type="submit" className="w-fit">Save</Button>}
               </form>
             </CardContent>
