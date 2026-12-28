@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { campaignContext, containsAddress, ensurePostalAddress, ensureUnsubscribeLink, listUnsubscribeHeaders } from '@/lib/campaigns/content'
+import { campaignContext, ensureUnsubscribeLink, listUnsubscribeHeaders } from '@/lib/campaigns/content'
+import { containsAddress, ensurePostalAddress } from '@/lib/campaigns/footer'
 import { contactVars, previewContext, SAMPLE_CONTACT } from '@/lib/campaigns/sample'
 import { verifyUnsubscribeToken } from '@/lib/campaigns/unsubscribe'
 

@@ -42,8 +42,8 @@ export async function getProviderStats(organizationId: string, campaignId: strin
            COUNT(*) FILTER (WHERE m.state = 'delivered')::int AS delivered,
            COUNT(*) FILTER (WHERE m.state = 'bounced')::int AS bounced,
            COUNT(*) FILTER (WHERE m.state = 'complained')::int AS complained,
-           COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MessageEvent" e WHERE e."messageId" = m.id AND e.type = 'open'))::int AS opened,
-           COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MessageEvent" e WHERE e."messageId" = m.id AND e.type = 'click'))::int AS clicked
+           COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MessageEvent" e WHERE e."messageId" = m.id AND e.type = 'open' AND NOT e.automated))::int AS opened,
+           COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MessageEvent" e WHERE e."messageId" = m.id AND e.type = 'click' AND NOT e.automated))::int AS clicked
     FROM "Message" m
     WHERE m."organizationId" = ${organizationId}
       AND m."campaignId" = ${campaignId}

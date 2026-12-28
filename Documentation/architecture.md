@@ -54,8 +54,14 @@ about what a contact did, not what SES did with a message. An automation's
 trigger (an event name or a list subscription) creates a run per contact
 with a snapshot of the steps; the worker executes runs as `automation.step`
 jobs, scheduling waits with `startAfter` and creating messages through the
-same `createMessage` as everything else. See `automations.md` for the stop
-rules and crash handling.
+same `createMessage` as everything else. Five workers take one
+`automation.step` job each rather than one worker taking batches, because
+pg-boss fails a batch as a whole and a webhook step that fails must retry
+alone. See `automations.md` for the stop rules and crash handling.
+
+An hourly `contacts.cleanup` job sends check-in emails to contacts who stopped
+reading and retires the ones who do not answer, for organizations that turned
+list cleanup on; `campaigns.md` describes it.
 
 ## Webhooks
 

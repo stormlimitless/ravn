@@ -73,11 +73,10 @@ export function isReadyToSend(campaign: CampaignSnapshot): boolean {
   return REQUIRED_SECTIONS.every((id) => sectionComplete(id, campaign))
 }
 
-const BLOCKERS: Record<SectionId, string> = {
+const BLOCKERS: Partial<Record<SectionId, string>> = {
   to: 'Choose an audience with at least one eligible recipient.',
   from: 'Choose a from address.',
   subject: 'Enter a subject line.',
-  test: '',
   schedule: 'Choose a send time.',
   content: 'Add some content to the email.',
 }
@@ -87,5 +86,5 @@ const BLOCKERS: Record<SectionId, string> = {
 export function sendBlocker(campaign: CampaignSnapshot): string | null {
   if (campaign.state !== 'draft') return 'Only drafts can be sent.'
   const incomplete = REQUIRED_SECTIONS.find((id) => !sectionComplete(id, campaign))
-  return incomplete ? BLOCKERS[incomplete] : null
+  return incomplete ? (BLOCKERS[incomplete] ?? null) : null
 }

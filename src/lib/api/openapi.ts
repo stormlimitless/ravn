@@ -24,7 +24,7 @@ import { SendInputSchema } from '@/lib/email/send'
 import { ContactInputSchema } from '@/lib/contacts/contacts'
 import { EventInputSchema } from '@/lib/events/events'
 import { ConditionSchema, FilterSchema, NodeSchema, SegmentInputSchema } from '@/lib/segments/schemas'
-import { StepSchema, TriggerSchema } from '@/lib/automations/schemas'
+import { StepSchema, TriggerSchema, WebhookStepSchema } from '@/lib/automations/schemas'
 import { ContactUnsubscribeSchema, ListCreateSchema, ListSubscribeSchema, SuppressionCreateSchema, TemplateRenderSchema } from './schemas'
 import {
   automationView,
@@ -64,7 +64,14 @@ const ErrorSchema = named('Error', z.object({ error: z.object({ code: z.string()
 named('SegmentCondition', ConditionSchema)
 named('SegmentNode', NodeSchema)
 named('SegmentFilter', FilterSchema)
-named('AutomationStep', StepSchema)
+// Read back, a webhook step shows whether it signs its requests, never its secret (stepView).
+const AutomationStep = named(
+  'AutomationStep',
+  z.union([
+    ...(StepSchema.options.filter((o) => o !== WebhookStepSchema) as unknown as [z.ZodType, ...z.ZodType[]]),
+    z.object({ type: z.literal('webhook'), url: z.string(), signed: z.boolean() }),
+  ]),
+)
 named('AutomationTrigger', TriggerSchema)
 
 const MessageSummary = named(
@@ -214,8 +221,10 @@ const List = named(
     name: z.string(),
     slug: z.string(),
     description: z.string().nullable(),
+    doubleOptIn: z.boolean().describe('Form signups must confirm by email before they join.'),
     subscribed: z.int(),
     unsubscribed: z.int(),
+    pending: z.int().describe('Form signups waiting for confirmation.'),
     createdAt: timestamp,
     updatedAt: timestamp,
   } satisfies View<typeof listView>),
@@ -308,7 +317,7 @@ const Automation = named(
     trigger: TriggerSchema,
     reentry: z.enum(Reentry),
     stepCount: z.int(),
-    steps: z.array(StepSchema).optional().describe('Present when the automation is returned on its own.'),
+    steps: z.array(AutomationStep).optional().describe('Present when the automation is returned on its own.'),
     activatedAt: timestamp.nullable(),
     createdAt: timestamp,
     updatedAt: timestamp,

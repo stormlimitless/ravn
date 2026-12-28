@@ -91,7 +91,7 @@ test('the health check pauses a campaign whose bounce rate crosses the limit and
   const id = await sending(100)
   await testPrisma.webhookEndpoint.create({ data: { organizationId: f.orgId, url: 'https://hooks.example.com/x', secret: 's', events: ['campaign.paused'] } })
   const messages = await testPrisma.message.findMany({ where: { campaignId: id }, select: { id: true }, orderBy: { id: 'asc' } })
-  await testPrisma.message.updateMany({ where: { campaignId: id }, data: { state: 'delivered' } })
+  await testPrisma.message.updateMany({ where: { campaignId: id }, data: { state: 'delivered', sentAt: new Date() } })
   await testPrisma.message.updateMany({ where: { id: { in: messages.slice(0, 2).map((m) => m.id) } }, data: { state: 'bounced' } })
   expect(await checkCampaignHealth(f.orgId, id)).toBe(false)
 
@@ -102,4 +102,17 @@ test('the health check pauses a campaign whose bounce rate crosses the limit and
   expect(campaign.pausedReason).toMatch(/3\.0% of 100 sent/)
   expect(await testPrisma.webhookDelivery.count({ where: { eventType: 'campaign.paused' } })).toBe(1)
   expect(await checkCampaignHealth(f.orgId, id)).toBe(false)
+})
+
+test('a resumed campaign is judged on what it sends after resuming', async () => {
+  const id = await sending(100)
+  const earlier = new Date(Date.now() - 60_000)
+  const messages = await testPrisma.message.findMany({ where: { campaignId: id }, select: { id: true }, orderBy: { id: 'asc' } })
+  await testPrisma.message.updateMany({ where: { campaignId: id }, data: { state: 'delivered', sentAt: earlier } })
+  await testPrisma.message.updateMany({ where: { id: { in: messages.slice(0, 5).map((m) => m.id) } }, data: { state: 'bounced' } })
+  expect(await checkCampaignHealth(f.orgId, id)).toBe(true)
+
+  await resumeCampaign(f.orgId, id, { queue })
+  expect(await checkCampaignHealth(f.orgId, id)).toBe(false)
+  expect((await testPrisma.campaign.findUniqueOrThrow({ where: { id } })).state).toBe('sending')
 })

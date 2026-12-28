@@ -11,7 +11,7 @@ import { subscribeToList, unsubscribeFromList } from '@/lib/contacts/memberships
 import { matchesFilter } from '@/lib/segments/segments'
 import { AutomationError, resolveStepContent, resumeKey } from './automations'
 import { runContext, stepSource } from './context'
-import { parseSteps, type AddToListStep, type RemoveFromListStep, type SendStep, type Step, type WebhookStep } from './schemas'
+import { parseSteps, PRIVATE_WEBHOOK_MESSAGE, webhookUrlAllowed, type AddToListStep, type RemoveFromListStep, type SendStep, type Step, type WebhookStep } from './schemas'
 
 export const STALLED_RUN_MS = 5 * 60_000
 // With the queue's 30 second exponential backoff, four attempts keep every gap between them under
@@ -100,6 +100,7 @@ async function listStep(run: LoadedRun, step: AddToListStep | RemoveFromListStep
 class WebhookStepError extends Error {}
 
 async function webhookStep(run: LoadedRun, step: WebhookStep, stepIndex: number, deps: RunDeps): Promise<void> {
+  if (!webhookUrlAllowed(step.url)) throw new AutomationError('webhook_not_allowed', PRIVATE_WEBHOOK_MESSAGE)
   const { contact, automation, event } = run
   // Stable across retries, so a receiver can drop the duplicates at-least-once delivery produces.
   const id = `${run.id}:${stepIndex}`

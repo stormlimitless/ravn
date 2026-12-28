@@ -47,10 +47,26 @@ test('the check-in goes out once, and an unanswered one makes the contact inacti
   const message = await testPrisma.message.findFirstOrThrow({ where: { tags: { has: 'check-in' } } })
   expect(message.html).toContain(`/stay/${signStayToken(f.contactIds[0])}`)
 
+  expect(message.headers).toMatchObject({ 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' })
+  expect(message.html).toContain('/u/')
+  expect(message.subject).toBe('Do you still want emails from acme?')
+
   expect(await retireUnresponsive(f.orgId)).toBe(0)
-  await testPrisma.contact.update({ where: { id: f.contactIds[0] }, data: { checkInSentAt: daysAgo(8) } })
+  const sentAt = daysAgo(8)
+  await testPrisma.contact.update({ where: { id: f.contactIds[0] }, data: { checkInSentAt: sentAt } })
+  await testPrisma.message.update({ where: { id: message.id }, data: { createdAt: sentAt, state: 'delivered' } })
   expect(await retireUnresponsive(f.orgId)).toBe(1)
   expect((await testPrisma.contact.findUniqueOrThrow({ where: { id: f.contactIds[0] } })).status).toBe('inactive')
+})
+
+test('a check-in that never went out retires nobody and is tried again', async () => {
+  await campaignMessages(0, 3)
+  await sendCheckIns(f.orgId, { queue })
+  const sentAt = daysAgo(8)
+  await testPrisma.contact.update({ where: { id: f.contactIds[0] }, data: { checkInSentAt: sentAt } })
+  await testPrisma.message.updateMany({ where: { tags: { has: 'check-in' } }, data: { createdAt: sentAt, state: 'failed' } })
+  expect(await retireUnresponsive(f.orgId)).toBe(0)
+  expect(await testPrisma.contact.findUniqueOrThrow({ where: { id: f.contactIds[0] } })).toMatchObject({ status: 'active', checkInSentAt: null })
 })
 
 test('cleanup does nothing when it is off or there is no default sender', async () => {

@@ -8,7 +8,8 @@ import { campaignView } from '@/lib/api/views'
 import { recordWebhookEvent } from '@/lib/webhooks/events'
 import { isAbTest, variantFor, variantSubjects } from './ab-test'
 import { engagedContactIds, holdsBackUnengaged } from './engaged-first'
-import { campaignContext, ensurePostalAddress, ensureUnsubscribeLink, listUnsubscribeHeaders } from './content'
+import { campaignContext, ensureUnsubscribeLink, listUnsubscribeHeaders } from './content'
+import { ensurePostalAddress } from './footer'
 import { effectiveRate, reserveSendSlots, slotTimes } from './pacing'
 import { EMPTY_STATS, getCampaignStats } from './stats'
 
@@ -17,7 +18,8 @@ export const CAMPAIGN_SEND_EXPIRY_SECONDS = 6 * 3600
 const STALLED_EXPANSION_MS = 10 * 60_000
 export type ExpandDeps = { queue: Queue; pageSize?: number; afterPage?: () => Promise<void>; beforeCommit?: () => Promise<void> }
 
-// Thrown when the campaign was cancelled while this page's transaction was in flight.
+// Thrown when the campaign was cancelled, paused, or had its A/B winner picked (which resets the
+// cursor) while this page's transaction was in flight: every page commit checks testWinner is unchanged.
 class PageAborted extends Error {}
 
 export async function claimCampaign(campaignId: string, deps: { queue: Queue }): Promise<boolean> {
@@ -28,7 +30,7 @@ export async function claimCampaign(campaignId: string, deps: { queue: Queue }):
   const result = await prisma.campaign.updateMany({ where: { id: campaignId, state: 'scheduled' }, data: { state: 'sending', startedAt: now, testEndsAt } })
   if (result.count === 0) return false
   // If this enqueue is lost, completeSendingCampaigns notices the overdue test and enqueues it again.
-  if (testEndsAt) await deps.queue.enqueue('campaign.send', { campaignId }, { startAfter: testEndsAt, singletonKey: `${campaignId}:winner`, expireInSeconds: CAMPAIGN_SEND_EXPIRY_SECONDS })
+  if (testEndsAt) await deps.queue.enqueue('campaign.send', { campaignId }, { startAfter: testEndsAt, expireInSeconds: CAMPAIGN_SEND_EXPIRY_SECONDS })
   return true
 }
 
@@ -52,13 +54,13 @@ export async function expandCampaign(campaignId: string, deps: ExpandDeps): Prom
     }
     const contacts = await audiencePage({ organizationId: campaign.organizationId, listId: campaign.listId, tagFilter: campaign.tagFilter, segmentFilter }, { after: campaign.expansionCursor, limit: pageSize })
     if (contacts.length === 0) {
-      await prisma.campaign.updateMany({ where: { id: campaignId, state: 'sending' }, data: { expansionDone: true } })
+      await prisma.campaign.updateMany({ where: { id: campaignId, state: 'sending', testWinner: campaign.testWinner }, data: { expansionDone: true } })
       return
     }
     const source = ensurePostalAddress(ensureUnsubscribeLink({ subject: campaign.subject, html, text: campaign.text }), org.postalAddress)
     const subjects = variantSubjects(campaign)
     // While an A/B test runs, the holdout is passed over here and picked up by the pass after the winner.
-    const engaged = holdsBackUnengaged(campaign) ? await engagedContactIds(contacts.map((c) => c.id)) : null
+    const engaged = holdsBackUnengaged(campaign) ? await engagedContactIds(campaign.organizationId, contacts.map((c) => c.id)) : null
     const assigned = contacts.flatMap((contact) => {
       if (engaged && !engaged.has(contact.id)) return []
       const variant = variantFor(campaign, contact.id)
@@ -72,7 +74,7 @@ export async function expandCampaign(campaignId: string, deps: ExpandDeps): Prom
       sender = await resolveFrom(campaign.organizationId, campaign.from)
     } catch (err) {
       if (!(err instanceof SendError)) throw err
-      const aborted = await skipPage(campaign.organizationId, campaignId, assigned.map((a) => a.contact), cursor, `${err.code}: ${err.message}`, contacts.length < pageSize)
+      const aborted = await skipPage(campaign.organizationId, campaignId, campaign.testWinner, assigned.map((a) => a.contact), cursor, `${err.code}: ${err.message}`, contacts.length < pageSize)
       if (aborted) return
       if (deps.afterPage) await deps.afterPage()
       if (contacts.length < pageSize) return
@@ -120,7 +122,7 @@ export async function expandCampaign(campaignId: string, deps: ExpandDeps): Prom
           }
           if (deps.beforeCommit) await deps.beforeCommit()
           const claimed = await tx.campaign.updateMany({
-            where: { id: campaignId, state: 'sending' },
+            where: { id: campaignId, state: 'sending', testWinner: campaign.testWinner },
             data: {
               expansionCursor: cursor,
               recipientCount: { increment: created.length },
@@ -145,14 +147,14 @@ export async function expandCampaign(campaignId: string, deps: ExpandDeps): Prom
 }
 
 // Records a whole page as skipped when the campaign cannot produce any message for it. Returns true when the campaign was cancelled underneath.
-async function skipPage(organizationId: string, campaignId: string, contacts: Array<{ id: string }>, cursor: string, error: string, done: boolean): Promise<boolean> {
+async function skipPage(organizationId: string, campaignId: string, testWinner: number | null, contacts: Array<{ id: string }>, cursor: string, error: string, done: boolean): Promise<boolean> {
   try {
     await prisma.$transaction(async (tx) => {
       const existing = new Set((await tx.campaignRecipient.findMany({ where: { campaignId, contactId: { in: contacts.map((c) => c.id) } }, select: { contactId: true } })).map((r) => r.contactId))
       const fresh = contacts.filter((c) => !existing.has(c.id))
       await tx.campaignRecipient.createMany({ data: fresh.map((c) => ({ organizationId, campaignId, contactId: c.id, error: error.slice(0, 1000) })) })
       const claimed = await tx.campaign.updateMany({
-        where: { id: campaignId, state: 'sending' },
+        where: { id: campaignId, state: 'sending', testWinner },
         data: { expansionCursor: cursor, skippedCount: { increment: fresh.length }, ...(done ? { expansionDone: true } : {}) },
       })
       if (claimed.count === 0) throw new PageAborted()
@@ -166,7 +168,7 @@ async function skipPage(organizationId: string, campaignId: string, contacts: Ar
 
 export async function completeCampaignIfDone(campaignId: string): Promise<boolean> {
   // A test whose winner is not chosen yet still owes the holdout its email.
-  const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, state: 'sending', expansionDone: true, OR: [{ testPercent: null }, { testWinner: { not: null } }] }, select: { id: true } })
+  const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, state: 'sending', expansionDone: true, OR: [{ testPercent: null }, { testSubjects: { isEmpty: true } }, { testWinner: { not: null } }] }, select: { id: true } })
   if (!campaign) return false
   const pending = await prisma.message.count({ where: { campaignId, state: { in: ['queued', 'sending'] } } })
   if (pending > 0) return false
@@ -194,10 +196,10 @@ export async function completeSendingCampaigns(organizationId: string, queue: Qu
     await queue.enqueue('campaign.send', { campaignId: c.id }, { singletonKey: `${c.id}:resume:${c.updatedAt.toISOString()}`, expireInSeconds: CAMPAIGN_SEND_EXPIRY_SECONDS })
   }
   const overdueTests = await prisma.campaign.findMany({
-    where: { organizationId, state: 'sending', testPercent: { not: null }, testWinner: null, testEndsAt: { lt: new Date(Date.now() - STALLED_EXPANSION_MS) } },
+    where: { organizationId, state: 'sending', testPercent: { not: null }, testSubjects: { isEmpty: false }, testWinner: null, testEndsAt: { lt: new Date(Date.now() - STALLED_EXPANSION_MS) } },
     select: { id: true },
   })
   for (const c of overdueTests) {
-    await queue.enqueue('campaign.send', { campaignId: c.id }, { singletonKey: `${c.id}:winner`, expireInSeconds: CAMPAIGN_SEND_EXPIRY_SECONDS })
+    await queue.enqueue('campaign.send', { campaignId: c.id }, { expireInSeconds: CAMPAIGN_SEND_EXPIRY_SECONDS })
   }
 }

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'vitest'
-import { StepsSchema } from '@/lib/automations/schemas'
+import { AutomationInputSchema, StepsSchema } from '@/lib/automations/schemas'
 import { ALLOW_PRIVATE_ENV } from '@/lib/webhooks/url-guard'
 
 const webhook = (url: string, secret?: string | null) => [{ type: 'webhook', url, secret }]
@@ -23,10 +23,13 @@ test('a webhook step takes an https URL and an optional secret of at least 16 ch
   expect(StepsSchema.safeParse(webhook('')).success).toBe(false)
 })
 
-test('a webhook step refuses private addresses unless they are explicitly allowed', () => {
+test('saving refuses a webhook step on a private address unless allowed; a stored one still parses', () => {
+  const save = (url: string) => AutomationInputSchema.safeParse({ name: 'A', trigger: { type: 'event', name: 'signup' }, steps: webhook(url) })
   for (const url of ['https://localhost/in', 'https://127.0.0.1/in', 'https://10.0.0.5/in', 'https://[::1]/in', 'https://169.254.169.254/latest']) {
-    expect(StepsSchema.safeParse(webhook(url)).success).toBe(false)
+    expect(save(url).success).toBe(false)
+    expect(StepsSchema.safeParse(webhook(url)).success).toBe(true)
   }
+  expect(save('https://hooks.example.com/in').success).toBe(true)
   process.env[ALLOW_PRIVATE_ENV] = 'true'
-  expect(StepsSchema.safeParse(webhook('https://127.0.0.1/in')).success).toBe(true)
+  expect(save('https://127.0.0.1/in').success).toBe(true)
 })

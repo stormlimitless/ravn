@@ -1,10 +1,9 @@
+import { escapeHtml } from '@/lib/html'
+
 // No server imports: the design editor uses these to preview the footer ravn adds at send time.
 
 export const FOOTER_TEXT = 'You receive this email because you subscribed.'
 
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
 
 function plainText(html: string): string {
   return html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').toLowerCase()
