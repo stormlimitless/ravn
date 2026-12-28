@@ -271,6 +271,13 @@ Both are idempotent and record an `unsubscribe` event on the originating
 message. The mailto address is not read by ravn in this version; it exists
 for clients that require it.
 
+## View in browser
+
+Every campaign email can link to `{{webVersionUrl}}`: a signed link to the copy that recipient
+was sent, with their subject variant and merge tags, at `/w/<token>`. It works whether or not
+the public archive is on, and is served with the same sandbox policy as the archive. The
+builder's **Header** section starts with this link. Previews and test sends render it as `#`.
+
 ## Opens, clicks and link scanners
 
 Corporate security gateways fetch every link in a message as it arrives,
