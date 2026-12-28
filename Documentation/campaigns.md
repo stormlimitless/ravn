@@ -19,9 +19,34 @@ The dashboard accepts a CSV of up to 20 MB. The file is stored under
 `RAVN_DATA_DIR/imports/<id>.csv` (outside the web root), the first rows are
 shown so columns can be mapped to email, names, tags and attributes, and a
 `contacts.import` job streams the file through the same upsert as the API.
-Rows without a valid email are skipped and listed with their line number; the
-file is deleted when the job finishes. Cell values are stored as text and are
-never evaluated, so a cell starting with `=` is just a string.
+The file is deleted when the job finishes. Cell values are stored as text and
+are never evaluated, so a cell starting with `=` is just a string.
+
+The import skips a row, and does not touch an existing contact with that
+address, when:
+
+- the email is missing or invalid, or another mapped field fails validation;
+- the address already appeared earlier in the file (the first row wins);
+- it is a role address that no person reads or that exists for complaints:
+  `abuse@`, `admin@`, `hostmaster@`, `mailer-daemon@`, `nobody@`,
+  `noreply@`/`no-reply@`/`donotreply@`/`do-not-reply@`, `postmaster@`,
+  `root@` and `webmaster@`. Departmental addresses such as `info@` or
+  `sales@` are imported;
+- the domain, or a parent of it, is a common throwaway inbox service
+  (mailinator.com, yopmail.com, guerrillamail.com and a few dozen more);
+- the domain is a known misspelling of a large provider (`gmial.com`,
+  `hotmial.com`, `outlok.com`, ...); the reason names the likely intended
+  domain;
+- the address is on the organization's suppression list.
+
+The lists live in `src/lib/contacts/address-quality.ts`. They are short on
+purpose and catch the common cases, not every throwaway domain. No DNS or MX
+lookups are made. The import page shows how many rows were skipped for each
+reason and the first 100 skipped rows with their line number;
+`ContactImport.errors` holds both as `{ counts, rows }` (imports from before
+this change stored only the row array). A contact added by hand is never
+blocked, but its page shows a warning when the address would have been
+skipped as a role, throwaway or misspelled address.
 
 ## Campaign lifecycle
 

@@ -6,9 +6,11 @@ import { parse } from 'csv-parse'
 import { parse as parseSync } from 'csv-parse/sync'
 import type { ContactImport, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
+import { findSuppressed, normalizeEmail } from '@/lib/email/suppression'
 import type { Queue } from '@/lib/queue/queue'
 import { ATTRIBUTE_KEY, ContactInputSchema, upsertContact, type ContactInput } from './contacts'
 import { subscribeToList } from './memberships'
+import { addressIssue, describeAddressIssue } from './address-quality'
 
 export const MAX_IMPORT_BYTES = 20 * 1024 * 1024
 const BATCH = 500
@@ -24,6 +26,18 @@ export const ImportMappingSchema = z.object({
 
 export type ImportMapping = z.infer<typeof ImportMappingSchema>
 export type ImportRowError = { row: number; reason: string }
+
+export const SKIP_REASONS = ['invalid', 'duplicate', 'role', 'disposable', 'typo', 'suppressed'] as const
+export type SkipReason = (typeof SKIP_REASONS)[number]
+
+/** Stored in ContactImport.errors: per-reason totals plus the first MAX_ERRORS rows. */
+export type ImportErrors = { counts: Partial<Record<SkipReason, number>>; rows: ImportRowError[] }
+
+/** Imports that ran before per-reason counts existed stored a bare array of rows. */
+export function readImportErrors(value: unknown): ImportErrors {
+  if (Array.isArray(value)) return { counts: {}, rows: value as ImportRowError[] }
+  return value as ImportErrors
+}
 
 export function importsDir(): string {
   return path.join(process.env.RAVN_DATA_DIR ?? './data', 'imports')
@@ -156,7 +170,7 @@ export async function cleanupAbandonedImports(organizationId: string, olderThan 
     await rm(importFilePath(row.id), { force: true })
     const updated = await prisma.contactImport.updateMany({
       where: { id: row.id, state: 'uploaded' },
-      data: { state: 'failed', finishedAt: new Date(), errors: [{ row: 0, reason: 'abandoned before start' }] as unknown as Prisma.InputJsonValue },
+      data: { state: 'failed', finishedAt: new Date(), errors: { counts: {}, rows: [{ row: 0, reason: 'abandoned before start' }] } satisfies ImportErrors },
     })
     cleaned += updated.count
   }
@@ -170,9 +184,32 @@ export async function runImport(importId: string): Promise<void> {
   let total = 0
   let imported = 0
   let skipped = 0
-  const errors: ImportRowError[] = []
-  const save = (data: { state?: 'done' | 'failed'; finishedAt?: Date } = {}) =>
-    prisma.contactImport.update({ where: { id: importId }, data: { total, imported, skipped, errors: errors as unknown as Prisma.InputJsonValue, ...data } })
+  const errors: ImportErrors = { counts: {}, rows: [] }
+  const skip = (line: number, reason: SkipReason, detail: string) => {
+    skipped++
+    errors.counts[reason] = (errors.counts[reason] ?? 0) + 1
+    if (errors.rows.length < MAX_ERRORS) errors.rows.push({ row: line, reason: detail })
+  }
+  const save = (data: { state?: 'done' | 'failed'; finishedAt?: Date } = {}) => {
+    errors.rows.sort((a, b) => a.row - b.row)
+    return prisma.contactImport.update({ where: { id: importId }, data: { total, imported, skipped, errors: errors as unknown as Prisma.InputJsonValue, ...data } })
+  }
+  const firstRowOf = new Map<string, number>()
+  const pending: Array<{ line: number; input: ContactInput }> = []
+  // Suppressions are looked up a batch at a time rather than once per row.
+  const flush = async () => {
+    const suppressed = new Set(await findSuppressed(row.organizationId, pending.map((p) => p.input.email)))
+    for (const { line, input } of pending) {
+      if (suppressed.has(normalizeEmail(input.email))) {
+        skip(line, 'suppressed', 'on the suppression list')
+        continue
+      }
+      const { contact } = await upsertContact(row.organizationId, input)
+      if (row.listId) await subscribeToList(row.organizationId, contact.id, row.listId)
+      imported++
+    }
+    pending.length = 0
+  }
   try {
     const mapping = ImportMappingSchema.parse(row.mapping)
     const source = createReadStream(filePath)
@@ -180,21 +217,33 @@ export async function runImport(importId: string): Promise<void> {
     // pipe() does not forward source errors, so a missing file needs an explicit destroy to fail the import instead of hanging.
     source.on('error', (err) => parser.destroy(err))
     for await (const record of parser as AsyncIterable<Record<string, string>>) {
+      if (total > 0 && total % BATCH === 0) await save()
       total++
+      const line = total + 1
       const mapped = mapRow(record, mapping)
       if (!mapped.ok) {
-        skipped++
-        if (errors.length < MAX_ERRORS) errors.push({ row: total + 1, reason: mapped.reason })
-      } else {
-        const { contact } = await upsertContact(row.organizationId, mapped.input)
-        if (row.listId) await subscribeToList(row.organizationId, contact.id, row.listId)
-        imported++
+        skip(line, 'invalid', mapped.reason)
+        continue
       }
-      if (total % BATCH === 0) await save()
+      const email = normalizeEmail(mapped.input.email)
+      const first = firstRowOf.get(email)
+      if (first !== undefined) {
+        skip(line, 'duplicate', `duplicate of row ${first}`)
+        continue
+      }
+      firstRowOf.set(email, line)
+      const issue = addressIssue(email)
+      if (issue) {
+        skip(line, issue.kind, describeAddressIssue(issue))
+        continue
+      }
+      pending.push({ line, input: mapped.input })
+      if (pending.length === BATCH) await flush()
     }
+    await flush()
     await save({ state: 'done', finishedAt: new Date() })
   } catch (err) {
-    errors.unshift({ row: 0, reason: (err instanceof Error ? err.message : String(err)).slice(0, 500) })
+    errors.rows.unshift({ row: 0, reason: (err instanceof Error ? err.message : String(err)).slice(0, 500) })
     await save({ state: 'failed', finishedAt: new Date() })
   } finally {
     await rm(filePath, { force: true })
