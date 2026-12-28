@@ -189,3 +189,29 @@ When a permanent bounce or a complaint arrives for a message that has a
 `contactId`, the contact's status becomes `bounced` or `complained` in the same
 transaction that writes the suppression. A contact that already unsubscribed
 keeps that status. Either way the contact drops out of every future audience.
+
+## Report by inbox provider
+
+The campaign report breaks its results down by the recipient's mailbox
+provider, which is where deliverability problems usually show first: a
+campaign that lands well at Gmail can still bounce or draw complaints at
+Outlook. Messages are grouped in SQL by the domain of their first `to`
+address and the domains are mapped to providers in
+`src/lib/campaigns/inbox-providers.ts`:
+
+| Provider | Domains |
+| --- | --- |
+| Gmail | gmail.com, googlemail.com |
+| Outlook | outlook.\*, hotmail.\*, live.\*, msn.com |
+| Yahoo | yahoo.\*, ymail.com, rocketmail.com |
+| iCloud | icloud.com, me.com, mac.com |
+| Proton | proton.me, pm.me, protonmail.com, protonmail.ch |
+| Other | everything else |
+
+`.*` means the name followed by a country or generic suffix only, such as
+hotmail.co.uk or yahoo.com.br. Only consumer domains are recognised: a
+company domain hosted on Google Workspace or Microsoft 365 counts as Other,
+since telling those apart would need an MX lookup per domain. Each row shows
+messages sent and the delivered, opened, clicked, bounced and complaint rates,
+all relative to sent, as in the totals above it. Providers with nothing sent
+are left out, and the table is hidden until the first message is sent.
