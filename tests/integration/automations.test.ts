@@ -31,8 +31,8 @@ test('create, update and list drafts with reference checks', async () => {
 })
 
 test('activation validates and flips to active; active automations cannot be edited', async () => {
-  const noSend = await createAutomation(f.orgId, f.userId, { ...input(), steps: [waitStep()] })
-  await expect(activateAutomation(f.orgId, noSend.id, { queue })).rejects.toMatchObject({ code: 'no_send_step' })
+  const noAction = await createAutomation(f.orgId, f.userId, { ...input(), steps: [waitStep()] })
+  await expect(activateAutomation(f.orgId, noAction.id, { queue })).rejects.toMatchObject({ code: 'no_action_step' })
   const badFrom = await createAutomation(f.orgId, f.userId, { ...input(), steps: [sendStep({ from: 'x@other.io' })] })
   await expect(activateAutomation(f.orgId, badFrom.id, { queue })).rejects.toMatchObject({ code: 'invalid_from' })
   const badHtml = await createAutomation(f.orgId, f.userId, { ...input(), steps: [sendStep({ html: '{{#if}}' })] })

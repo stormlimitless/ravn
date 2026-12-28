@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { TriggerType } from '@prisma/client'
 import { EVENT_NAME } from '@/lib/events/name'
 import { FilterSchema } from '@/lib/segments/schemas'
+import { ALLOW_PRIVATE_ENV, isPrivateWebhookHost, privateWebhookUrlsAllowed } from '@/lib/webhooks/url-guard'
 
 export const MIN_WAIT_SECONDS = 60
 export const MAX_WAIT_SECONDS = 90 * 86_400
@@ -25,8 +26,23 @@ const SendStepSchema = z
 
 const BranchStepSchema = z.object({ type: z.literal('branch'), filter: FilterSchema, then: z.number().int().min(0).max(50), otherwise: z.number().int().min(0).max(50) })
 const ExitStepSchema = z.object({ type: z.literal('exit') })
+const AddToListStepSchema = z.object({ type: z.literal('add_to_list'), listId: z.string().min(1, 'Choose a list') })
+const RemoveFromListStepSchema = z.object({ type: z.literal('remove_from_list'), listId: z.string().min(1, 'Choose a list') })
 
-export const StepSchema = z.union([WaitStepSchema, SendStepSchema, BranchStepSchema, ExitStepSchema])
+const WebhookStepSchema = z.object({
+  type: z.literal('webhook'),
+  url: z
+    .url('Enter the webhook URL')
+    .max(2000)
+    .refine((u) => u.startsWith('https://'), 'The webhook URL must be https')
+    .refine(
+      (u) => privateWebhookUrlsAllowed() || !isPrivateWebhookHost(u),
+      `The webhook URL must not point at a loopback, link-local or private address. Set ${ALLOW_PRIVATE_ENV}=true to allow one.`,
+    ),
+  secret: z.string().min(16, 'A signing secret needs at least 16 characters').max(200).nullable().optional(),
+})
+
+export const StepSchema = z.union([WaitStepSchema, SendStepSchema, BranchStepSchema, ExitStepSchema, AddToListStepSchema, RemoveFromListStepSchema, WebhookStepSchema])
 
 export const StepsSchema = z.array(StepSchema).max(50).superRefine((steps, ctx) => {
   steps.forEach((step, index) => {
@@ -46,6 +62,9 @@ export type WaitStep = z.infer<typeof WaitStepSchema>
 export type SendStep = z.infer<typeof SendStepSchema>
 export type BranchStep = z.infer<typeof BranchStepSchema>
 export type ExitStep = z.infer<typeof ExitStepSchema>
+export type AddToListStep = z.infer<typeof AddToListStepSchema>
+export type RemoveFromListStep = z.infer<typeof RemoveFromListStepSchema>
+export type WebhookStep = z.infer<typeof WebhookStepSchema>
 export type Step = z.infer<typeof StepSchema>
 export type { Filter } from '@/lib/segments/schemas'
 

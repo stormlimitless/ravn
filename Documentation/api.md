@@ -206,7 +206,9 @@ idempotent replay.
     GET    /automations/{id}/runs    runs, filter by state; cursor page      read
 
 Automations are read-only through the API; creating and activating one is a
-dashboard action.
+dashboard action. Steps are returned in the shapes `automations.md`
+describes, except that a webhook step's signing secret is replaced by
+`signed: true` or `false`.
 
 ### Webhooks
 

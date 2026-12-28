@@ -3,13 +3,14 @@
 import { useEffect, useMemo } from 'react'
 import { Background, Controls, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { Clock, GitBranch, LogOut, Mail, Play, type LucideIcon } from 'lucide-react'
+import { Clock, GitBranch, ListMinus, ListPlus, LogOut, Mail, Play, Webhook, type LucideIcon } from 'lucide-react'
 import { buildGraph, END_ID, START_ID, stepNodeId } from '@/lib/automations/graph'
 import type { Step, Trigger } from '@/lib/automations/schemas'
 import { triggerSummary } from './trigger-text'
 import { countConditions } from '../segments/filter-builder'
 
-const STEP_ICONS: Record<Step['type'], LucideIcon> = { wait: Clock, send: Mail, branch: GitBranch, exit: LogOut }
+export const STEP_ICONS: Record<Step['type'], LucideIcon> = { wait: Clock, send: Mail, branch: GitBranch, exit: LogOut, add_to_list: ListPlus, remove_from_list: ListMinus, webhook: Webhook }
+export const STEP_LABELS: Record<Step['type'], string> = { wait: 'Wait', send: 'Send email', branch: 'Branch', exit: 'Exit', add_to_list: 'Add to list', remove_from_list: 'Remove from list', webhook: 'Webhook' }
 
 function formatWait(seconds: number): string {
   if (seconds % 86_400 === 0) return `${seconds / 86_400}d`
@@ -17,7 +18,15 @@ function formatWait(seconds: number): string {
   return `${Math.round(seconds / 60)}m`
 }
 
-function stepLabel(step: Step): string {
+function webhookHost(url: string): string {
+  try {
+    return new URL(url).host
+  } catch {
+    return '(no URL)'
+  }
+}
+
+function stepLabel(step: Step, lists: Map<string, string>): string {
   switch (step.type) {
     case 'send':
       return step.subject || '(no subject)'
@@ -27,6 +36,11 @@ function stepLabel(step: Step): string {
       return `${countConditions(step.filter)} condition${countConditions(step.filter) === 1 ? '' : 's'}`
     case 'exit':
       return 'Ends the run'
+    case 'add_to_list':
+    case 'remove_from_list':
+      return lists.get(step.listId) ?? '(no list)'
+    case 'webhook':
+      return webhookHost(step.url)
   }
 }
 
@@ -69,7 +83,7 @@ export function AutomationCanvas({ trigger, steps, lists, segments }: { trigger:
       }
       const index = Number(n.id.replace('step-', ''))
       const step = steps[index]
-      return { id: n.id, position, data: { label: <NodeLabel icon={STEP_ICONS[step.type]} title={`${index + 1}. ${step.type[0].toUpperCase()}${step.type.slice(1)}`} subtitle={stepLabel(step)} /> } }
+      return { id: n.id, position, data: { label: <NodeLabel icon={STEP_ICONS[step.type]} title={`${index + 1}. ${STEP_LABELS[step.type]}`} subtitle={stepLabel(step, names.lists)} /> } }
     })
 
     const rfEdges: Edge[] = graph.edges.map((e) => ({
