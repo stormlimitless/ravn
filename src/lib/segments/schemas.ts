@@ -62,7 +62,7 @@ export type Condition = z.infer<typeof ConditionSchema>
 export type Filter = { all: Node[] } | { any: Node[] }
 export type Node = Filter | Condition
 
-const NodeSchema: z.ZodType<Node> = z.lazy(() =>
+export const NodeSchema: z.ZodType<Node> = z.lazy(() =>
   z.union([
     z.object({ all: z.array(NodeSchema) }).strict(),
     z.object({ any: z.array(NodeSchema) }).strict(),
