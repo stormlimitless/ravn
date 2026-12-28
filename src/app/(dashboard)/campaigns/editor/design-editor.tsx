@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState, useTransition } from 'react'
-import { AlignLeft, ChevronDown, ChevronLeft, Eye, Image as ImageIcon, Monitor, MousePointerClick, Plus, Redo2, Settings2, Smartphone, Sparkles, Type, Undo2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { AlignLeft, ChevronDown, Layers, ChevronLeft, Eye, Image as ImageIcon, Monitor, MousePointerClick, Plus, Redo2, Settings2, Smartphone, Sparkles, Type, Undo2 } from 'lucide-react'
 import { LivePreview } from '@/components/live-preview'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -15,10 +15,11 @@ import { saveAsTemplateAction } from '../[id]/actions'
 import { TestEmailForm } from '../[id]/test-email-form'
 import { saveAndExitDesignAction, templateHtmlAction } from './actions'
 import { AddPanel } from './add-panel'
-import { duplicateBlock, findBlock, insertBlock, moveBlock, nudgeBlock, removeBlock, updateBlock, type DropTarget } from './block-ops'
+import { duplicateBlock, findBlock, insertBlock, insertBlocks, moveBlock, nudgeBlock, removeBlock, updateBlock, type DropTarget } from './block-ops'
 import { Canvas, type DragPayload } from './canvas'
 import type { EditorResources } from './editor-resources'
 import { Inspector } from './inspector'
+import { LayersPanel } from './layers-panel'
 import { OptimizePanel } from './optimize-panel'
 import { StylesPanel } from './styles-panel'
 import { useDesignEditor } from './use-design-editor'
@@ -43,6 +44,7 @@ type Props = {
 
 const RAIL = [
   { id: 'add', label: 'Add', icon: Plus },
+  { id: 'layers', label: 'Layers', icon: Layers },
   { id: 'styles', label: 'Styles', icon: Settings2 },
   { id: 'optimize', label: 'Optimize', icon: Sparkles },
 ] as const
@@ -163,10 +165,17 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
       if (drag?.kind === 'new') {
         editor.setBlocks(insertBlock(design.blocks, drag.block, target))
         setSelectedId(drag.block.id)
+      } else if (drag?.kind === 'section' && target.kind === 'root') {
+        editor.setBlocks(insertBlocks(design.blocks, drag.blocks, target.index))
+        setSelectedId(null)
       } else if (drag?.kind === 'move') {
         editor.setBlocks(moveBlock(design.blocks, drag.id, target))
       }
       endDrag()
+    },
+    onInsert: (index: number, blocks: DesignBlock[]) => {
+      editor.setBlocks(insertBlocks(design.blocks, blocks, index))
+      setSelectedId(blocks.length === 1 ? blocks[0].id : null)
     },
     onNudge: (id: string, delta: -1 | 1) => editor.setBlocks(nudgeBlock(design.blocks, id, delta)),
     onDuplicate: (id: string) => {
@@ -179,6 +188,29 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
       setSelectedId(null)
     },
   }
+
+  // Shortcuts on the selected block. Nothing fires while the caret is in text or a field, where
+  // Backspace and the arrows mean what they always mean.
+  const latest = useRef({ handlers, selectedId })
+  useEffect(() => {
+    latest.current = { handlers, selectedId }
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return
+      const { handlers: h, selectedId: id } = latest.current
+      if (!id) return
+      if (e.key === 'Escape') h.onSelect(null)
+      else if (e.key === 'Delete' || e.key === 'Backspace') h.onRemove(id)
+      else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') h.onDuplicate(id)
+      else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) h.onNudge(id, e.key === 'ArrowUp' ? -1 : 1)
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const append = (block: DesignBlock) => {
     editor.setBlocks(insertBlock(design.blocks, block, { kind: 'root', index: design.blocks.length }))
@@ -276,7 +308,9 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
               onClose={() => setSelectedId(null)}
             />
           ) : panel === 'add' ? (
-            <AddPanel onDragStart={setDrag} onDragEnd={endDrag} onAppend={append} />
+            <AddPanel onDragStart={setDrag} onDragEnd={endDrag} onAppend={append} onAppendMany={(blocks) => editor.setBlocks(insertBlocks(design.blocks, blocks, design.blocks.length))} />
+          ) : panel === 'layers' ? (
+            <LayersPanel design={design} selectedId={selectedId} onSelect={setSelectedId} onNudge={handlers.onNudge} onRemove={handlers.onRemove} />
           ) : panel === 'styles' ? (
             <StylesPanel styles={design.styles} brandColors={resources.brandColors} brandFonts={resources.brandFonts} onChange={editor.setStyles} />
           ) : (
