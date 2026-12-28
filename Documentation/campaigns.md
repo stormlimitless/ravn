@@ -150,6 +150,18 @@ row, which is the holdout plus anyone who joined the audience meanwhile. If
 that job is lost, the five-minute sync enqueues it again once the test is
 overdue. A paused campaign picks its winner when it is resumed.
 
+### Engaged contacts first
+
+With `engagedFirst` set in the To step, expansion only creates messages for
+contacts with an open or click by a person in the last 90 days and passes
+over everyone else, and the campaign completes as `sent` once those are out.
+Early mail that gets opened is what inbox providers read as wanted mail, so
+the risky part of the list goes later, once the report shows the first
+results are healthy. "Send to the rest" on the report sets `restReleasedAt`,
+moves the campaign back to `sending` and reopens expansion from the start;
+contacts it already reached have recipient rows and are skipped. The
+campaign then completes again, and `campaign.sent` fires a second time.
+
 ### Pausing
 
 A `sending` campaign can be paused from its report, and pauses itself when its

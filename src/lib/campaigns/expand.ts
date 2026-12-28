@@ -7,6 +7,7 @@ import { parseFilter, type Filter } from '@/lib/segments/schemas'
 import { campaignView } from '@/lib/api/views'
 import { recordWebhookEvent } from '@/lib/webhooks/events'
 import { isAbTest, variantFor, variantSubjects } from './ab-test'
+import { engagedContactIds, holdsBackUnengaged } from './engaged-first'
 import { campaignContext, ensurePostalAddress, ensureUnsubscribeLink, listUnsubscribeHeaders } from './content'
 import { effectiveRate, reserveSendSlots, slotTimes } from './pacing'
 import { EMPTY_STATS, getCampaignStats } from './stats'
@@ -57,7 +58,9 @@ export async function expandCampaign(campaignId: string, deps: ExpandDeps): Prom
     const source = ensurePostalAddress(ensureUnsubscribeLink({ subject: campaign.subject, html, text: campaign.text }), org.postalAddress)
     const subjects = variantSubjects(campaign)
     // While an A/B test runs, the holdout is passed over here and picked up by the pass after the winner.
+    const engaged = holdsBackUnengaged(campaign) ? await engagedContactIds(contacts.map((c) => c.id)) : null
     const assigned = contacts.flatMap((contact) => {
+      if (engaged && !engaged.has(contact.id)) return []
       const variant = variantFor(campaign, contact.id)
       return variant === null ? [] : [{ contact, variant }]
     })

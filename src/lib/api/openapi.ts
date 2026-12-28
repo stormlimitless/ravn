@@ -284,6 +284,8 @@ const Campaign = named(
         winner: z.int().nullable().describe('Index into subjects once the test is decided.'),
       })
       .nullable(),
+    engagedFirst: z.boolean().describe('Sent only to contacts who engaged in the last 90 days until released to the rest.'),
+    restReleasedAt: timestamp.nullable().describe('When the rest of the audience was released, for an engaged-first campaign.'),
     recipientCount: z.int(),
     skippedCount: z.int(),
     scheduledAt: timestamp.nullable(),
