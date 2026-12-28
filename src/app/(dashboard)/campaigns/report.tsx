@@ -27,7 +27,7 @@ function Stat({ icon: Icon, label, value, sub }: { icon: LucideIcon; label: stri
           <CardDescription>{label}</CardDescription>
           <Icon className="size-4 text-muted-foreground" />
         </div>
-        <CardTitle className="text-3xl tabular-nums">{value}</CardTitle>
+        <CardTitle className="text-2xl tabular-nums sm:text-3xl">{value}</CardTitle>
       </CardHeader>
       {sub && <CardContent className="text-xs text-muted-foreground">{sub}</CardContent>}
     </Card>
@@ -80,7 +80,7 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
           </AlertDescription>
         </Alert>
       )}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3">
         <Stat icon={Users} label="Recipients" value={campaign.recipientCount} />
         <Stat icon={SkipForward} label="Skipped" value={campaign.skippedCount} sub={percent(campaign.skippedCount, campaign.recipientCount + campaign.skippedCount)} />
         <Stat icon={Mail} label="Sent" value={s.sent} sub={s.queued > 0 ? `${s.queued} queued` : undefined} />
@@ -97,7 +97,7 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
 
       <Card>
         <CardHeader><CardTitle className="text-base">Details</CardTitle></CardHeader>
-        <CardContent className="text-sm grid grid-cols-[120px_1fr] gap-y-1">
+        <CardContent className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm break-words sm:grid-cols-[120px_minmax(0,1fr)]">
           <span className="text-muted-foreground">Subject</span><span>{campaign.subject}</span>
           <span className="text-muted-foreground">From</span><span>{campaign.fromName ? `${campaign.fromName} <${campaign.from}>` : campaign.from}</span>
           <span className="text-muted-foreground">List</span><span>{list ? <Link className="underline" href={`/lists/${list.slug}`}>{list.name}</Link> : '—'}{segment && <span className="text-muted-foreground"> · segment <Link className="underline" href={`/segments/${segment.slug}`}>{segment.name}</Link></span>}{campaign.tagFilter && <span className="text-muted-foreground"> · tag {campaign.tagFilter}</span>}</span>

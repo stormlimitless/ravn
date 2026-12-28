@@ -40,7 +40,7 @@ export default async function MessagePage({ params }: { params: Promise<{ id: st
         <div className="space-y-6">
           <Card>
             <CardHeader><CardTitle className="text-base">Envelope</CardTitle></CardHeader>
-            <CardContent className="text-sm grid grid-cols-[120px_1fr] gap-y-1">
+            <CardContent className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm break-words sm:grid-cols-[120px_minmax(0,1fr)]">
               <span className="text-muted-foreground">From</span><span>{m.fromName ? `${m.fromName} <${m.from}>` : m.from}</span>
               <span className="text-muted-foreground">To</span><span>{m.to.join(', ')}</span>
               {m.cc.length > 0 && <><span className="text-muted-foreground">Cc</span><span>{m.cc.join(', ')}</span></>}

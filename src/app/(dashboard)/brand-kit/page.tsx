@@ -34,10 +34,10 @@ export default async function BrandKitPage({ searchParams }: { searchParams: Pro
 
       <div className="space-y-6">
         <Card>
-          <CardHeader>
+          <CardHeader className="has-data-[slot=card-action]:grid-cols-1 sm:has-data-[slot=card-action]:grid-cols-[1fr_auto]">
             <CardTitle>Logos</CardTitle>
             <CardDescription>The first logo is your primary one. Uploads live in the content studio; this page only chooses and orders them.</CardDescription>
-            <CardAction className="flex gap-2">
+            <CardAction className="flex flex-wrap gap-2 col-start-1 row-span-1 row-start-auto justify-self-start sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end">
               <LogoPicker candidates={candidates} />
               <Link href="/content"><Button variant="ghost" size="sm">Upload in content studio</Button></Link>
             </CardAction>
@@ -155,10 +155,10 @@ export default async function BrandKitPage({ searchParams }: { searchParams: Pro
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="has-data-[slot=card-action]:grid-cols-1 sm:has-data-[slot=card-action]:grid-cols-[1fr_auto]">
             <CardTitle>Button styles</CardTitle>
             <CardDescription>Every preview below is drawn with that style&apos;s own saved values.</CardDescription>
-            <CardAction><ButtonStyleDialog /></CardAction>
+            <CardAction className="col-start-1 row-span-1 row-start-auto justify-self-start sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end"><ButtonStyleDialog /></CardAction>
           </CardHeader>
           <CardContent>
             {kit.buttonStyles.length === 0 ? (
