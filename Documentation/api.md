@@ -214,7 +214,9 @@ narrowing its audience, or null. `pausedReason` says why a `paused` campaign
 stopped. `abTest` is null unless the campaign tests subject lines, in which
 case it holds the `subjects` (index 0 is the campaign subject), the test
 `percent`, the winning `metric`, `hours`, `endsAt` once sending started, and
-`winner`, the index of the subject that won, once decided.
+`winner`, the index of the subject that won, once decided. `engagedFirst`
+says the campaign went to recently engaged contacts only, until
+`restReleasedAt` sent it to the rest.
 
 ### Events
 

@@ -12,7 +12,7 @@ import { cursorPage } from '@/lib/api/pagination'
 import { EMPTY_STATS, getCampaignStats, percent } from '@/lib/campaigns/stats'
 import { getSegment } from '@/lib/segments/segments'
 import { getListById } from '@/lib/contacts/lists'
-import { cancelCampaignAction, pauseCampaignAction, resumeCampaignAction } from './actions'
+import { cancelCampaignAction, pauseCampaignAction, resumeCampaignAction, sendToRestAction } from './actions'
 import { CampaignLifecycleActions } from './lifecycle-actions'
 import { AbTestResults } from './ab-test-results'
 import { ProviderBreakdown } from './provider-breakdown'
@@ -64,6 +64,19 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
           <AlertDescription>
             <p>{campaign.pausedReason ?? 'The campaign was paused.'}</p>
             <p>{s.queued} message{s.queued === 1 ? ' is' : 's are'} waiting. Resume to send them, or cancel to drop them.</p>
+          </AlertDescription>
+        </Alert>
+      )}
+      {campaign.state === 'sent' && campaign.engagedFirst && !campaign.restReleasedAt && (
+        <Alert>
+          <Users />
+          <AlertTitle>Sent to engaged contacts only</AlertTitle>
+          <AlertDescription>
+            <p>Contacts who have not opened or clicked anything recently were held back. If the numbers below look healthy, send it to them too.</p>
+            <form action={sendToRestAction} className="mt-2">
+              <input type="hidden" name="id" value={campaign.id} />
+              <Button type="submit" size="sm">Send to the rest</Button>
+            </form>
           </AlertDescription>
         </Alert>
       )}

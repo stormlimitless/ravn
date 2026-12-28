@@ -94,6 +94,7 @@ const ToFields = z.object({
   exclude: z.union([z.literal(''), z.string().regex(/^(tag|segment):.+$/)]).default(''),
   personalizeTo: z.string().optional(),
   toMergeTag: z.enum(MERGE_TAGS).default(MERGE_TAGS[0]),
+  engagedFirst: z.string().optional(),
 })
 
 export async function saveToSectionAction(formData: FormData): Promise<void> {
@@ -118,7 +119,7 @@ export async function saveToSectionAction(formData: FormData): Promise<void> {
     personalizeTo: v.personalizeTo === 'on' || v.personalizeTo === 'true',
     toMergeTag: v.toMergeTag,
   }
-  await saveSetup(org.id, campaign, setup, { listId: v.listId, tagFilter: include.tag, segmentId: include.segmentId })
+  await saveSetup(org.id, campaign, setup, { listId: v.listId, tagFilter: include.tag, segmentId: include.segmentId, engagedFirst: v.engagedFirst === 'on' })
   back(v.id, {})
 }
 

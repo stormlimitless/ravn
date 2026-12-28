@@ -15,6 +15,7 @@ import type { SetupData } from '../editor-data'
 import { CampaignLifecycleActions } from '../lifecycle-actions'
 import type { ReviewItem } from '@/lib/campaigns/review'
 import { isAbTest, TEST_HOURS, TEST_PERCENTS } from '@/lib/campaigns/ab-test'
+import { ENGAGED_WINDOW_DAYS } from '@/lib/campaigns/engaged-first'
 import { saveFromSectionAction, saveSubjectSectionAction, saveTestSectionAction, saveToSectionAction } from './actions'
 import { ScheduleForm } from './schedule-form'
 import { ReviewList, SendDialog } from './send-dialog'
@@ -142,6 +143,7 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, lis
               {exclusion && <> · excluding {exclusion}</>}
             </p>
             {setup.personalizeTo && <p>The &quot;To&quot; field is personalized with {setup.toMergeTag}</p>}
+            {campaign.engagedFirst && <p>Engaged contacts first · the rest when you choose</p>}
           </>
         }
       >
@@ -197,6 +199,13 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, lis
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">Anyone matching this is removed from the send, even when the target above includes them.</p>
+          </div>
+          <div className="flex items-start gap-2 rounded-lg border p-3">
+            <Checkbox id="engagedFirst" name="engagedFirst" defaultChecked={campaign.engagedFirst} className="mt-0.5" />
+            <div>
+              <Label htmlFor="engagedFirst">Send to engaged contacts first</Label>
+              <p className="text-xs text-muted-foreground">Only contacts who opened or clicked something in the last {ENGAGED_WINDOW_DAYS} days get it at first. Strong early engagement tells inbox providers the mail is wanted; send to the rest from the report once the numbers look good.</p>
+            </div>
           </div>
           <div className="space-y-2 rounded-lg border p-3">
             <div className="flex items-start gap-2">

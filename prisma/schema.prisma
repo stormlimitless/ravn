@@ -587,6 +587,9 @@ model Campaign {
   testHours         Int                 @default(4)
   testEndsAt        DateTime?
   testWinner        Int?
+  // Send only to contacts who opened or clicked in the last 90 days; the rest wait for "Send to the rest".
+  engagedFirst      Boolean             @default(false)
+  restReleasedAt    DateTime?
   scheduledAt       DateTime?
   startedAt         DateTime?
   completedAt       DateTime?

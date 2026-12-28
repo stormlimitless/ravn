@@ -7,6 +7,7 @@ import { requireOrg } from '@/lib/auth/current-user'
 import { archiveCampaign, CampaignError, cancelCampaign, createDraft, deleteCampaign, getCampaign, resolveCampaignContent, unarchiveCampaign } from '@/lib/campaigns/campaigns'
 import { campaignContext, ensurePostalAddress, ensureUnsubscribeLink } from '@/lib/campaigns/content'
 import { createFolder, deleteFolder, FolderError, moveCampaignsToFolder, renameFolder } from '@/lib/campaigns/folders'
+import { sendToRest } from '@/lib/campaigns/engaged-first'
 import { pauseCampaign, resumeCampaign } from '@/lib/campaigns/pause'
 import { SAMPLE_CONTACT } from '@/lib/campaigns/sample'
 import { countAudience } from '@/lib/contacts/audience'
@@ -76,6 +77,18 @@ export async function resumeCampaignAction(formData: FormData) {
   const id = String(formData.get('id'))
   try {
     await resumeCampaign(org.id, id, { queue: await getQueue() })
+  } catch (err) {
+    if (!(err instanceof CampaignError)) throw err
+  }
+  revalidatePath('/campaigns')
+  revalidatePath(`/campaigns/${id}`)
+}
+
+export async function sendToRestAction(formData: FormData) {
+  const { org } = await requireOrg()
+  const id = String(formData.get('id'))
+  try {
+    await sendToRest(org.id, id, { queue: await getQueue() })
   } catch (err) {
     if (!(err instanceof CampaignError)) throw err
   }
