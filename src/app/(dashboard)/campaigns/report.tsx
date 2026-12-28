@@ -16,6 +16,7 @@ import { cancelCampaignAction, pauseCampaignAction, resumeCampaignAction, sendTo
 import { CampaignLifecycleActions } from './lifecycle-actions'
 import { AbTestResults } from './ab-test-results'
 import { ProviderBreakdown } from './provider-breakdown'
+import { LinkClicksCard } from './link-clicks'
 
 const PAGE = 50
 
@@ -127,6 +128,7 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
       </div>
 
       <AbTestResults organizationId={organizationId} campaign={campaign} />
+      <LinkClicksCard organizationId={organizationId} campaignId={campaign.id} />
       <ProviderBreakdown organizationId={organizationId} campaignId={campaign.id} />
 
       {campaign.state === 'sent' && <ArchiveCard campaign={campaign} org={org} />}
