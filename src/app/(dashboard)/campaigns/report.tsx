@@ -14,6 +14,7 @@ import { getSegment } from '@/lib/segments/segments'
 import { getListById } from '@/lib/contacts/lists'
 import { cancelCampaignAction, pauseCampaignAction, resumeCampaignAction } from './actions'
 import { CampaignLifecycleActions } from './lifecycle-actions'
+import { ProviderBreakdown } from './provider-breakdown'
 
 const PAGE = 50
 
@@ -76,6 +77,8 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
         <Stat icon={Flag} label="Complaints" value={s.complained} sub={percent(s.complained, s.sent)} />
         <Stat icon={UserMinus} label="Unsubscribed" value={s.unsubscribed} sub={percent(s.unsubscribed, s.sent)} />
       </div>
+
+      <ProviderBreakdown organizationId={organizationId} campaignId={campaign.id} />
 
       <Card>
         <CardHeader><CardTitle className="text-base">Details</CardTitle></CardHeader>
