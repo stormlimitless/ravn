@@ -17,7 +17,7 @@ test('turning the public archive on publishes a page, and turning it off takes i
   const path = (await link.textContent())!
 
   await page.goto(path)
-  await expect(page.getByText('Newsletter archive')).toBeVisible()
+  await expect(page.getByText('Newsletter archive', { exact: true })).toBeVisible()
   expect((await request.get(`${path}/feed.xml`)).headers()['content-type']).toContain('application/rss+xml')
 
   await page.goto('/settings')
