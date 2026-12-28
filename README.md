@@ -77,6 +77,10 @@ All endpoints live under `/api/v1` and take the API key as a bearer token.
 
 Errors are `{ "error": { "code": "...", "message": "..." } }`.
 
+The OpenAPI 3.1 document is served at `/api/v1/openapi.json`, and every
+endpoint is also an MCP tool at `/api/mcp`, with the same key, scopes and
+errors; see `Documentation/api.md`.
+
 ## Documentation
 
 `Documentation/` has the full REST reference in `api.md`, the webhook guide,
