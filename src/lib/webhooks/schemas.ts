@@ -12,6 +12,7 @@ export const WEBHOOK_EVENT_TYPES = [
   'message.renderingFailure',
   'message.unsubscribe',
   'campaign.sent',
+  'campaign.paused',
   'automation.run.completed',
   'automation.run.failed',
   'automation.run.stopped',

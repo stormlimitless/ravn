@@ -297,8 +297,8 @@ export async function cancelCampaign(organizationId: string, id: string): Promis
   if (!campaign) throw new CampaignError('not_found', 'Campaign not found.')
   const now = new Date()
   await prisma.$transaction(async (tx) => {
-    const claimed = await tx.campaign.updateMany({ where: { id, organizationId, state: { in: ['scheduled', 'sending'] } }, data: { state: 'cancelled', completedAt: now } })
-    if (claimed.count === 0) throw new CampaignError('invalid_state', 'Only scheduled or sending campaigns can be cancelled.')
+    const claimed = await tx.campaign.updateMany({ where: { id, organizationId, state: { in: ['scheduled', 'sending', 'paused'] } }, data: { state: 'cancelled', completedAt: now } })
+    if (claimed.count === 0) throw new CampaignError('invalid_state', 'Only scheduled, sending or paused campaigns can be cancelled.')
     await tx.message.updateMany({ where: { organizationId, campaignId: id, state: 'queued' }, data: { state: 'failed', failedAt: now, error: 'campaign_cancelled' } })
   })
   return prisma.campaign.findFirstOrThrow({ where: { id, organizationId } })

@@ -37,6 +37,18 @@ test('aggregates per campaign, counting distinct messages per event type', async
   expect((await getCampaignStats(other.orgId, [a.id])).get(a.id)?.sent).toBe(0)
 })
 
+test('opens and clicks from link scanners do not count', async () => {
+  const a = await campaign('A')
+  await testPrisma.message.create({
+    data: {
+      organizationId: f.orgId, to: ['a@x.io'], from: 'hello@acme.io', subject: 's', html: 'h', text: 't', state: 'delivered', campaignId: a.id,
+      events: { create: [{ type: 'open', payload: {}, occurredAt: new Date(), automated: true }, { type: 'click', payload: {}, occurredAt: new Date(), automated: true }] },
+    },
+  })
+  await message(a.id, 'delivered', ['click'])
+  expect((await getCampaignStats(f.orgId, [a.id])).get(a.id)).toMatchObject({ opened: 0, clicked: 1 })
+})
+
 test('rates', () => {
   expect(rateOf(1, 8)).toBe(0.125)
   expect(rateOf(1, 0)).toBe(0)

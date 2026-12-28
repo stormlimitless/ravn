@@ -4,6 +4,8 @@ import { addSuppression } from '@/lib/email/suppression'
 import { MESSAGE_SUMMARY } from '@/lib/api/views'
 import { recordWebhookEvent } from '@/lib/webhooks/events'
 import type { WebhookEventType } from '@/lib/webhooks/schemas'
+import { checkCampaignHealth } from '@/lib/campaigns/pause'
+import { isAutomatedEngagement } from './automated'
 
 export type ParsedSesEvent = {
   type: MessageEventType
@@ -12,6 +14,7 @@ export type ParsedSesEvent = {
   occurredAt: Date
   recipients: string[]
   bounceType?: 'Permanent' | 'Transient' | 'Undetermined'
+  sentAt?: Date | null
   payload: unknown
 }
 
@@ -50,6 +53,7 @@ export function parseSesEvent(json: string): ParsedSesEvent | null {
 
   const specific = raw.bounce ?? raw.complaint ?? raw.delivery ?? raw.open ?? raw.click
   const occurredAt = new Date(specific?.timestamp ?? raw.mail?.timestamp ?? Date.now())
+  const sentAt = raw.mail?.timestamp ? new Date(raw.mail.timestamp) : null
   const recipients =
     raw.bounce?.bouncedRecipients?.map((r) => r.emailAddress) ??
     raw.complaint?.complainedRecipients?.map((r) => r.emailAddress) ??
@@ -64,6 +68,7 @@ export function parseSesEvent(json: string): ParsedSesEvent | null {
     occurredAt: Number.isNaN(occurredAt.getTime()) ? new Date() : occurredAt,
     recipients,
     bounceType: raw.bounce?.bounceType as ParsedSesEvent['bounceType'],
+    sentAt: sentAt && !Number.isNaN(sentAt.getTime()) ? sentAt : null,
     payload: raw,
   }
 }
@@ -77,8 +82,9 @@ export async function applySesEvent(organizationId: string, event: ParsedSesEven
     : await prisma.message.findFirst({ where: { sesMessageId: event.sesMessageId, organizationId } })
   if (!message) return 'unmatched'
 
+  const automated = isAutomatedEngagement(event, message.deliveredAt ?? event.sentAt ?? null)
   await prisma.$transaction(async (tx) => {
-    await tx.messageEvent.create({ data: { messageId: message.id, type: event.type, payload: event.payload as Prisma.InputJsonValue, occurredAt: event.occurredAt } })
+    await tx.messageEvent.create({ data: { messageId: message.id, type: event.type, payload: event.payload as Prisma.InputJsonValue, occurredAt: event.occurredAt, automated } })
 
     const canAdvance = !TERMINAL_STATES.has(message.state)
     if (event.type === 'delivery' && canAdvance && message.state !== 'delivered') {
@@ -95,18 +101,27 @@ export async function applySesEvent(organizationId: string, event: ParsedSesEven
       await tx.message.update({ where: { id: message.id }, data: { state: 'failed', failedAt: event.occurredAt, error: event.type } })
     }
   })
-  await emitMessageWebhook(organizationId, message.id, event.type, event.occurredAt, event.payload)
+  await emitMessageWebhook(organizationId, message.id, event.type, event.occurredAt, automated, event.payload)
+  const hurtsReputation = (event.type === 'bounce' && event.bounceType === 'Permanent') || event.type === 'complaint'
+  if (message.campaignId && hurtsReputation) {
+    // The event is committed; a failure here must not make the job retry and record it twice.
+    try {
+      await checkCampaignHealth(organizationId, message.campaignId)
+    } catch (err) {
+      console.error('Campaign health check failed', err)
+    }
+  }
   return 'applied'
 }
 
 // The summary read is deferred into the thunk so it (and any failure it can throw) stays inside
 // this try: nothing here can escape and roll back the retry-idempotency the caller relies on.
-async function emitMessageWebhook(organizationId: string, messageId: string, type: MessageEventType, occurredAt: Date, payload: unknown): Promise<void> {
+async function emitMessageWebhook(organizationId: string, messageId: string, type: MessageEventType, occurredAt: Date, automated: boolean, payload: unknown): Promise<void> {
   try {
     await recordWebhookEvent(
       organizationId,
       `message.${type}` as WebhookEventType,
-      async () => ({ message: await prisma.message.findUnique({ where: { id: messageId }, select: MESSAGE_SUMMARY }), occurredAt: occurredAt.toISOString(), payload }),
+      async () => ({ message: await prisma.message.findUnique({ where: { id: messageId }, select: MESSAGE_SUMMARY }), occurredAt: occurredAt.toISOString(), automated, payload }),
       {},
     )
   } catch (err) {

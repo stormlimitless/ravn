@@ -14,7 +14,7 @@ export const MAX_SEGMENT_PAGE = 100
 // One past the largest page a caller may ask for, so a caller that over-fetches by one to detect a
 // next page is not silently cut back to its own page size and told there is nothing more.
 const PREVIEW_CEILING = MAX_PREVIEW_LIMIT + 1
-const UNFINISHED: Array<'draft' | 'scheduled' | 'sending'> = ['draft', 'scheduled', 'sending']
+const UNFINISHED: Array<'draft' | 'scheduled' | 'sending' | 'paused'> = ['draft', 'scheduled', 'sending', 'paused']
 
 export class SegmentError extends Error {
   constructor(public code: 'slug_taken' | 'invalid_slug' | 'not_found' | 'segment_in_use' | 'segment_is_trigger' | 'too_many_tracked') {

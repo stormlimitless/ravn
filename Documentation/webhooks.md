@@ -29,6 +29,7 @@ self-hosting and the receiver genuinely is on the same network, set
     message.renderingFailure
     message.unsubscribe
     campaign.sent
+    campaign.paused
     automation.run.completed
     automation.run.failed
     automation.run.stopped
@@ -37,7 +38,8 @@ The `message.*` types mirror the SES events described under "Events" in
 `architecture.md`: send, delivery, bounce, complaint, reject, open, click and
 a rendering failure, one for each entry in a message's event timeline, plus
 `message.unsubscribe` for a click on the unsubscribe link. `campaign.sent`
-fires once, when a campaign finishes sending. The three `automation.run.*`
+fires once, when a campaign finishes sending, and `campaign.paused` when it
+is paused, by hand or because its bounce or complaint rate crossed a limit. The three `automation.run.*`
 types fire when a run stops on its own: it completed its steps, it failed, or
 it was stopped because the contact became undeliverable or unsubscribed.
 Archiving an automation is the exception. It stops every running run at once,
@@ -61,14 +63,16 @@ Every delivery POSTs a JSON body of the same shape:
 `id` is the delivery's own id, `type` is one of the event types above, and
 `createdAt` is when ravn recorded the event, not when it was delivered.
 `data` depends on the family. For a `message.*` type other than
-`message.unsubscribe` it is `{ message, occurredAt, payload }`: `message` is
-the same summary shape a message has in `GET /api/v1/emails`, `occurredAt` is
-when SES reported the event, and `payload` is the raw event payload SES sent.
+`message.unsubscribe` it is `{ message, occurredAt, automated, payload }`:
+`message` is the same summary shape a message has in `GET /api/v1/emails`,
+`occurredAt` is when SES reported the event, `automated` is true for an open or
+click that came from a link scanner rather than a person (see `campaigns.md`),
+and `payload` is the raw event payload SES sent.
 For `message.unsubscribe` it is `{ message, list, scope }`, where `list` is
-`{ id, name, slug }` and `scope` is `list` or `all`. For `campaign.sent` it is
-the same campaign shape returned by `GET /api/v1/campaigns/{id}`. For an
-`automation.run.*` type it is the same run shape returned by
-`GET /api/v1/automations/{id}/runs`.
+`{ id, name, slug }` and `scope` is `list` or `all`. For `campaign.sent` and
+`campaign.paused` it is the same campaign shape returned by
+`GET /api/v1/campaigns/{id}`. For an `automation.run.*` type it is the same
+run shape returned by `GET /api/v1/automations/{id}/runs`.
 
 ## Verifying a delivery
 

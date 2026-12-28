@@ -159,7 +159,7 @@ email had unsubscribed from that list before.
 
 The slug is derived from the name unless you pass one. An invalid filter is a
 400 `validation_error`, a duplicate slug a 409 `slug_taken`, deleting a
-segment a draft, scheduled or sending campaign still uses a 409
+segment a draft, scheduled, sending or paused campaign still uses a 409
 `segment_in_use`, and deleting one an automation is triggered on a 409
 `segment_is_trigger`. `segments.md` describes the filter grammar.
 

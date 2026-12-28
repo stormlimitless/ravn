@@ -16,8 +16,8 @@ export async function getCampaignStats(organizationId: string, campaignIds: stri
            COUNT(*) FILTER (WHERE m.state = 'complained')::int AS complained,
            COUNT(*) FILTER (WHERE m.state = 'failed')::int AS failed,
            COUNT(*) FILTER (WHERE m.state IN ('queued', 'sending'))::int AS queued,
-           COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MessageEvent" e WHERE e."messageId" = m.id AND e.type = 'open'))::int AS opened,
-           COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MessageEvent" e WHERE e."messageId" = m.id AND e.type = 'click'))::int AS clicked,
+           COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MessageEvent" e WHERE e."messageId" = m.id AND e.type = 'open' AND NOT e.automated))::int AS opened,
+           COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MessageEvent" e WHERE e."messageId" = m.id AND e.type = 'click' AND NOT e.automated))::int AS clicked,
            COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MessageEvent" e WHERE e."messageId" = m.id AND e.type = 'unsubscribe'))::int AS unsubscribed
     FROM "Message" m
     WHERE m."organizationId" = ${organizationId}
