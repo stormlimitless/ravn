@@ -115,7 +115,7 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
           {sections.map((section) => <SectionCard key={section.href} {...section} />)}
         </div>
 
-        <div className="grid gap-8 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
           <div>
             <div className="mb-2 flex items-baseline justify-between">
               <h2 className="text-sm font-medium text-muted-foreground">Top tags</h2>

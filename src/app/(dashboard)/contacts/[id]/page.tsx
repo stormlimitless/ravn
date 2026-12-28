@@ -58,12 +58,12 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
           <AlertDescription>This looks like a {describeAddressIssue(issue)}. Mail to it is likely to bounce, go unread or draw complaints. CSV imports skip addresses like this.</AlertDescription>
         </Alert>
       )}
-      <div className="grid xl:grid-cols-[1fr_360px] gap-6">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           <Card>
             <CardContent className="pt-4">
               <Tabs defaultValue="lists">
-                <TabsList>
+                <TabsList className="max-w-full justify-start overflow-x-auto">
                   <TabsTrigger value="lists">Lists ({contact.memberships.length})</TabsTrigger>
                   <TabsTrigger value="attributes">Attributes ({attributes.length})</TabsTrigger>
                   <TabsTrigger value="messages">Messages ({messages.length})</TabsTrigger>

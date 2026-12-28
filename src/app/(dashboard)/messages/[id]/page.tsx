@@ -36,7 +36,7 @@ export default async function MessagePage({ params }: { params: Promise<{ id: st
   return (
     <>
       <PageHeader title={m.subject} description={`Message ${m.id}`} actions={<StateBadge value={m.state} />} />
-      <div className="grid xl:grid-cols-[1fr_360px] gap-6">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           <Card>
             <CardHeader><CardTitle className="text-base">Envelope</CardTitle></CardHeader>

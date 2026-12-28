@@ -95,6 +95,8 @@ const SAVE_LABELS: Record<string, string> = { clean: 'All changes saved', pendin
 export function DesignEditor({ campaignId, name, subject, from, fromName, previewText, postalAddress, initialDesign, initialText, resources, templates, migrated, notice }: Props) {
   const editor = useDesignEditor(campaignId, initialDesign, initialText, migrated)
   const [panel, setPanel] = useState<PanelId>('add')
+  // Phones only: the side panel is a bottom sheet over the canvas, closed until a tab is tapped.
+  const [sheetOpen, setSheetOpen] = useState(false)
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -238,24 +240,25 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
       <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
         {/* Submits the same save as the main button: a plain link would drop a pending autosave. */}
         <Button type="submit" form={EXIT_FORM} size="icon-sm" variant="ghost" aria-label="Save and go back"><ChevronLeft /></Button>
-        <p className="truncate text-sm font-semibold">{name || 'Untitled campaign'}</p>
-        <div className="ml-auto flex items-center gap-1.5">
-          <span className={`mr-1 text-xs ${status.state === 'error' ? 'text-destructive' : 'text-muted-foreground'}`} role="status">{saveLabel}</span>
+        <p className="min-w-0 flex-1 truncate text-sm font-semibold">{name || 'Untitled campaign'}</p>
+        <div className="flex items-center gap-1.5">
+          <span className={`mr-1 hidden text-xs sm:inline ${status.state === 'error' ? 'text-destructive' : 'text-muted-foreground'}`} role="status">{saveLabel}</span>
           <Button type="button" size="icon-sm" variant="ghost" aria-label="Undo" disabled={!editor.canUndo} onClick={editor.undo}><Undo2 /></Button>
           <Button type="button" size="icon-sm" variant="ghost" aria-label="Redo" disabled={!editor.canRedo} onClick={editor.redo}><Redo2 /></Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setDialog('preview')}><Eye /> Preview</Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => setDialog('test')}>Send test</Button>
+          <Button type="button" size="sm" variant="ghost" aria-label="Preview" onClick={() => setDialog('preview')}><Eye /> <span className="hidden sm:inline">Preview</span></Button>
+          <Button type="button" size="sm" variant="outline" className="hidden sm:inline-flex" onClick={() => setDialog('test')}>Send test</Button>
           <form id={EXIT_FORM} action={saveAndExitDesignAction} className="relative flex">
             <input type="hidden" name="id" value={campaignId} />
             <input type="hidden" name="design" value={JSON.stringify(design)} />
             <input type="hidden" name="text" value={text} />
-            <Button type="submit" size="sm" className="rounded-r-none">Save and exit</Button>
+            <Button type="submit" size="sm" className="rounded-r-none">Save<span className="hidden sm:inline">&nbsp;and exit</span></Button>
             <Button type="button" size="sm" aria-label="More save options" className="rounded-l-none border-l border-primary-foreground/20 px-1.5" onClick={() => setMenuOpen((v) => !v)}><ChevronDown /></Button>
             {menuOpen && (
               <>
                 {/* Clicking anywhere else, or Escape, closes it — the dialogs here already do. */}
                 <button type="button" aria-hidden tabIndex={-1} className="fixed inset-0 z-20 cursor-default" onClick={() => setMenuOpen(false)} />
                 <div className="absolute top-full right-0 z-30 mt-1 w-56 rounded-lg bg-popover p-1 text-sm shadow-md ring-1 ring-foreground/10" onKeyDown={(e) => e.key === 'Escape' && setMenuOpen(false)}>
+                  <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted sm:hidden" onClick={() => { setMenuOpen(false); setDialog('test') }}>Send a test</button>
                   <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenuOpen(false); setDialog('template') }}>Save as a template</button>
                   <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenuOpen(false); setDialog('change-template') }}>Change template</button>
                 </div>
@@ -277,14 +280,15 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
         </p>
       )}
 
-      <div className="flex min-h-0 flex-1">
-        <nav className="flex w-14 shrink-0 flex-col items-center gap-1 border-r py-2" aria-label="Editor panels">
+      <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
+        <nav className="flex shrink-0 justify-around border-t bg-background py-1 md:w-14 md:flex-col md:items-center md:justify-start md:gap-1 md:border-t-0 md:border-r md:py-2" aria-label="Editor panels">
           {RAIL.map((item) => (
             <button
               key={item.id}
               type="button"
               aria-pressed={panel === item.id && !selected}
               onClick={() => {
+                setSheetOpen(!(sheetOpen && panel === item.id && !selected))
                 setPanel(item.id)
                 setSelectedId(null)
               }}
@@ -296,57 +300,65 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
           ))}
         </nav>
 
-        <aside className="w-80 shrink-0 overflow-y-auto border-r p-3">
-          {selected ? (
-            <Inspector
-              block={selected}
-              resources={resources}
-              topLevel={design.blocks.some((b) => b.id === selected.id)}
-              onPatch={(patch) => editor.setBlocks(updateBlock(design.blocks, selected.id, patch))}
-              onDuplicate={() => handlers.onDuplicate(selected.id)}
-              onRemove={() => handlers.onRemove(selected.id)}
-              onClose={() => setSelectedId(null)}
-            />
-          ) : panel === 'add' ? (
-            <AddPanel onDragStart={setDrag} onDragEnd={endDrag} onAppend={append} onAppendMany={(blocks) => editor.setBlocks(insertBlocks(design.blocks, blocks, design.blocks.length))} />
-          ) : panel === 'layers' ? (
-            <LayersPanel design={design} selectedId={selectedId} onSelect={setSelectedId} onNudge={handlers.onNudge} onRemove={handlers.onRemove} />
-          ) : panel === 'styles' ? (
-            <StylesPanel styles={design.styles} brandColors={resources.brandColors} brandFonts={resources.brandFonts} onChange={editor.setStyles} />
-          ) : (
-            <OptimizePanel design={design} text={text} onTextChange={editor.setText} />
-          )}
-        </aside>
+        <div className="relative flex min-h-0 min-w-0 flex-1">
+          <aside
+            aria-label="Editor panel"
+            className={`${selected || sheetOpen ? 'block' : 'hidden'} absolute inset-x-0 bottom-0 z-30 max-h-[60%] overflow-y-auto rounded-t-xl border-t bg-background p-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] md:static md:block md:max-h-none md:w-80 md:shrink-0 md:rounded-none md:border-t-0 md:border-r md:shadow-none`}
+          >
+            {!selected && (
+              <button type="button" aria-label="Close panel" onClick={() => setSheetOpen(false)} className="mx-auto mb-2 block h-1.5 w-10 rounded-full bg-muted-foreground/30 md:hidden" />
+            )}
+            {selected ? (
+              <Inspector
+                block={selected}
+                resources={resources}
+                topLevel={design.blocks.some((b) => b.id === selected.id)}
+                onPatch={(patch) => editor.setBlocks(updateBlock(design.blocks, selected.id, patch))}
+                onDuplicate={() => handlers.onDuplicate(selected.id)}
+                onRemove={() => handlers.onRemove(selected.id)}
+                onClose={() => setSelectedId(null)}
+              />
+            ) : panel === 'add' ? (
+              <AddPanel onDragStart={setDrag} onDragEnd={endDrag} onAppend={append} onAppendMany={(blocks) => editor.setBlocks(insertBlocks(design.blocks, blocks, design.blocks.length))} />
+            ) : panel === 'layers' ? (
+              <LayersPanel design={design} selectedId={selectedId} onSelect={setSelectedId} onNudge={handlers.onNudge} onRemove={handlers.onRemove} />
+            ) : panel === 'styles' ? (
+              <StylesPanel styles={design.styles} brandColors={resources.brandColors} brandFonts={resources.brandFonts} onChange={editor.setStyles} />
+            ) : (
+              <OptimizePanel design={design} text={text} onTextChange={editor.setText} />
+            )}
+          </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center justify-center gap-1 border-b py-1.5">
-            {(['desktop', 'mobile'] as const).map((d) => {
-              const Icon = d === 'desktop' ? Monitor : Smartphone
-              return (
-                <button key={d} type="button" aria-pressed={device === d} onClick={() => setDevice(d)} className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium ${device === d ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60'}`}>
-                  <Icon className="size-3.5" /> {d === 'desktop' ? 'Desktop' : 'Mobile'}
-                </button>
-              )
-            })}
-          </div>
-          <Canvas
-            design={design}
-            width={device === 'desktop' ? 600 : 375}
-            h={handlers}
-            envelope={<Envelope from={from} fromName={fromName} subject={subject} previewText={previewText} />}
-            footer={<FooterPreview html={html} postalAddress={postalAddress} />}
-            empty={
-              <div className="rounded-lg border border-dashed px-6 py-12 text-center">
-                <p className="font-medium">Start your email</p>
-                <p className="mt-1 text-sm text-muted-foreground">Add a first block, or drag one in from the left.</p>
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  {QUICK_ADD.map(({ type, label, icon: Icon }) => (
-                    <Button key={type} type="button" size="sm" variant="outline" aria-label={`Add a ${label.toLowerCase()}`} onClick={(e) => { e.stopPropagation(); append(blankBlock(type)) }}><Icon /> {label}</Button>
-                  ))}
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="hidden items-center justify-center gap-1 border-b py-1.5 md:flex">
+              {(['desktop', 'mobile'] as const).map((d) => {
+                const Icon = d === 'desktop' ? Monitor : Smartphone
+                return (
+                  <button key={d} type="button" aria-pressed={device === d} onClick={() => setDevice(d)} className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium ${device === d ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60'}`}>
+                    <Icon className="size-3.5" /> {d === 'desktop' ? 'Desktop' : 'Mobile'}
+                  </button>
+                )
+              })}
+            </div>
+            <Canvas
+              design={design}
+              width={device === 'desktop' ? 600 : 375}
+              h={handlers}
+              envelope={<Envelope from={from} fromName={fromName} subject={subject} previewText={previewText} />}
+              footer={<FooterPreview html={html} postalAddress={postalAddress} />}
+              empty={
+                <div className="rounded-lg border border-dashed px-6 py-12 text-center">
+                  <p className="font-medium">Start your email</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Add a first block, or drag one in from the left.</p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    {QUICK_ADD.map(({ type, label, icon: Icon }) => (
+                      <Button key={type} type="button" size="sm" variant="outline" aria-label={`Add a ${label.toLowerCase()}`} onClick={(e) => { e.stopPropagation(); append(blankBlock(type)) }}><Icon /> {label}</Button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            }
-          />
+              }
+            />
+          </div>
         </div>
       </div>
 
