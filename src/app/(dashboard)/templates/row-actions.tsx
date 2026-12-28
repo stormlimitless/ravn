@@ -15,7 +15,7 @@ export function RowActions({ slug, name, back }: { slug: string; name: string; b
   return (
     <div className="relative shrink-0">
       <div className="flex items-stretch">
-        <Button render={<Link href={`/templates/${slug}`} />} variant="outline" size="sm" className="rounded-r-none">Edit</Button>
+        <Button render={<Link href={`/templates/${slug}`} />} nativeButton={false} variant="outline" size="sm" className="rounded-r-none">Edit</Button>
         <Button
           type="button"
           variant="outline"

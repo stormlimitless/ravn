@@ -103,8 +103,11 @@ export function AutomationCanvas({ trigger, steps, lists, segments }: { trigger:
     document.getElementById(node.id)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
+  // Grows with the flow, so a long sequence fits at a zoom where its labels can still be read.
+  const height = Math.min(640, Math.max(320, Math.max(0, ...nodes.map((n) => n.position.y)) * 0.8 + 160))
+
   return (
-    <div className="h-[320px] overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+    <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10" style={{ height }}>
       <ReactFlowProvider>
         <ReactFlow style={{ width: '100%', height: '100%' }} nodes={nodes} edges={edges} nodesDraggable={false} nodesConnectable={false} onNodeClick={onNodeClick} fitView proOptions={{ hideAttribution: true }}>
           <Background />

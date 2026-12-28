@@ -10,6 +10,7 @@ import { EMPTY_RUN_COUNTS, getRunCounts, listAutomations } from '@/lib/automatio
 import { parseSteps, triggerOf } from '@/lib/automations/schemas'
 import { listLists } from '@/lib/contacts/lists'
 import { listSegments } from '@/lib/segments/segments'
+import { RecipePicker } from './recipe-picker'
 import { triggerSummary } from './trigger-text'
 
 export default async function AutomationsPage({ searchParams }: { searchParams: Promise<{ cursor?: string }> }) {
@@ -27,7 +28,10 @@ export default async function AutomationsPage({ searchParams }: { searchParams: 
     <>
       <PageHeader title="Automations" description="Timed sequences that start when an event is recorded or a contact joins a list." actions={<Link href="/automations/new"><Button>New automation</Button></Link>} />
       {page.items.length === 0 ? (
-        <EmptyState icon={Workflow} title="No automations yet." />
+        <div className="space-y-4">
+          <EmptyState icon={Workflow} title="No automations yet" description="Automations send on their own: a welcome series when someone joins a list, a follow-up after a purchase, a nudge when a contact goes quiet. Start from a recipe and change anything before you turn it on." />
+          <RecipePicker />
+        </div>
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>State</TableHead><TableHead>Trigger</TableHead><TableHead>Steps</TableHead><TableHead>Running</TableHead><TableHead>Completed</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>

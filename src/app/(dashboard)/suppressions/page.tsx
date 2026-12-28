@@ -24,7 +24,7 @@ export default async function SuppressionsPage({ searchParams }: { searchParams:
         <form action={addSuppressionAction} className="flex gap-2"><Input name="email" type="email" placeholder="Add address" required className="w-64" /><Button type="submit">Suppress</Button></form>
       </div>
       {page.items.length === 0 ? (
-        <EmptyState icon={Ban} title="No suppressed addresses." />
+        <EmptyState icon={Ban} title="No suppressed addresses" description="Hard bounces and spam complaints land here automatically, and ravn never sends to them again. You can also add an address by hand." />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Email</TableHead><TableHead>Reason</TableHead><TableHead>Source</TableHead><TableHead>Added</TableHead><TableHead /></TableRow></TableHeader>
