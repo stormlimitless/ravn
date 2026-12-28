@@ -46,7 +46,7 @@ export default async function BrandKitPage({ searchParams }: { searchParams: Pro
             {logos.length === 0 ? (
               <EmptyState icon={ImageIcon} title="No logos yet." action={<LogoPicker candidates={candidates} label="Choose your first logo" />} />
             ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
                 {logos.map((logo, i) => (
                   <div key={logo.id} className="overflow-hidden rounded-lg ring-1 ring-foreground/10">
                     <div className="flex h-28 items-center justify-center bg-muted p-3">
