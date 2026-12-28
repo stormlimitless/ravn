@@ -64,7 +64,14 @@ const ENTRIES: Entry[] = [
 
 const BOTTOM = { href: '/settings', label: 'Settings', icon: Settings }
 
-const HREFS = [TOP.href, BOTTOM.href, ...ENTRIES.flatMap((e) => (e.type === 'link' ? [e.href] : e.links.map((l) => l.href)))]
+/** Every page in the sidebar, flat, labelled with its group: what the command palette jumps to. */
+export const NAV_PAGES: Array<{ href: string; label: string; group?: string }> = [
+  TOP,
+  ...ENTRIES.flatMap((e) => (e.type === 'link' ? [{ href: e.href, label: e.label }] : e.links.map((l) => ({ ...l, group: e.label })))),
+  BOTTOM,
+]
+
+const HREFS = NAV_PAGES.map((p) => p.href)
 
 // /audience is a prefix of /audience/tags, so prefix matching alone would light up both.
 // Only the longest matching href wins.
