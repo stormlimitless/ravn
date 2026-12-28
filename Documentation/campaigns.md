@@ -111,6 +111,25 @@ same way the unsubscribe footer is added when the content has no
 `{{unsubscribeUrl}}`. Commercial email needs one under CAN-SPAM and similar
 laws, so the review warns when none is set.
 
+### A/B testing subject lines
+
+A draft can test up to three subject lines. `testPercent` of the audience
+(10 to 50) is the test group, split evenly between the subjects; the rest is
+the holdout. Group and variant come from a hash of the campaign and contact
+id rather than a random draw, so a retried or resumed page assigns every
+contact the same way. The variant is stored on `CampaignRecipient.variant`.
+
+Claiming the campaign sets `testEndsAt` to `testHours` from now and enqueues
+a `campaign.send` job for that time. The first expansion pass only creates
+messages for the test group and leaves the holdout alone, and the campaign
+does not complete while `testWinner` is null. When the job fires, the
+variant with the best open or click rate (automated events excluded, ties to
+the earlier variant) becomes `testWinner`, expansion is reopened from the
+start, and the second pass sends the winner to everyone without a recipient
+row, which is the holdout plus anyone who joined the audience meanwhile. If
+that job is lost, the five-minute sync enqueues it again once the test is
+overdue. A paused campaign picks its winner when it is resumed.
+
 ### Pausing
 
 A `sending` campaign can be paused from its report, and pauses itself when its

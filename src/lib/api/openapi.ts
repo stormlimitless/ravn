@@ -273,6 +273,17 @@ const Campaign = named(
     tagFilter: z.string().nullable(),
     templateId: z.string().nullable(),
     state: z.enum(CampaignState),
+    pausedReason: z.string().nullable().describe('Why a paused campaign stopped: a bounce or complaint limit, or who paused it.'),
+    abTest: z
+      .object({
+        subjects: z.array(z.string()).describe('Variant 0 is the campaign subject.'),
+        percent: z.int().describe('Share of the audience in the test.'),
+        metric: z.enum(['opens', 'clicks']),
+        hours: z.int(),
+        endsAt: timestamp.nullable(),
+        winner: z.int().nullable().describe('Index into subjects once the test is decided.'),
+      })
+      .nullable(),
     recipientCount: z.int(),
     skippedCount: z.int(),
     scheduledAt: timestamp.nullable(),

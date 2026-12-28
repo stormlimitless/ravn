@@ -14,7 +14,8 @@ import { previewContext } from '@/lib/campaigns/sample'
 import type { SetupData } from '../editor-data'
 import { CampaignLifecycleActions } from '../lifecycle-actions'
 import type { ReviewItem } from '@/lib/campaigns/review'
-import { saveFromSectionAction, saveSubjectSectionAction, saveToSectionAction } from './actions'
+import { isAbTest, TEST_HOURS, TEST_PERCENTS } from '@/lib/campaigns/ab-test'
+import { saveFromSectionAction, saveSubjectSectionAction, saveTestSectionAction, saveToSectionAction } from './actions'
 import { ScheduleForm } from './schedule-form'
 import { ReviewList, SendDialog } from './send-dialog'
 import { SECTION_EDIT_LABELS, SECTION_LABELS, SECTION_PROMPTS, sectionComplete, sendBlocker, type CampaignSnapshot, type SectionId } from './sections'
@@ -280,6 +281,66 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, lis
             <Label htmlFor="previewText">Preview text</Label>
             <Input id="previewText" name="previewText" defaultValue={setup.previewText} placeholder="A line inboxes show next to the subject" maxLength={300} />
           </div>
+          <SaveRow campaignId={campaign.id} />
+        </form>
+      </SectionCard>
+
+      <SectionCard
+        id="test"
+        complete={complete('test')}
+        expanded={section === 'test'}
+        campaignId={campaign.id}
+        summary={
+          isAbTest(campaign)
+            ? `${campaign.testSubjects.length + 1} subject lines to ${campaign.testPercent}% of the audience · best ${campaign.testMetric === 'opens' ? 'open' : 'click'} rate after ${campaign.testHours} hour${campaign.testHours === 1 ? '' : 's'} wins`
+            : 'No test · everyone gets the same subject line'
+        }
+      >
+        <form action={saveTestSectionAction} className="space-y-4">
+          <input type="hidden" name="id" value={campaign.id} />
+          <div className="flex items-center gap-2">
+            <Checkbox id="enabled" name="enabled" defaultChecked={isAbTest(campaign)} />
+            <Label htmlFor="enabled">Test subject lines</Label>
+          </div>
+          <div className="space-y-1">
+            <Label>Subject A</Label>
+            <p className="text-sm text-muted-foreground">{campaign.subject || 'Set the subject line above first.'}</p>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="subjectB">Subject B</Label>
+            <Input id="subjectB" name="subjectB" defaultValue={campaign.testSubjects[0] ?? ''} placeholder="Another way to say it" maxLength={998} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="subjectC">Subject C (optional)</Label>
+            <Input id="subjectC" name="subjectC" defaultValue={campaign.testSubjects[1] ?? ''} maxLength={998} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1">
+              <Label htmlFor="testPercent">Test on</Label>
+              <Select name="testPercent" defaultValue={String(campaign.testPercent ?? 20)} items={Object.fromEntries(TEST_PERCENTS.map((p) => [String(p), `${p}% of the audience`]))}>
+                <SelectTrigger id="testPercent" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{TEST_PERCENTS.map((p) => <SelectItem key={p} value={String(p)}>{p}% of the audience</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="testMetric">Winner</Label>
+              <Select name="testMetric" defaultValue={campaign.testMetric} items={{ opens: 'Best open rate', clicks: 'Best click rate' }}>
+                <SelectTrigger id="testMetric" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="opens">Best open rate</SelectItem>
+                  <SelectItem value="clicks">Best click rate</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="testHours">Decide after</Label>
+              <Select name="testHours" defaultValue={String(campaign.testHours)} items={Object.fromEntries(TEST_HOURS.map((h) => [String(h), `${h} hour${h === 1 ? '' : 's'}`]))}>
+                <SelectTrigger id="testHours" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{TEST_HOURS.map((h) => <SelectItem key={h} value={String(h)}>{h} hour{h === 1 ? '' : 's'}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">The test group is split evenly between the subject lines. Opens and clicks from link scanners do not count towards the result.</p>
           <SaveRow campaignId={campaign.id} />
         </form>
       </SectionCard>

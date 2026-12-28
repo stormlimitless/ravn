@@ -1,21 +1,22 @@
 import { stripSetup } from '@/lib/campaigns/audience-targeting'
 
-export const SECTION_IDS = ['to', 'from', 'subject', 'schedule', 'content'] as const
+export const SECTION_IDS = ['to', 'from', 'subject', 'test', 'schedule', 'content'] as const
 export type SectionId = (typeof SECTION_IDS)[number]
 
-export const SECTION_LABELS: Record<SectionId, string> = { to: 'To', from: 'From', subject: 'Subject', schedule: 'Send time', content: 'Content' }
+export const SECTION_LABELS: Record<SectionId, string> = { to: 'To', from: 'From', subject: 'Subject', test: 'A/B test', schedule: 'Send time', content: 'Content' }
 // Mailchimp labels the content button after the thing being edited rather than the section.
-export const SECTION_EDIT_LABELS: Record<SectionId, string> = { to: 'Edit To', from: 'Edit From', subject: 'Edit Subject', schedule: 'Edit Send time', content: 'Edit design' }
+export const SECTION_EDIT_LABELS: Record<SectionId, string> = { to: 'Edit To', from: 'Edit From', subject: 'Edit Subject', test: 'Edit A/B test', schedule: 'Edit Send time', content: 'Edit design' }
 export const SECTION_PROMPTS: Record<SectionId, string> = {
   to: 'Who are you sending this email to?',
   from: 'Who is sending this email?',
   subject: 'What is the subject line for this email?',
+  test: 'Send other subject lines to part of the audience first, then send the one that does best to everyone else.',
   schedule: 'When should this email go out?',
   content: 'Design the content for your email.',
 }
 
-// A send time always exists — no choice means "now" — so the section is informational and never
-// blocks the Send button. The other four have to be answered before anything can leave.
+// A send time always exists — no choice means "now" — and an A/B test is optional, so neither
+// section blocks the Send button. The other four have to be answered before anything can leave.
 export const REQUIRED_SECTIONS: SectionId[] = ['to', 'from', 'subject', 'content']
 
 export type CampaignSnapshot = {
@@ -55,6 +56,7 @@ export function sectionComplete(id: SectionId, campaign: CampaignSnapshot): bool
     case 'subject':
       return campaign.subject.trim().length > 0
     case 'schedule':
+    case 'test':
       return true
     case 'content':
       return !!campaign.templateId || hasContent(campaign.html)
@@ -75,6 +77,7 @@ const BLOCKERS: Record<SectionId, string> = {
   to: 'Choose an audience with at least one eligible recipient.',
   from: 'Choose a from address.',
   subject: 'Enter a subject line.',
+  test: '',
   schedule: 'Choose a send time.',
   content: 'Add some content to the email.',
 }
