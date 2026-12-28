@@ -327,6 +327,8 @@ model TemplateVersion {
   html       String
   text       String?
   sampleData Json?
+  /// The builder document the html was rendered from; null for versions written as raw html.
+  design     Json?
   createdAt  DateTime   @default(now())
   template   Template   @relation("Versions", fields: [templateId], references: [id], onDelete: Cascade)
   currentOf  Template?  @relation("CurrentVersion")

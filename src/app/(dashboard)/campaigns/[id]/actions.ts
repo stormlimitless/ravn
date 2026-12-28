@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
+import { parseCampaignDesign, renderDesign, type CampaignDesign } from '@/lib/campaigns/design'
 import type { Campaign } from '@prisma/client'
 import { requireOrg } from '@/lib/auth/current-user'
 import { prisma } from '@/lib/db/prisma'
@@ -263,7 +264,17 @@ const TemplateFields = z.object({
   // The design editor posts its live state so a template can be cut without saving the draft first.
   html: z.string().max(2_000_000).optional(),
   text: z.string().max(2_000_000).optional(),
+  design: z.string().max(2_000_000).optional(),
 })
+
+function designField(raw: string | undefined): CampaignDesign | null {
+  if (!raw) return null
+  try {
+    return parseCampaignDesign(JSON.parse(raw))
+  } catch {
+    return null
+  }
+}
 
 export async function saveAsTemplateAction(formData: FormData): Promise<void> {
   const { org } = await requireOrg()
@@ -272,14 +283,20 @@ export async function saveAsTemplateAction(formData: FormData): Promise<void> {
   const v = parsed.data
   const campaign = await loadDraft(org.id, v.id)
   const stored = await ownHtml(org.id, campaign)
-  const content = v.html ? { html: v.html, text: v.text?.trim() || null } : stored
+  // With the builder's document the template keeps its blocks, and its html is rendered here from them.
+  const design = designField(v.design)
+  const content = design
+    ? { html: renderDesign(design, { baseUrl: process.env.PUBLIC_URL ?? '' }), text: v.text?.trim() || null }
+    : v.html
+      ? { html: v.html, text: v.text?.trim() || null }
+      : stored
   const base = slugify(v.name)
   if (!base) backToDesign(v.id, { error: 'That template name has no letters or digits.' })
 
   // The setup marker is campaign-scoped bookkeeping, so it is stripped: a template carries content.
   const html = stripSetup(content.html)
   if (!hasContent(html)) backToDesign(v.id, { error: 'Design something before saving it as a template.' })
-  const input = { name: v.name, subject: campaign.subject || v.name, html, text: content.text }
+  const input = { name: v.name, subject: campaign.subject || v.name, html, text: content.text, design }
   // redirect() signals by throwing, so the outcome is decided first and acted on outside the catch.
   let error: string | undefined = 'A template with that name already exists.'
   for (let attempt = 0; attempt < 10; attempt++) {

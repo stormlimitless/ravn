@@ -7,13 +7,14 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { blankBlock, designFromHtml, renderDesign, type CampaignDesign, type DesignBlock } from '@/lib/campaigns/design'
+import { blankBlock, renderDesign, type CampaignDesign, type DesignBlock } from '@/lib/campaigns/design'
 import { addressLines, containsAddress, FOOTER_TEXT } from '@/lib/campaigns/footer'
 import { inlineToText } from '@/lib/campaigns/rich-text'
 import { previewContext } from '@/lib/campaigns/sample'
 import { saveAsTemplateAction } from '../[id]/actions'
 import { TestEmailForm } from '../[id]/test-email-form'
-import { saveAndExitDesignAction, templateHtmlAction } from './actions'
+import { saveTemplateDesignAction, saveTemplateDesignAndExitAction } from '../../templates/actions'
+import { autosaveDesignAction, saveAndExitDesignAction, templateDesignAction } from './actions'
 import { AddPanel } from './add-panel'
 import { duplicateBlock, findBlock, insertBlock, insertBlocks, moveBlock, nudgeBlock, removeBlock, updateBlock, type DropTarget } from './block-ops'
 import { Canvas, type DragPayload } from './canvas'
@@ -24,13 +25,18 @@ import { OptimizePanel } from './optimize-panel'
 import { StylesPanel } from './styles-panel'
 import { useDesignEditor } from './use-design-editor'
 
+/**
+ * What the document belongs to. A campaign draft autosaves as you go; a template only saves when
+ * asked, because every save of a template is a new version.
+ */
+export type DesignTarget =
+  | { kind: 'campaign'; id: string; from: string; fromName: string | null; previewText: string }
+  | { kind: 'template'; slug: string }
+
 type Props = {
-  campaignId: string
+  target: DesignTarget
   name: string
   subject: string
-  from: string
-  fromName: string | null
-  previewText: string
   postalAddress: string | null
   initialDesign: CampaignDesign
   initialText: string
@@ -92,8 +98,14 @@ function FooterPreview({ html, postalAddress }: { html: string; postalAddress: s
 
 const SAVE_LABELS: Record<string, string> = { clean: 'All changes saved', pending: 'Unsaved changes', saving: 'Saving…', saved: 'Changes saved' }
 
-export function DesignEditor({ campaignId, name, subject, from, fromName, previewText, postalAddress, initialDesign, initialText, resources, templates, migrated, notice }: Props) {
-  const editor = useDesignEditor(campaignId, initialDesign, initialText, migrated)
+export function DesignEditor({ target, name, subject, postalAddress, initialDesign, initialText, resources, templates, migrated, notice }: Props) {
+  const isTemplate = target.kind === 'template'
+  const editor = useDesignEditor(
+    (design, text) => (target.kind === 'campaign' ? autosaveDesignAction({ id: target.id, design, text }) : saveTemplateDesignAction({ slug: target.slug, design, text })),
+    initialDesign,
+    initialText,
+    { seed: migrated, autosave: !isTemplate },
+  )
   const [panel, setPanel] = useState<PanelId>('add')
   // Phones only: the side panel is a bottom sheet over the canvas, closed until a tab is tapped.
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -228,33 +240,49 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
   const changeTemplate = (templateId: string) => {
     setTemplateError(null)
     startTemplate(async () => {
-      const result = await templateHtmlAction(templateId)
+      const result = await templateDesignAction(templateId)
       if ('error' in result) {
         setTemplateError(result.error)
         return
       }
-      editor.replaceDesign(designFromHtml(result.html))
+      editor.replaceDesign(result.design)
       setSelectedId(null)
       setDialog(null)
     })
   }
 
-  const saveLabel = status.state === 'error' ? (status.message ?? 'Could not save') : SAVE_LABELS[status.state]
+  const saveLabel = status.state === 'error' ? (status.message ?? 'Could not save') : isTemplate && status.state === 'saved' ? 'Saved as a new version' : SAVE_LABELS[status.state]
+
+  // A template has no autosave, so leaving with edits would lose them without this.
+  const unsaved = isTemplate && (status.state === 'pending' || status.state === 'error')
+  useEffect(() => {
+    if (!unsaved) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background">
       <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
         {/* Submits the same save as the main button: a plain link would drop a pending autosave. */}
         <Button type="submit" form={EXIT_FORM} size="icon-sm" variant="ghost" aria-label="Save and go back"><ChevronLeft /></Button>
-        <p className="min-w-0 flex-1 truncate text-sm font-semibold">{name || 'Untitled campaign'}</p>
+        <p className="min-w-0 flex-1 truncate text-sm font-semibold">
+          {isTemplate && <span className="mr-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">Template</span>}
+          {name || 'Untitled campaign'}
+        </p>
         <div className="flex items-center gap-1.5">
           <span className={`mr-1 hidden text-xs sm:inline ${status.state === 'error' ? 'text-destructive' : 'text-muted-foreground'}`} role="status">{saveLabel}</span>
           <Button type="button" size="icon-sm" variant="ghost" aria-label="Undo" disabled={!editor.canUndo} onClick={editor.undo}><Undo2 /></Button>
           <Button type="button" size="icon-sm" variant="ghost" aria-label="Redo" disabled={!editor.canRedo} onClick={editor.redo}><Redo2 /></Button>
           <Button type="button" size="sm" variant="ghost" aria-label="Preview" onClick={() => setDialog('preview')}><Eye /> <span className="hidden sm:inline">Preview</span></Button>
-          <Button type="button" size="sm" variant="outline" className="hidden sm:inline-flex" onClick={() => setDialog('test')}>Send test</Button>
-          <form id={EXIT_FORM} action={saveAndExitDesignAction} className="relative flex">
-            <input type="hidden" name="id" value={campaignId} />
+          {isTemplate ? (
+            <Button type="button" size="sm" variant="outline" disabled={status.state !== 'pending' && status.state !== 'error'} onClick={editor.saveNow}>Save</Button>
+          ) : (
+            <Button type="button" size="sm" variant="outline" className="hidden sm:inline-flex" onClick={() => setDialog('test')}>Send test</Button>
+          )}
+          <form id={EXIT_FORM} action={target.kind === 'campaign' ? saveAndExitDesignAction : saveTemplateDesignAndExitAction} className="relative flex">
+            <input type="hidden" name="id" value={target.kind === 'campaign' ? target.id : target.slug} />
             <input type="hidden" name="design" value={JSON.stringify(design)} />
             <input type="hidden" name="text" value={text} />
             <Button type="submit" size="sm" className="rounded-r-none">Save<span className="hidden sm:inline">&nbsp;and exit</span></Button>
@@ -264,8 +292,12 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
                 {/* Clicking anywhere else, or Escape, closes it — the dialogs here already do. */}
                 <button type="button" aria-hidden tabIndex={-1} className="fixed inset-0 z-20 cursor-default" onClick={() => setMenuOpen(false)} />
                 <div className="absolute top-full right-0 z-30 mt-1 w-56 rounded-lg bg-popover p-1 text-sm shadow-md ring-1 ring-foreground/10" onKeyDown={(e) => e.key === 'Escape' && setMenuOpen(false)}>
-                  <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted sm:hidden" onClick={() => { setMenuOpen(false); setDialog('test') }}>Send a test</button>
-                  <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenuOpen(false); setDialog('template') }}>Save as a template</button>
+                  {!isTemplate && (
+                    <>
+                      <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted sm:hidden" onClick={() => { setMenuOpen(false); setDialog('test') }}>Send a test</button>
+                      <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenuOpen(false); setDialog('template') }}>Save as a template</button>
+                    </>
+                  )}
                   <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-muted" onClick={() => { setMenuOpen(false); setDialog('change-template') }}>Change template</button>
                 </div>
               </>
@@ -280,7 +312,7 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
         </p>
       )}
 
-      {migrated && (
+      {migrated && !isTemplate && (
         <p className="border-b bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground">
           This campaign was built before the visual editor. Its content has been brought across and is being saved as an editable design — nothing is lost.
         </p>
@@ -353,7 +385,7 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
               design={design}
               width={device === 'desktop' ? 600 : 375}
               h={handlers}
-              envelope={<Envelope from={from} fromName={fromName} subject={subject} previewText={previewText} />}
+              envelope={target.kind === 'campaign' ? <Envelope from={target.from} fromName={target.fromName} subject={subject} previewText={target.previewText} /> : undefined}
               footer={<FooterPreview html={html} postalAddress={postalAddress} />}
               empty={
                 <div className="rounded-lg border border-dashed px-6 py-12 text-center">
@@ -387,15 +419,16 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
             <DialogTitle>Send a test email</DialogTitle>
             <DialogDescription>Tests use the draft as it is saved, so save first if you have just made a change.</DialogDescription>
           </DialogHeader>
-          <TestEmailForm campaignId={campaignId} />
+          {target.kind === 'campaign' && <TestEmailForm campaignId={target.id} />}
         </DialogContent>
       </Dialog>
 
       <Dialog open={dialog === 'template'} onOpenChange={(open) => setDialog(open ? 'template' : null)}>
         <DialogContent>
           <form action={saveAsTemplateAction} className="space-y-4">
-            <input type="hidden" name="id" value={campaignId} />
+            <input type="hidden" name="id" value={target.kind === 'campaign' ? target.id : ''} />
             <input type="hidden" name="html" value={html} />
+            <input type="hidden" name="design" value={JSON.stringify(design)} />
             <input type="hidden" name="text" value={text} />
             <DialogHeader>
               <DialogTitle>Save as a template</DialogTitle>
@@ -417,7 +450,7 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Change template</DialogTitle>
-            <DialogDescription>Replaces everything in the canvas with the template&apos;s markup, kept as one editable Code block.</DialogDescription>
+            <DialogDescription>Replaces everything in the canvas with the template&apos;s blocks. Undo brings your current design back.</DialogDescription>
           </DialogHeader>
           {templates.length === 0 ? (
             <p className="text-sm text-muted-foreground">No saved templates yet.</p>

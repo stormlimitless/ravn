@@ -48,12 +48,9 @@ export default async function CampaignDesignPage({
 
   return (
     <DesignEditor
-      campaignId={campaign.id}
+      target={{ kind: 'campaign', id: campaign.id, from: campaign.from, fromName: campaign.fromName, previewText: readSetup(campaign.html).previewText }}
       name={campaign.name}
       subject={campaign.subject}
-      from={campaign.from}
-      fromName={campaign.fromName}
-      previewText={readSetup(campaign.html).previewText}
       postalAddress={organization.postalAddress}
       initialDesign={design}
       initialText={campaign.text ?? ''}

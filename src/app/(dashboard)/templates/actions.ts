@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireOrg } from '@/lib/auth/current-user'
+import { emptyDesign, parseCampaignDesign, renderDesign } from '@/lib/campaigns/design'
+import { prisma } from '@/lib/db/prisma'
 import { createTemplate, deleteTemplate, getTemplate, SLUG_PATTERN, TemplateError, updateTemplate } from '@/lib/email/templates'
 import { getCatalogTemplate, renderCatalogHtml } from '@/lib/email/catalog'
 import { loadBrandTheme } from '@/lib/email/catalog/brand-kit'
@@ -51,8 +53,11 @@ export async function updateTemplateAction(_prev: FormState, formData: FormData)
   if (!parsed.success) return { error: parsed.error.issues[0].message }
   const sample = parseSample(parsed.data.sampleData)
   if (!sample.ok) return { error: sample.error }
+  // Saving details alongside untouched html keeps the builder document that html came from.
+  const current = await getTemplate(org.id, slug)
+  const design = current && current.currentVersion.html === parsed.data.html ? parseCampaignDesign(current.currentVersion.design) : null
   try {
-    const updated = await updateTemplate(org.id, slug, { ...parsed.data, text: parsed.data.text || null, sampleData: sample.value })
+    const updated = await updateTemplate(org.id, slug, { ...parsed.data, text: parsed.data.text || null, sampleData: sample.value, design })
     if (!updated) return { error: 'Template not found.' }
   } catch (err) {
     if (err instanceof TemplateError) return { error: 'The template was updated concurrently; try again.' }
@@ -120,7 +125,7 @@ export async function duplicateTemplateAction(formData: FormData) {
   const name = `${source.name} (copy)`.slice(0, 100)
   const slug = await uniqueTemplateSlug(org.id, name)
   try {
-    await createTemplate(org.id, { slug, name, subject: v.subject, html: v.html, text: v.text, sampleData: (v.sampleData as Record<string, unknown> | null) ?? null })
+    await createTemplate(org.id, { slug, name, subject: v.subject, html: v.html, text: v.text, sampleData: (v.sampleData as Record<string, unknown> | null) ?? null, design: parseCampaignDesign(v.design) })
   } catch (err) {
     if (err instanceof TemplateError) fail(back, 'The copy could not be created. Try again.')
     throw err
@@ -143,4 +148,95 @@ export async function sendTestAction(_prev: FormState, formData: FormData): Prom
     throw err
   }
   return { ok: true }
+}
+
+export type TemplateDesignResult = { ok: true; version: number } | { ok: false; error: string }
+
+/**
+ * Saves the builder's document as the template's next version. The html is rendered here from the
+ * validated document, never taken from the client, the same rule campaigns follow.
+ */
+export async function saveTemplateDesignAction(input: { slug: string; design: unknown; text?: string }): Promise<TemplateDesignResult> {
+  const { org } = await requireOrg()
+  const design = parseCampaignDesign(input.design)
+  if (!design) return { ok: false, error: 'That design could not be read.' }
+  const current = await getTemplate(org.id, input.slug)
+  if (!current) return { ok: false, error: 'Template not found.' }
+  const v = current.currentVersion
+  const text = input.text?.trim() || null
+  if (JSON.stringify(parseCampaignDesign(v.design)) === JSON.stringify(design) && (v.text ?? null) === text) return { ok: true, version: v.version }
+  try {
+    const updated = await updateTemplate(org.id, input.slug, {
+      name: current.name,
+      subject: v.subject,
+      html: renderDesign(design, { baseUrl: process.env.PUBLIC_URL ?? '' }),
+      text,
+      sampleData: (v.sampleData as Record<string, unknown> | null) ?? null,
+      design,
+    })
+    if (!updated) return { ok: false, error: 'Template not found.' }
+    revalidatePath(`/templates/${input.slug}`)
+    revalidatePath('/templates')
+    return { ok: true, version: updated.currentVersion.version }
+  } catch (err) {
+    if (err instanceof TemplateError) return { ok: false, error: 'The template was saved somewhere else at the same time. Try again.' }
+    throw err
+  }
+}
+
+export async function saveTemplateDesignAndExitAction(formData: FormData): Promise<void> {
+  const slug = String(formData.get('id') ?? '')
+  let design: unknown = null
+  try {
+    design = JSON.parse(String(formData.get('design') ?? ''))
+  } catch {}
+  const result = await saveTemplateDesignAction({ slug, design, text: String(formData.get('text') ?? '') })
+  redirect(result.ok ? `/templates/${encodeURIComponent(slug)}` : `/templates/${encodeURIComponent(slug)}/design?error=${encodeURIComponent(result.error)}`)
+}
+
+/** Makes an old version current again by saving it as the newest one, so history only grows. */
+export async function restoreTemplateVersionAction(formData: FormData): Promise<void> {
+  const { org } = await requireOrg()
+  const slug = String(formData.get('slug') ?? '')
+  const version = Number(formData.get('version'))
+  const [current, old] = await Promise.all([
+    getTemplate(org.id, slug),
+    prisma.templateVersion.findFirst({ where: { version, template: { organizationId: org.id, slug } } }),
+  ])
+  if (!current || !old) fail(`/templates/${encodeURIComponent(slug)}`, 'That version no longer exists.')
+  try {
+    await updateTemplate(org.id, slug, {
+      name: current.name,
+      subject: old.subject,
+      html: old.html,
+      text: old.text,
+      sampleData: (old.sampleData as Record<string, unknown> | null) ?? null,
+      design: parseCampaignDesign(old.design),
+    })
+  } catch (err) {
+    if (err instanceof TemplateError) fail(`/templates/${encodeURIComponent(slug)}`, 'The template was saved somewhere else at the same time. Try again.')
+    throw err
+  }
+  revalidatePath(`/templates/${slug}`)
+  redirect(`/templates/${encodeURIComponent(slug)}?restored=${version}`)
+}
+
+/** A new, empty template that opens straight in the builder. */
+export async function createDesignTemplateAction(): Promise<void> {
+  const { org } = await requireOrg()
+  const name = 'Untitled template'
+  const design = emptyDesign()
+  let slug = ''
+  for (let attempt = 0; attempt < 5 && !slug; attempt++) {
+    const candidate = await uniqueTemplateSlug(org.id, name)
+    try {
+      await createTemplate(org.id, { slug: candidate, name, subject: 'A subject for your email', html: renderDesign(design, { baseUrl: process.env.PUBLIC_URL ?? '' }), design })
+      slug = candidate
+    } catch (err) {
+      if (!(err instanceof TemplateError)) throw err
+    }
+  }
+  if (!slug) fail('/templates/new', 'The template could not be created. Try again.')
+  revalidatePath('/templates')
+  redirect(`/templates/${slug}/design`)
 }
