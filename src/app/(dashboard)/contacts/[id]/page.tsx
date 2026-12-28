@@ -113,7 +113,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
 
                 <TabsContent value="attributes" className="pt-4">
                   {attributes.length === 0 ? <EmptyState title="No attributes." /> : (
-                    <dl className="text-sm grid grid-cols-[160px_1fr] gap-y-1">
+                    <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm break-words sm:grid-cols-[160px_minmax(0,1fr)]">
                       {attributes.map(([k, v]) => (
                         <div key={k} className="contents">
                           <dt className="text-muted-foreground font-mono text-xs">{k}</dt>

@@ -17,7 +17,7 @@ import { formErrorMessage } from '@/lib/form-errors'
 import { removeMemberAction, setDoubleOptInAction } from '../actions'
 
 function Stat({ label, value }: { label: string; value: number }) {
-  return <Card><CardHeader className="pb-2"><CardDescription>{label}</CardDescription><CardTitle className="text-3xl tabular-nums">{value}</CardTitle></CardHeader></Card>
+  return <Card><CardHeader className="pb-2"><CardDescription>{label}</CardDescription><CardTitle className="text-2xl tabular-nums sm:text-3xl">{value}</CardTitle></CardHeader></Card>
 }
 
 export default async function ListPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ cursor?: string; error?: string }> }) {

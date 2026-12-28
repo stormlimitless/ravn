@@ -22,7 +22,7 @@ function audienceHref(range: Range, bucket: Bucket): string {
 
 function Stat({ label, value, sub }: { label: string; value: number | string; sub?: string }) {
   return (
-    <Card><CardHeader className="pb-2"><CardDescription>{label}</CardDescription><CardTitle className="text-3xl tabular-nums">{value}</CardTitle></CardHeader>{sub && <CardContent className="text-xs text-muted-foreground">{sub}</CardContent>}</Card>
+    <Card><CardHeader className="pb-2"><CardDescription>{label}</CardDescription><CardTitle className="text-2xl tabular-nums sm:text-3xl">{value}</CardTitle></CardHeader>{sub && <CardContent className="text-xs text-muted-foreground">{sub}</CardContent>}</Card>
   )
 }
 
@@ -90,7 +90,7 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
 
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2">
-            <CardHeader className="pb-2"><CardDescription>New contacts per {bucket}, {RANGE_LABELS[range].toLowerCase()}</CardDescription><CardTitle className="text-3xl tabular-nums">{s.added}</CardTitle></CardHeader>
+            <CardHeader className="pb-2"><CardDescription>New contacts per {bucket}, {RANGE_LABELS[range].toLowerCase()}</CardDescription><CardTitle className="text-2xl tabular-nums sm:text-3xl">{s.added}</CardTitle></CardHeader>
             <CardContent>
               {s.added === 0 ? <EmptyState icon={Users} title={`No contacts added in the ${period}.`} /> : <Sparkline values={s.series.map((p) => p.added)} label={`New contacts per ${bucket}, ${RANGE_LABELS[range].toLowerCase()}`} />}
             </CardContent>

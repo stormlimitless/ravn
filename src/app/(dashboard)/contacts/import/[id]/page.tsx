@@ -76,9 +76,9 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
       <ImportSteps current={3} />
       <ImportProgress active={row.state === 'processing'} />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        <Card><CardHeader className="pb-2"><CardDescription>Rows read</CardDescription><CardTitle className="text-3xl tabular-nums">{row.total}</CardTitle></CardHeader></Card>
-        <Card><CardHeader className="pb-2"><CardDescription>Imported</CardDescription><CardTitle className="text-3xl tabular-nums">{row.imported}</CardTitle></CardHeader></Card>
-        <Card><CardHeader className="pb-2"><CardDescription>Skipped</CardDescription><CardTitle className="text-3xl tabular-nums">{row.skipped}</CardTitle></CardHeader></Card>
+        <Card><CardHeader className="pb-2"><CardDescription>Rows read</CardDescription><CardTitle className="text-2xl tabular-nums sm:text-3xl">{row.total}</CardTitle></CardHeader></Card>
+        <Card><CardHeader className="pb-2"><CardDescription>Imported</CardDescription><CardTitle className="text-2xl tabular-nums sm:text-3xl">{row.imported}</CardTitle></CardHeader></Card>
+        <Card><CardHeader className="pb-2"><CardDescription>Skipped</CardDescription><CardTitle className="text-2xl tabular-nums sm:text-3xl">{row.skipped}</CardTitle></CardHeader></Card>
         <Card><CardHeader className="pb-2"><CardDescription>Status</CardDescription><CardTitle className="text-xl capitalize">{row.state === 'processing' ? 'Processing…' : row.state}</CardTitle></CardHeader>{row.finishedAt && <CardContent className="text-xs text-muted-foreground">Finished {row.finishedAt.toLocaleString()}</CardContent>}</Card>
       </div>
       {row.state === 'done' && <p className="text-sm mb-6">Imported {row.imported} contacts. <Link className="underline" href={row.list ? `/contacts?list=${row.list.slug}` : '/contacts'}>View contacts</Link></p>}
