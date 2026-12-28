@@ -28,7 +28,7 @@ export default async function NewTemplatePage({ searchParams }: { searchParams: 
       {error && <Alert variant="destructive" className="mb-4"><AlertTitle>Error</AlertTitle><AlertDescription>{formErrorMessage(error)}</AlertDescription></Alert>}
       <TabStrip
         items={[
-          { href: pickerHref(query, { tab: 'catalog' }), label: 'Mailchimp templates', active: query.tab === 'catalog' },
+          { href: pickerHref(query, { tab: 'catalog' }), label: 'Starter templates', active: query.tab === 'catalog' },
           { href: pickerHref(query, { tab: 'code' }), label: 'Code your own', active: query.tab === 'code' },
         ]}
       />

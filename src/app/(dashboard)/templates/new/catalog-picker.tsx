@@ -148,7 +148,7 @@ export async function CatalogPicker({ orgId, query }: { orgId: string; query: Pi
 
         <div className="mb-5 flex flex-wrap items-center gap-2">
           {brand.applied ? (
-            <Button render={<Link href={pickerHref(query, { brand: !query.brand })} />} variant={query.brand ? 'default' : 'outline'} size="sm" aria-pressed={query.brand}>
+            <Button render={<Link href={pickerHref(query, { brand: !query.brand })} />} nativeButton={false} variant={query.brand ? 'default' : 'outline'} size="sm" aria-pressed={query.brand}>
               <Palette />{query.brand ? 'Brand Kit applied' : 'Apply Brand Kit'}
             </Button>
           ) : (

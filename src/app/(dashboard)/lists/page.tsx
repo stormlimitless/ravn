@@ -25,7 +25,7 @@ export default async function ListsPage({ searchParams }: { searchParams: Promis
         <Button type="submit">Create list</Button>
       </form>
       {lists.length === 0 ? (
-        <EmptyState icon={ListIcon} title="No lists yet." />
+        <EmptyState icon={ListIcon} title="No lists yet" description="A list is who a campaign goes to, like a newsletter or product updates. Name your first one above, then import contacts or connect a signup form." />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Slug</TableHead><TableHead>Subscribed</TableHead><TableHead>Unsubscribed</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>
