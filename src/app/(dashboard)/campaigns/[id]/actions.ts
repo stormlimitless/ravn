@@ -20,6 +20,7 @@ import {
   type CampaignSetup,
   type TargetingFilter,
 } from '@/lib/campaigns/audience-targeting'
+import { AbTestInputSchema } from '@/lib/campaigns/ab-test'
 import { getListById, slugify } from '@/lib/contacts/lists'
 import { createTemplate, TemplateError } from '@/lib/email/templates'
 import { getQueue } from '@/lib/queue/queue'
@@ -151,6 +152,34 @@ export async function saveSubjectSectionAction(formData: FormData): Promise<void
   const v = parsed.data
   const campaign = await loadDraft(org.id, v.id)
   await saveSetup(org.id, campaign, { ...readSetup(campaign.html), previewText: v.previewText ?? '' }, { subject: v.subject.trim() })
+  back(v.id, {})
+}
+
+const TestFields = z.object({
+  id: z.string().min(1),
+  enabled: z.string().optional(),
+  subjectB: z.string().max(998).default(''),
+  subjectC: z.string().max(998).default(''),
+  testPercent: z.coerce.number(),
+  testMetric: z.string(),
+  testHours: z.coerce.number(),
+})
+
+export async function saveTestSectionAction(formData: FormData): Promise<void> {
+  const { org } = await requireOrg()
+  const parsed = TestFields.safeParse(Object.fromEntries(formData))
+  if (!parsed.success) back(String(formData.get('id') ?? ''), { section: 'test', error: parsed.error.issues[0].message })
+  const v = parsed.data
+  await loadDraft(org.id, v.id)
+  const testSubjects = [v.subjectB, v.subjectC].map((s) => s.trim()).filter(Boolean)
+  if (!v.enabled || testSubjects.length === 0) {
+    if (v.enabled) back(v.id, { section: 'test', error: 'Enter at least one other subject line to test.' })
+    await writeDraft(org.id, v.id, { testSubjects: [], testPercent: null })
+    back(v.id, {})
+  }
+  const test = AbTestInputSchema.safeParse({ testSubjects, testPercent: v.testPercent, testMetric: v.testMetric, testHours: v.testHours })
+  if (!test.success) back(v.id, { section: 'test', error: 'Choose a test size, winning metric and duration from the lists.' })
+  await writeDraft(org.id, v.id, test.data)
   back(v.id, {})
 }
 

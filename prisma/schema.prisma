@@ -77,6 +77,11 @@ enum MembershipStatus {
   unsubscribed
 }
 
+enum TestMetric {
+  opens
+  clicks
+}
+
 enum CampaignState {
   draft
   scheduled
@@ -565,6 +570,15 @@ model Campaign {
   folderId          String?
   state             CampaignState       @default(draft)
   pausedReason      String?
+  // A/B test of subject lines: variant 0 is `subject`, the rest are `testSubjects`. A test is on
+  // when `testPercent` is set; that share of the audience is split across the variants, and the
+  // winner goes to everyone else once `testEndsAt` passes.
+  testSubjects      String[]            @default([])
+  testPercent       Int?
+  testMetric        TestMetric          @default(opens)
+  testHours         Int                 @default(4)
+  testEndsAt        DateTime?
+  testWinner        Int?
   scheduledAt       DateTime?
   startedAt         DateTime?
   completedAt       DateTime?
@@ -608,6 +622,7 @@ model CampaignRecipient {
   contactId      String
   messageId      String?      @unique
   error          String?
+  variant        Int          @default(0)
   createdAt      DateTime     @default(now())
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   campaign       Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)

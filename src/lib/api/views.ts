@@ -60,7 +60,8 @@ export function campaignView(c: Campaign, stats: CampaignStats) {
   }
   return {
     id: c.id, name: c.name, subject: c.subject, from: c.from, fromName: c.fromName, replyTo: c.replyTo, listId: c.listId, segmentId: c.segmentId, tagFilter: c.tagFilter, templateId: c.templateId,
-    state: c.state, recipientCount: c.recipientCount, skippedCount: c.skippedCount,
+    state: c.state, pausedReason: c.pausedReason, recipientCount: c.recipientCount, skippedCount: c.skippedCount,
+    abTest: c.testPercent === null ? null : { subjects: [c.subject, ...c.testSubjects], percent: c.testPercent, metric: c.testMetric, hours: c.testHours, endsAt: c.testEndsAt, winner: c.testWinner },
     scheduledAt: c.scheduledAt, startedAt: c.startedAt, completedAt: c.completedAt, createdAt: c.createdAt, updatedAt: c.updatedAt,
     stats: { ...stats, rates },
   }
