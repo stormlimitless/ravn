@@ -36,16 +36,16 @@ export function QueryFields({ query, except = [] }: { query: ContentQuery; excep
 
 function SourceRail({ query, disabled }: { query: ContentQuery; disabled?: boolean }) {
   return (
-    <nav aria-label="Content sources" className="w-[220px] shrink-0 p-3">
-      <ul className="flex flex-col gap-0.5">
+    <nav aria-label="Content sources" className="overflow-x-auto border-b p-2 md:w-[220px] md:shrink-0 md:border-b-0 md:p-3">
+      <ul className="flex gap-1 md:flex-col md:gap-0.5">
         {SOURCES.map((s) => {
           const { label, icon: Icon, badge } = SOURCE_META[s]
           const active = query.source === s
-          const className = cn('flex items-center gap-2 rounded-md px-2.5 py-2 text-sm', active ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60')
+          const className = cn('flex items-center gap-2 rounded-md px-2.5 py-2 text-sm whitespace-nowrap', active ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60')
           const body = (
             <>
               <Icon className="size-4 shrink-0" />
-              <span className="min-w-0 flex-1 truncate">{label}</span>
+              <span className="md:min-w-0 md:flex-1 md:truncate">{label}</span>
               {badge && <Badge className="h-4 shrink-0 bg-purple-600 px-1.5 text-[10px] text-white">{badge}</Badge>}
             </>
           )
@@ -72,9 +72,9 @@ export function StudioShell({ query, disabled, children }: { query: ContentQuery
         title="Content Studio"
         actions={<Link href="/campaigns" className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-400">Close</Link>}
       />
-      <div className="flex items-stretch rounded-xl border bg-background">
+      <div className="flex flex-col rounded-xl border bg-background md:flex-row md:items-stretch">
         <SourceRail query={query} disabled={disabled} />
-        <div className="min-w-0 flex-1 border-l p-5">
+        <div className="min-w-0 flex-1 p-4 md:border-l md:p-5">
           <div className="mb-4 flex items-center gap-3">
             <form action="/content" className="relative min-w-0 flex-1">
               <QueryFields query={query} except={['q']} />

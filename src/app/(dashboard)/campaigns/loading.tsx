@@ -4,9 +4,9 @@ import { COLUMNS } from './campaign-list'
 export default function Loading() {
   return (
     <>
-      <div className="mb-6 flex items-start justify-between gap-4">
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <Skeleton className="h-8 w-56" />
-        <div className="flex gap-2"><Skeleton className="h-8 w-32" /><Skeleton className="h-8 w-20" /></div>
+        <div className="flex flex-wrap gap-2"><Skeleton className="h-8 w-32" /><Skeleton className="h-8 w-20" /></div>
       </div>
       <div className="mb-4 flex gap-4 border-b pb-2"><Skeleton className="h-6 w-16" /><Skeleton className="h-6 w-24" /></div>
       <Skeleton className="mb-3 h-9 w-full max-w-sm rounded-full" />

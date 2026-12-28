@@ -45,9 +45,9 @@ function RailLink({ href, label, count, active }: { href: string; label: string;
     <Link
       href={href}
       aria-current={active ? 'page' : undefined}
-      className={cn('flex items-center gap-2 rounded-md px-2.5 py-2 text-sm', active ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60')}
+      className={cn('flex items-center gap-2 rounded-md px-2.5 py-2 text-sm whitespace-nowrap', active ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60')}
     >
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="md:min-w-0 md:flex-1 md:truncate">{label}</span>
       <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{count}</span>
     </Link>
   )
@@ -71,7 +71,7 @@ function ScratchCard({ href }: { href: string }) {
   return (
     <li>
       <Link href={href} className="group block rounded-lg border bg-background p-2 transition-shadow hover:shadow-md">
-        <div className="flex h-[180px] w-[236px] flex-col items-center justify-center gap-2 rounded border border-dashed bg-muted/40 text-muted-foreground">
+        <div className="flex h-[180px] w-full max-w-[236px] flex-col items-center justify-center gap-2 rounded border border-dashed bg-muted/40 text-muted-foreground">
           <Plus className="size-6" />
           <span className="text-xs">Blank HTML</span>
         </div>
@@ -117,9 +117,9 @@ export async function CatalogPicker({ orgId, query }: { orgId: string; query: Pi
   const preview = query.preview ? getCatalogTemplate(query.preview) : null
 
   return (
-    <div className="flex items-start gap-6">
-      <nav aria-label="Template categories" className="w-52 shrink-0">
-        <div className="flex flex-col gap-0.5">
+    <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-6">
+      <nav aria-label="Template categories" className="-mx-1 overflow-x-auto px-1 md:mx-0 md:w-52 md:shrink-0 md:px-0">
+        <div className="flex gap-1 md:flex-col md:gap-0.5">
           {rails.map((r) => (
             <RailLink key={r.rail} href={pickerHref(query, { rail: r.rail })} label={r.label} count={r.count} active={query.rail === r.rail} />
           ))}
@@ -175,7 +175,7 @@ export async function CatalogPicker({ orgId, query }: { orgId: string; query: Pi
             }
           />
         ) : (
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
             {/* First card on an unnarrowed "All", the way Mailchimp leads with the blank option. */}
             {query.rail === 'all' && !query.q && !query.format && !query.type && <ScratchCard href={pickerHref(query, { tab: 'code' })} />}
             {savedItems.map((t) => (
