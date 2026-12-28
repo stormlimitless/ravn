@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, type CSSProperties, type DragEvent } from 'react'
+import { Fragment, type CSSProperties, type DragEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Copy, GripVertical, Play, Trash2 } from 'lucide-react'
 import { placeholderImage } from '@/lib/email/catalog/blocks'
 import { SOCIAL_LABELS, type Align, type CampaignDesign, type ColumnLeaf, type DesignBlock, type DesignStyles, type MobileTextStyle, type TextRole, type TextStyle } from '@/lib/campaigns/design'
@@ -322,25 +322,39 @@ function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; 
   )
 }
 
-export function Canvas({ design, width, h }: { design: CampaignDesign; width: number; h: Handlers }) {
+type CanvasProps = {
+  design: CampaignDesign
+  width: number
+  h: Handlers
+  /** The inbox view of the message: sender, subject and preview text. */
+  envelope?: ReactNode
+  /** What the send adds below the content, shown so the email is not judged without it. */
+  footer?: ReactNode
+  /** Rendered in place of the drop hint while the email is empty. */
+  empty?: ReactNode
+}
+
+export function Canvas({ design, width, h, envelope, footer, empty }: CanvasProps) {
   const gutter = Math.max(0, Math.round((600 - design.styles.email.contentWidth) / 2))
   return (
     <div className="flex-1 overflow-auto bg-muted/60 p-6" onClick={() => h.onSelect(null)} onDragEnd={h.onDragEnd}>
-      <div className="mx-auto shadow-sm transition-[width]" style={{ width, maxWidth: '100%', background: design.styles.email.contentBackground }}>
+      {envelope && <div className="mx-auto mb-3 transition-[width]" style={{ width, maxWidth: '100%' }}>{envelope}</div>}
+      <div className="mx-auto rounded-sm shadow-sm ring-1 ring-black/5 transition-[width]" style={{ width, maxWidth: '100%', background: design.styles.email.contentBackground }}>
         <div style={{ padding: `24px ${Math.min(gutter, 32)}px` }}>
           <DropZone target={{ kind: 'root', index: 0 }} design={design} h={h} />
-          {design.blocks.length === 0 && (
+          {design.blocks.length === 0 && (empty ?? (
             <p className="rounded-lg border border-dashed py-14 text-center text-sm text-muted-foreground">Drag a block from the left to start building your email.</p>
-          )}
+          ))}
           {design.blocks.map((block, i) => (
             <Fragment key={block.id}>
               <BlockShell block={block} design={design} h={h} canUp={i > 0} canDown={i < design.blocks.length - 1} />
               <DropZone target={{ kind: 'root', index: i + 1 }} design={design} h={h} />
             </Fragment>
           ))}
+          {footer}
         </div>
       </div>
-      <p className="mt-3 text-center text-xs text-muted-foreground">The email ships as a 600px table layout; this canvas is an approximation. Use Preview for the rendered email.</p>
+      <p className="mt-3 text-center text-xs text-muted-foreground">An editable approximation of the email. Preview shows exactly what is sent.</p>
     </div>
   )
 }
