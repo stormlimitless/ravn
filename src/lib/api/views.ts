@@ -4,7 +4,7 @@ import { SLUG_PATTERN, type TemplateWithVersion } from '@/lib/email/templates'
 import type { ListWithCounts } from '@/lib/contacts/lists'
 import { rateOf, type CampaignStats } from '@/lib/campaigns/stats'
 import type { RunCounts } from '@/lib/automations/automations'
-import { parseSteps, triggerOf } from '@/lib/automations/schemas'
+import { parseSteps, triggerOf, type Step } from '@/lib/automations/schemas'
 
 export const MESSAGE_SUMMARY = {
   id: true, to: true, cc: true, bcc: true, from: true, fromName: true, replyTo: true, subject: true, state: true,
@@ -70,6 +70,12 @@ export function eventView(e: Event & { contact?: { email: string } }) {
   return { id: e.id, contactId: e.contactId, ...(e.contact ? { email: e.contact.email } : {}), name: e.name, properties: e.properties, occurredAt: e.occurredAt, createdAt: e.createdAt }
 }
 
+// A webhook step's signing secret is a credential like an endpoint's, so the API says only whether one is set.
+function stepView(step: Step) {
+  if (step.type !== 'webhook') return step
+  return { type: step.type, url: step.url, signed: !!step.secret }
+}
+
 export function automationView(a: Automation, counts: RunCounts, opts: { steps?: boolean } = {}) {
   const steps = parseSteps(a.steps)
   return {
@@ -79,7 +85,7 @@ export function automationView(a: Automation, counts: RunCounts, opts: { steps?:
     trigger: triggerOf(a),
     reentry: a.reentry,
     stepCount: steps.length,
-    ...(opts.steps ? { steps } : {}),
+    ...(opts.steps ? { steps: steps.map(stepView) } : {}),
     activatedAt: a.activatedAt,
     createdAt: a.createdAt,
     updatedAt: a.updatedAt,

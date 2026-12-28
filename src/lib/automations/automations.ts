@@ -18,7 +18,7 @@ export type AutomationErrorCode =
   | 'template_not_found'
   | 'invalid_from'
   | 'render_error'
-  | 'no_send_step'
+  | 'no_action_step'
   | 'too_many_tracked'
 export type RunCounts = { running: number; completed: number; stopped: number; failed: number }
 export const EMPTY_RUN_COUNTS: RunCounts = { running: 0, completed: 0, stopped: 0, failed: 0 }
@@ -65,6 +65,11 @@ async function assertReferences(organizationId: string, input: AutomationInput) 
   if ('segmentId' in input.trigger) {
     const segment = await prisma.segment.findFirst({ where: { id: input.trigger.segmentId, organizationId }, select: { id: true } })
     if (!segment) throw new AutomationError('segment_not_found', 'The selected segment does not exist.')
+  }
+  const stepListIds = [...new Set(input.steps.flatMap((s) => (s.type === 'add_to_list' || s.type === 'remove_from_list' ? [s.listId] : [])))]
+  if (stepListIds.length > 0) {
+    const found = await prisma.list.count({ where: { id: { in: stepListIds }, organizationId } })
+    if (found !== stepListIds.length) throw new AutomationError('list_not_found', 'A list step references a list that does not exist.')
   }
   for (const step of input.steps) {
     if (step.type !== 'send' || !step.templateId) continue
@@ -137,8 +142,10 @@ export async function resolveStepContent(organizationId: string, step: SendStep)
 
 export async function validateForActivation(organizationId: string, automation: Automation): Promise<void> {
   const steps = parseSteps(automation.steps)
+  if (!steps.some((s) => s.type !== 'wait' && s.type !== 'branch' && s.type !== 'exit')) {
+    throw new AutomationError('no_action_step', 'Add at least one send, list or webhook step before activating.')
+  }
   const sends = steps.filter((s): s is SendStep => s.type === 'send')
-  if (sends.length === 0) throw new AutomationError('no_send_step', 'Add at least one send step before activating.')
   const context = previewRunContext({ name: automation.name }, automation.triggerEvent)
   for (const step of sends) {
     try {

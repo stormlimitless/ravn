@@ -45,8 +45,9 @@ async function main() {
     for (const job of jobs) await handleContactsImport(job.data)
   })
 
-  await boss.work<{ runId: string }>('automation.step', { batchSize: 5 }, async (jobs) => {
-    await Promise.all(jobs.map((job) => handleAutomationStep(job.data, { queue })))
+  // Metadata carries each job's retry count, which is how a webhook step knows its last attempt.
+  await boss.work<{ runId: string }>('automation.step', { batchSize: 5, includeMetadata: true }, async (jobs) => {
+    await Promise.all(jobs.map((job) => handleAutomationStep(job.data, { queue }, job)))
   })
 
   await boss.work<{ deliveryId: string }>('webhook.deliver', async (jobs) => {
