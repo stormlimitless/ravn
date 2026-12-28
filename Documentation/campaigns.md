@@ -13,6 +13,26 @@ and the contact is subscribed to the given lists unless it unsubscribed from
 that list earlier. The API can never flip an unsubscribed membership back;
 only the dashboard can, on explicit request from the person.
 
+### Double opt-in
+
+A list with `doubleOptIn` set (on the list's page) does not take form
+signups at their word. The membership is created as `pending` and the
+address gets a confirmation email from the organization's default sender,
+which is why turning the setting on requires one. The link opens
+`/confirm/TOKEN`, an HMAC-signed `contactId.listId` like the unsubscribe
+token but under its own HKDF label (`ravn-confirm`). The page only confirms
+on POST, behind a button, because link scanners fetch every URL in a message
+and would otherwise confirm for the reader.
+
+Confirming flips the membership to `subscribed` and fires `list_subscribed`
+automations, the same as a direct subscription. A `pending` membership is
+not part of any audience. A confirmed signup is also the one way someone who
+unsubscribed from the list can come back without the dashboard, because it
+proves fresh consent. Unsubscribing a contact from everything cancels their
+pending confirmations. The API, imports and automation steps are the
+operator's own sources: they subscribe directly and promote a `pending`
+membership to `subscribed`.
+
 ## Import
 
 The dashboard accepts a CSV of up to 20 MB. The file is stored under

@@ -158,7 +158,7 @@ export async function unsubscribeContacts(organizationId: string, ids: string[])
   if (ids.length === 0) return 0
   const [contacts] = await prisma.$transaction([
     prisma.contact.updateMany({ where: { organizationId, id: { in: ids } }, data: { status: 'unsubscribed' } }),
-    prisma.listMembership.updateMany({ where: { organizationId, contactId: { in: ids }, status: 'subscribed' }, data: { status: 'unsubscribed', unsubscribedAt: new Date() } }),
+    prisma.listMembership.updateMany({ where: { organizationId, contactId: { in: ids }, status: { in: ['subscribed', 'pending'] } }, data: { status: 'unsubscribed', unsubscribedAt: new Date() } }),
   ])
   return contacts.count
 }
@@ -194,7 +194,7 @@ export async function unsubscribeContact(organizationId: string, id: string, opt
   }
   await prisma.$transaction([
     prisma.contact.update({ where: { id }, data: { status: 'unsubscribed' } }),
-    prisma.listMembership.updateMany({ where: { organizationId, contactId: id, status: 'subscribed' }, data: { status: 'unsubscribed', unsubscribedAt: new Date() } }),
+    prisma.listMembership.updateMany({ where: { organizationId, contactId: id, status: { in: ['subscribed', 'pending'] } }, data: { status: 'unsubscribed', unsubscribedAt: new Date() } }),
   ])
   return 'ok'
 }

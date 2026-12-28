@@ -1,4 +1,5 @@
 const MESSAGES: Record<string, string> = {
+  double_opt_in_needs_sender: 'Set a default from address under Settings first: confirmation emails are sent from it.',
   invalid_organization: 'Enter a valid organization name, and a postal address without braces or angle brackets.',
   invalid_credentials: 'Enter a valid access key, secret and region. Region must look like eu-west-1.',
   invalid_email: 'Enter a valid email address.',

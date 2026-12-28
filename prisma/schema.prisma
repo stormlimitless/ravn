@@ -75,6 +75,8 @@ enum ContactSource {
 enum MembershipStatus {
   subscribed
   unsubscribed
+  // Signed up through a form on a double opt-in list and has not clicked the confirmation link yet.
+  pending
 }
 
 enum TestMetric {
@@ -464,6 +466,7 @@ model List {
   name           String
   slug           String
   description    String?
+  doubleOptIn    Boolean          @default(false)
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
