@@ -14,7 +14,7 @@ import { requireOrg } from '@/lib/auth/current-user'
 import { BUCKET_LABELS, BUCKETS, parseBucket, parseRange, RANGE_LABELS, RANGES, type Bucket, type Range } from './buckets'
 import { getAudienceStats } from './data'
 
-const STATUSES: ContactStatus[] = ['active', 'unsubscribed', 'bounced', 'complained']
+const STATUSES: ContactStatus[] = ['active', 'unsubscribed', 'bounced', 'complained', 'inactive']
 
 function audienceHref(range: Range, bucket: Bucket): string {
   return `/audience?range=${range}&bucket=${bucket}`

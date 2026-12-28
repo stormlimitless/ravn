@@ -72,7 +72,8 @@ contact who unsubscribed from the list matches `not_subscribed`.
 
 Matches when the contact's status is any of the listed values. At least one
 value is required; repeats are collapsed. The values are `active`,
-`unsubscribed`, `bounced` and `complained`.
+`unsubscribed`, `bounced`, `complained` and `inactive` (retired by list
+cleanup, see `campaigns.md`).
 
 ### `created`
 

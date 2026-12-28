@@ -4,7 +4,7 @@ import { CONTACT_SORTS, type ContactSort } from '@/lib/contacts/contacts'
 // Server-only: this module pulls the sort contract out of lib/contacts/contacts, which reaches
 // prisma. Client components may only `import type` from here.
 
-export const STATUSES: ContactStatus[] = ['active', 'unsubscribed', 'bounced', 'complained']
+export const STATUSES: ContactStatus[] = ['active', 'unsubscribed', 'bounced', 'complained', 'inactive']
 
 // Mailchimp calls this status "Subscribed", but `active` is what StateBadge prints in every
 // other list, and the same word labels an active automation. Matching the badge wins.
@@ -13,6 +13,7 @@ export const STATUS_LABELS: Record<ContactStatus, string> = {
   unsubscribed: 'Unsubscribed',
   bounced: 'Bounced',
   complained: 'Complained',
+  inactive: 'Inactive',
 }
 
 /** Phrased the way Mailchimp labels its Source column. */

@@ -222,6 +222,23 @@ when the delivery event has not arrived yet). Automated events stay on the
 message's timeline and in webhooks, but campaign open and click counts and the
 `opened` and `clicked` segment conditions ignore them.
 
+## List cleanup
+
+With `sunsetAfter` set under Settings (off by default), an hourly
+`contacts.cleanup` job looks for active contacts whose last `sunsetAfter`
+campaign emails all went out, the newest at least three days ago, without a
+single open or click from a person. Each gets one check-in email from the
+default sender with a "Keep me subscribed" link to `/stay/TOKEN` (signed like
+the confirmation link, under `ravn-stay`, and again only acting on POST), and
+`checkInSentAt` is set. A contact still unanswered seven days later becomes
+`inactive`, which keeps them out of every audience the way `unsubscribed`
+does, but without unsubscribing them.
+
+Any open or click by a person, answering the check-in, or signing up through
+a form again clears `checkInSentAt` and makes an `inactive` contact active
+again. Nothing runs without a default sender, because the check-in could not
+be sent and nobody should go inactive without being asked first.
+
 ## Bounces and complaints
 
 When a permanent bounce or a complaint arrives for a message that has a

@@ -7,6 +7,7 @@ import { getPublishedFormBySlug, recentSubmissionsFromIp, recordSubmission } fro
 import { parseFormFields } from '@/lib/forms/schemas'
 import { upsertContact } from '@/lib/contacts/contacts'
 import { requestSubscription } from '@/lib/contacts/double-opt-in'
+import { markEngaged } from '@/lib/contacts/list-cleanup'
 import { getQueue } from '@/lib/queue/queue'
 
 export type SubmitState = { error?: string; ok?: boolean }
@@ -51,6 +52,8 @@ export async function submitFormAction(_prev: SubmitState, formData: FormData): 
     tags: fields.tags,
     source: 'form',
   })
+  // Signing up again is as clear a sign of interest as opening an email.
+  await markEngaged(form.organizationId, contact.id)
   if (form.listId) await requestSubscription(form.organizationId, contact.id, form.listId, { queue: await getQueue() })
   await recordSubmission(form.id, contact.id, ip, { email: parsed.data.email, firstName: parsed.data.firstName, lastName: parsed.data.lastName })
 

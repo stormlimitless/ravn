@@ -44,7 +44,7 @@ export async function removeMember(organizationId: string, userId: string, actor
   await prisma.membership.deleteMany({ where: { organizationId, userId } })
 }
 
-export async function updateOrganization(organizationId: string, input: { name: string; defaultFrom?: string | null; defaultFromName?: string | null; postalAddress?: string | null }) {
+export async function updateOrganization(organizationId: string, input: { name: string; defaultFrom?: string | null; defaultFromName?: string | null; postalAddress?: string | null; sunsetAfter?: number | null }) {
   await prisma.organization.update({
     where: { id: organizationId },
     data: {
@@ -52,6 +52,7 @@ export async function updateOrganization(organizationId: string, input: { name: 
       defaultFrom: input.defaultFrom?.trim().toLowerCase() || null,
       defaultFromName: input.defaultFromName?.trim() || null,
       postalAddress: input.postalAddress?.trim() || null,
+      ...(input.sunsetAfter !== undefined ? { sunsetAfter: input.sunsetAfter } : {}),
     },
   })
 }

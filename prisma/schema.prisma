@@ -63,6 +63,8 @@ enum ContactStatus {
   unsubscribed
   bounced
   complained
+  // Ignored enough campaigns and the check-in email that followed; reactivated by any real open or click.
+  inactive
 }
 
 enum ContactSource {
@@ -160,6 +162,8 @@ model Organization {
   defaultFrom       String?
   defaultFromName   String?
   postalAddress     String?
+  // Campaigns in a row a contact may ignore before the check-in email; null turns list cleanup off.
+  sunsetAfter       Int?
   sendSlotCursor    DateTime?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
@@ -442,6 +446,7 @@ model Contact {
   tags              String[]            @default([])
   status            ContactStatus       @default(active)
   source            ContactSource       @default(api)
+  checkInSentAt     DateTime?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
   organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)

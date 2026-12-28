@@ -34,7 +34,7 @@ const ListCondition = z.object({ kind: z.literal('list'), op: z.enum(['subscribe
 const StatusCondition = z.object({
   kind: z.literal('status'),
   value: z
-    .array(z.enum(['active', 'unsubscribed', 'bounced', 'complained']))
+    .array(z.enum(['active', 'unsubscribed', 'bounced', 'complained', 'inactive']))
     .min(1)
     .transform((v) => [...new Set(v)]),
 })

@@ -5,6 +5,7 @@ import { MESSAGE_SUMMARY } from '@/lib/api/views'
 import { recordWebhookEvent } from '@/lib/webhooks/events'
 import type { WebhookEventType } from '@/lib/webhooks/schemas'
 import { checkCampaignHealth } from '@/lib/campaigns/pause'
+import { markEngaged } from '@/lib/contacts/list-cleanup'
 import { isAutomatedEngagement } from './automated'
 
 export type ParsedSesEvent = {
@@ -102,14 +103,13 @@ export async function applySesEvent(organizationId: string, event: ParsedSesEven
     }
   })
   await emitMessageWebhook(organizationId, message.id, event.type, event.occurredAt, automated, event.payload)
-  const hurtsReputation = (event.type === 'bounce' && event.bounceType === 'Permanent') || event.type === 'complaint'
-  if (message.campaignId && hurtsReputation) {
-    // The event is committed; a failure here must not make the job retry and record it twice.
-    try {
-      await checkCampaignHealth(organizationId, message.campaignId)
-    } catch (err) {
-      console.error('Campaign health check failed', err)
-    }
+  // The event is committed; a failure below must not make the job retry and record it twice.
+  try {
+    if (message.contactId && !automated && (event.type === 'open' || event.type === 'click')) await markEngaged(organizationId, message.contactId)
+    const hurtsReputation = (event.type === 'bounce' && event.bounceType === 'Permanent') || event.type === 'complaint'
+    if (message.campaignId && hurtsReputation) await checkCampaignHealth(organizationId, message.campaignId)
+  } catch (err) {
+    console.error('Post-event follow-up failed', err)
   }
   return 'applied'
 }

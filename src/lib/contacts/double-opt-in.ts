@@ -1,6 +1,5 @@
-import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto'
 import { prisma } from '@/lib/db/prisma'
-import { encryptionKey } from '@/lib/crypto/aes'
+import { publicUrl, signToken, verifyToken } from '@/lib/crypto/signed-token'
 import { fireListSubscribed } from '@/lib/automations/triggers'
 import { createMessage, SendError } from '@/lib/email/send'
 import type { Queue } from '@/lib/queue/queue'
@@ -8,30 +7,17 @@ import { subscribeToList, type SubscribeOutcome } from './memberships'
 
 type ConfirmClaims = { contactId: string; listId: string }
 
-function mac(payload: string): string {
-  const key = Buffer.from(hkdfSync('sha256', encryptionKey(), '', 'ravn-confirm', 32))
-  return createHmac('sha256', key).update(payload).digest('hex')
-}
-
 export function signConfirmToken(claims: ConfirmClaims): string {
-  const payload = `${claims.contactId}.${claims.listId}`
-  return Buffer.from(`${payload}.${mac(payload)}`, 'utf8').toString('base64url')
+  return signToken('confirm', [claims.contactId, claims.listId])
 }
 
 export function verifyConfirmToken(token: string): ConfirmClaims | null {
-  if (!token || !/^[A-Za-z0-9_-]+$/.test(token)) return null
-  const parts = Buffer.from(token, 'base64url').toString('utf8').split('.')
-  if (parts.length !== 3) return null
-  const [contactId, listId, given] = parts
-  if (!contactId || !listId) return null
-  const expected = Buffer.from(mac(`${contactId}.${listId}`), 'utf8')
-  const actual = Buffer.from(given, 'utf8')
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null
-  return { contactId, listId }
+  const ids = verifyToken('confirm', token, 2)
+  return ids ? { contactId: ids[0], listId: ids[1] } : null
 }
 
 export function confirmUrl(token: string): string {
-  return `${(process.env.PUBLIC_URL ?? 'http://localhost:3000').replace(/\/$/, '')}/confirm/${token}`
+  return publicUrl(`/confirm/${token}`)
 }
 
 function escapeHtml(value: string): string {
