@@ -345,3 +345,10 @@ since telling those apart would need an MX lookup per domain. Each row shows
 messages sent and the delivered, opened, clicked, bounced and complaint rates,
 all relative to sent, as in the totals above it. Providers with nothing sent
 are left out, and the table is hidden until the first message is sent.
+
+## Links clicked
+
+The campaign report lists each link with the number of people who clicked it and the total
+clicks, read from the `link` of SES click events. Clicks flagged as automated (link scanners)
+are left out. Unsubscribe (`/u/…`) and view-in-browser (`/w/…`) links differ per recipient, so
+each is counted as one row.
