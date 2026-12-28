@@ -7,7 +7,7 @@ import { ensurePostalAddress } from './footer'
 export const ARCHIVE_PAGE_SIZE = 30
 
 /** What a reader who is nobody in particular sees: merge tags about a contact render empty. */
-const READER = { contact: { email: '', firstName: '', lastName: '' }, unsubscribeUrl: '#' }
+const READER = { contact: { email: '', firstName: '', lastName: '' }, unsubscribeUrl: '#', webVersionUrl: '#' }
 
 const PUBLIC = { state: 'sent', hideFromArchive: false, html: { not: null } } as const
 

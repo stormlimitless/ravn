@@ -19,9 +19,13 @@ export const SECTIONS: Section[] = [
   {
     id: 'header',
     label: 'Header',
-    description: 'Logo and a rule under it',
+    description: 'View-in-browser link, logo and a rule',
     icon: AppWindow,
-    make: () => [{ id: newBlockId(), type: 'logo', assetId: null, src: '', alt: 'Logo', href: '', width: 140, height: 0, align: 'center' }, { id: newBlockId(), type: 'divider' }],
+    make: () => [
+      { id: newBlockId(), type: 'paragraph', text: 'View in browser', html: '<a href="{{webVersionUrl}}">View in browser</a>', align: 'center', color: '#71717a' },
+      { id: newBlockId(), type: 'logo', assetId: null, src: '', alt: 'Logo', href: '', width: 140, height: 0, align: 'center' },
+      { id: newBlockId(), type: 'divider' },
+    ],
   },
   {
     id: 'hero',
