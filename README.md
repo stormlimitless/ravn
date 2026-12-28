@@ -15,6 +15,16 @@ contact entering or leaving a segment, branching on the same filters so one
 automation can send two different things. Add a webhook endpoint and your application can be told
 what happened instead of polling the API.
 
+Campaigns guard your sender reputation. A review before sending checks the
+subject, preview text, size against Gmail's clipping limit, links, the
+postal address and the sender's DMARC record. A campaign pauses itself when
+hard bounces or complaints climb, can go to recently engaged contacts first,
+and can A/B test subject lines before sending the winner to everyone else.
+Opens and clicks from link scanners are left out of the numbers, imports
+skip role, disposable and misspelled addresses, form signups can require
+confirmation by email, and contacts who stopped reading are asked once
+before they stop getting campaigns.
+
 ## Quick start
 
     cp .env.example .env      # set RAVN_ENCRYPTION_KEY, PUBLIC_URL
