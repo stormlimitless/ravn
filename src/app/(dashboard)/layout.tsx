@@ -34,7 +34,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <MobileNav title={brand}>{sidebar}</MobileNav>
       <div className="lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
         <aside className="sticky top-0 hidden h-screen flex-col gap-6 overflow-y-auto border-r bg-background p-4 lg:flex">{sidebar}</aside>
-        <main className="w-full max-w-6xl min-w-0 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1800px] min-w-0 p-4 sm:p-6 lg:p-8 2xl:px-12">{children}</main>
       </div>
     </div>
   )

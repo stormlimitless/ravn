@@ -74,7 +74,7 @@ function AssetRows({ items, uploaders, selectable }: { items: Asset[]; uploaders
 
 function AssetCards({ items, selectable }: { items: Asset[]; selectable: boolean }) {
   return (
-    <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+    <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
       {items.map((a) => (
         <li key={a.id} className="group">
           <div className="relative overflow-hidden rounded-lg border bg-muted/40">

@@ -105,7 +105,7 @@ export default async function StartCampaignPage({
         {error && <Alert variant="destructive" className="mb-4"><AlertTitle>Error</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
 
         {tab === 'layouts' && (
-          <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
             {BLANK_LAYOUTS.map((l) => (
               <Pick key={l.id} id={id} source="layout" value={l.id}>
                 <Tile title={l.label} hint="Blank layout"><l.icon className="size-10 text-muted-foreground" /></Tile>
@@ -120,7 +120,7 @@ export default async function StartCampaignPage({
         )}
 
         {tab === 'designed' && (
-          <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
             {CATALOG.map((t) => (
               <Pick key={t.id} id={id} source="catalog" value={t.id}>
                 <Tile title={t.name} hint={t.category}><TemplateThumbnail html={t.html} /></Tile>
@@ -133,7 +133,7 @@ export default async function StartCampaignPage({
           (templates.length === 0 ? (
             <p className="text-sm text-muted-foreground">No saved templates yet. Design an email and use &ldquo;Save as a template&rdquo; in the builder.</p>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
               {templates.map((t) => (
                 <Pick key={t.id} id={id} source="template" value={t.id}>
                   <Tile title={t.name} hint="Saved template"><TemplateThumbnail html={t.currentVersion?.html} /></Tile>
@@ -146,7 +146,7 @@ export default async function StartCampaignPage({
           (recent.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nothing sent yet. Once a campaign goes out you can start the next one from it.</p>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
               {recent.map((c) => (
                 <Pick key={c.id} id={id} source="campaign" value={c.id}>
                   <Tile title={c.name} hint={c.completedAt ? `Sent ${c.completedAt.toLocaleDateString()}` : 'Sent'}><TemplateThumbnail html={c.html} /></Tile>
