@@ -27,8 +27,8 @@ test('a form signup on a double opt-in list waits for confirmation and sends the
   expect((await membership()).status).toBe('pending')
   const message = await testPrisma.message.findFirstOrThrow({ where: { organizationId: f.orgId } })
   expect(message).toMatchObject({ to: ['c0@x.io'], subject: 'Confirm your subscription to News', tags: ['confirmation'] })
-  const token = signConfirmToken({ contactId, listId: f.listId })
-  expect(message.html).toContain(`/confirm/${token}`)
+  const token = message.html.match(/\/confirm\/([A-Za-z0-9_-]+)/)![1]
+  expect(verifyConfirmToken(token)).toEqual({ contactId, listId: f.listId })
   expect(queue.take('email.send')).toEqual([{ messageId: message.id }])
 })
 
@@ -76,4 +76,43 @@ test('the API promotes a pending member, and a single opt-in list subscribes at 
 
   const other = await testPrisma.list.create({ data: { organizationId: f.orgId, name: 'Plain', slug: 'plain' } })
   expect(await requestSubscription(f.orgId, contactId, other.id, { queue })).toBe('subscribed')
+})
+
+test('an unverified signup cannot undo an unsubscribe, even through a later API call', async () => {
+  await testPrisma.listMembership.create({ data: { organizationId: f.orgId, contactId, listId: f.listId, status: 'unsubscribed', unsubscribedAt: new Date() } })
+  expect(await requestSubscription(f.orgId, contactId, f.listId, { queue })).toBe('pending')
+  expect((await membership()).status).toBe('unsubscribed')
+  expect(await subscribeToList(f.orgId, contactId, f.listId)).toBe('previously_unsubscribed')
+  expect((await membership()).status).toBe('unsubscribed')
+})
+
+test('repeated signups send one confirmation a day', async () => {
+  await requestSubscription(f.orgId, contactId, f.listId, { queue })
+  await requestSubscription(f.orgId, contactId, f.listId, { queue })
+  expect(await testPrisma.message.count({ where: { tags: { has: 'confirmation' } } })).toBe(1)
+  await testPrisma.listMembership.update({ where: { contactId_listId: { contactId, listId: f.listId } }, data: { confirmationSentAt: new Date(Date.now() - 2 * 86_400_000) } })
+  await requestSubscription(f.orgId, contactId, f.listId, { queue })
+  expect(await testPrisma.message.count({ where: { tags: { has: 'confirmation' } } })).toBe(2)
+})
+
+test('a confirmation link expires after a week', async () => {
+  await requestSubscription(f.orgId, contactId, f.listId, { queue })
+  const old = signConfirmToken({ contactId, listId: f.listId }, new Date(Date.now() - 8 * 86_400_000))
+  expect(await confirmSubscription(old)).toEqual({ ok: false })
+  expect((await membership()).status).toBe('pending')
+})
+
+test('confirming brings an inactive contact back', async () => {
+  await requestSubscription(f.orgId, contactId, f.listId, { queue })
+  await testPrisma.contact.update({ where: { id: contactId }, data: { status: 'inactive' } })
+  await confirmSubscription(signConfirmToken({ contactId, listId: f.listId }))
+  expect((await testPrisma.contact.findUniqueOrThrow({ where: { id: contactId } })).status).toBe('active')
+})
+
+test('a list name is a variable in the confirmation, never template source', async () => {
+  await testPrisma.list.update({ where: { id: f.listId }, data: { name: 'Deals {{#if}} <b>' } })
+  expect(await requestSubscription(f.orgId, contactId, f.listId, { queue })).toBe('pending')
+  const message = await testPrisma.message.findFirstOrThrow({ where: { tags: { has: 'confirmation' } } })
+  expect(message.subject).toBe('Confirm your subscription to Deals {{#if}} <b>')
+  expect(message.html).toContain('Deals {{#if}} &lt;b&gt;')
 })

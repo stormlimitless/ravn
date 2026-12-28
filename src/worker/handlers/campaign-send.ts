@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/db/prisma'
 import type { Queue } from '@/lib/queue/queue'
-import { pickWinner } from '@/lib/campaigns/ab-test'
+import { isAbTest, pickWinner } from '@/lib/campaigns/ab-test'
 import { claimCampaign, completeCampaignIfDone, expandCampaign } from '@/lib/campaigns/expand'
 
 export async function handleCampaignSend({ campaignId }: { campaignId: string }, deps: { queue: Queue }): Promise<void> {
@@ -11,12 +11,11 @@ export async function handleCampaignSend({ campaignId }: { campaignId: string },
     if (campaign.scheduledAt && campaign.scheduledAt.getTime() - Date.now() > 1000) return
     await claimCampaign(campaignId, deps)
   }
-  const current = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { state: true, organizationId: true, testPercent: true, testWinner: true, testEndsAt: true } })
+  const current = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })
   if (current.state !== 'sending') return
-  if (current.testPercent !== null && current.testWinner === null && current.testEndsAt && current.testEndsAt.getTime() - Date.now() <= 1000) {
-    await pickWinner(current.organizationId, campaignId)
+  if (!current.expansionDone) await expandCampaign(campaignId, deps)
+  if (isAbTest(current) && current.testWinner === null && current.testEndsAt && current.testEndsAt.getTime() - Date.now() <= 1000) {
+    if ((await pickWinner(current.organizationId, campaignId)) !== null) await expandCampaign(campaignId, deps)
   }
-  const after = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { expansionDone: true } })
-  if (!after.expansionDone) await expandCampaign(campaignId, deps)
   await completeCampaignIfDone(campaignId)
 }

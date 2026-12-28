@@ -51,10 +51,13 @@ tracking the maximum of 20 segments, activation is refused rather than
 producing an automation that can never start a run.
 
 Entry follows the same status rule as a list subscription: a contact who is
-unsubscribed, bounced or complained starts no run. Leaving is different — only
+unsubscribed, bounced, complained or `inactive` (retired by list cleanup, see
+`campaigns.md`) starts no run. Leaving is different — only
 bounced and complained contacts are excluded, because an unsubscribed contact
 dropping out of a segment is exactly what a lapsed-contact automation exists
-to hear about.
+to hear about. Event triggers follow the leaving rule too: an `inactive`
+contact the application records an event for still starts runs and gets
+their sends, since the event says they are using the product.
 
 Deleting a segment that any automation is triggered on is refused, whatever
 that automation's state.

@@ -20,6 +20,7 @@ export type AutomationErrorCode =
   | 'render_error'
   | 'no_action_step'
   | 'too_many_tracked'
+  | 'webhook_not_allowed'
 export type RunCounts = { running: number; completed: number; stopped: number; failed: number }
 export const EMPTY_RUN_COUNTS: RunCounts = { running: 0, completed: 0, stopped: 0, failed: 0 }
 

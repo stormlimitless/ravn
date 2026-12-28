@@ -5,7 +5,8 @@ import { domainOf } from '@/lib/email/addresses'
 import { resolveFrom, SendError } from '@/lib/email/send'
 import { readSetup, stripSetup } from './audience-targeting'
 import { CampaignError, resolveCampaignContent } from './campaigns'
-import { ensurePostalAddress, ensureUnsubscribeLink } from './content'
+import { ensureUnsubscribeLink } from './content'
+import { ensurePostalAddress } from './footer'
 
 export type ReviewStatus = 'pass' | 'warn' | 'fail'
 export type ReviewItem = { id: string; status: ReviewStatus; title: string; detail: string }
@@ -95,9 +96,23 @@ export function reviewContent(input: ReviewInput): ReviewItem[] {
 
 export type TxtResolver = (hostname: string) => Promise<string[][]>
 
+// The review runs on every render of a draft's page; a DMARC record does not change by the minute.
+const TXT_CACHE_MS = 10 * 60_000
+const txtCache = new Map<string, { at: number; result: Promise<string[][]> }>()
+
 function defaultResolver(): TxtResolver {
   const resolver = new Resolver({ timeout: 2000, tries: 1 })
-  return (hostname) => resolver.resolveTxt(hostname)
+  return (hostname) => {
+    const hit = txtCache.get(hostname)
+    if (hit && Date.now() - hit.at < TXT_CACHE_MS) return hit.result
+    const result = resolver.resolveTxt(hostname)
+    txtCache.set(hostname, { at: Date.now(), result })
+    // A timeout is worth retrying on the next render rather than remembering.
+    result.catch((err: { code?: string }) => {
+      if (err.code !== 'ENOTFOUND' && err.code !== 'ENODATA') txtCache.delete(hostname)
+    })
+    return result
+  }
 }
 
 async function hasDmarc(domain: string, resolveTxt: TxtResolver): Promise<boolean | null> {

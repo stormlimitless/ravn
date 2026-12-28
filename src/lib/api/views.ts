@@ -46,7 +46,7 @@ export function contactView(c: Contact & { memberships?: Array<ListMembership & 
 }
 
 export function listView(l: ListWithCounts) {
-  return { id: l.id, name: l.name, slug: l.slug, description: l.description, subscribed: l.subscribed, unsubscribed: l.unsubscribed, createdAt: l.createdAt, updatedAt: l.updatedAt }
+  return { id: l.id, name: l.name, slug: l.slug, description: l.description, doubleOptIn: l.doubleOptIn, subscribed: l.subscribed, unsubscribed: l.unsubscribed, pending: l.pending, createdAt: l.createdAt, updatedAt: l.updatedAt }
 }
 
 export function campaignView(c: Campaign, stats: CampaignStats) {

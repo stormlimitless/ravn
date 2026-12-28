@@ -542,16 +542,18 @@ model SegmentSnapshot {
 }
 
 model ListMembership {
-  id             String           @id @default(cuid())
-  organizationId String
-  contactId      String
-  listId         String
-  status         MembershipStatus @default(subscribed)
-  subscribedAt   DateTime         @default(now())
-  unsubscribedAt DateTime?
-  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  contact        Contact          @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  list           List             @relation(fields: [listId], references: [id], onDelete: Cascade)
+  id                 String           @id @default(cuid())
+  organizationId     String
+  contactId          String
+  listId             String
+  status             MembershipStatus @default(subscribed)
+  subscribedAt       DateTime         @default(now())
+  unsubscribedAt     DateTime?
+  // Last double opt-in email, so a form resubmitted over and over cannot mail-bomb the address.
+  confirmationSentAt DateTime?
+  organization       Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contact            Contact          @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  list               List             @relation(fields: [listId], references: [id], onDelete: Cascade)
 
   @@unique([contactId, listId])
   @@index([listId, status])
@@ -578,6 +580,9 @@ model Campaign {
   folderId          String?
   state             CampaignState       @default(draft)
   pausedReason      String?
+  // Bounce and complaint rates count only mail sent after this, so a resumed campaign is judged on
+  // what it sends next rather than paused again by the numbers that paused it.
+  healthSince       DateTime?
   // A/B test of subject lines: variant 0 is `subject`, the rest are `testSubjects`. A test is on
   // when `testPercent` is set; that share of the audience is split across the variants, and the
   // winner goes to everyone else once `testEndsAt` passes.

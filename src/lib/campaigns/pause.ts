@@ -5,7 +5,7 @@ import { campaignView } from '@/lib/api/views'
 import { recordWebhookEvent } from '@/lib/webhooks/events'
 import { CampaignError } from './campaigns'
 import { CAMPAIGN_SEND_EXPIRY_SECONDS } from './expand'
-import { effectiveRate, reserveSendSlots, slotTimes } from './pacing'
+import { effectiveRate, reserveSendSlots } from './pacing'
 import { EMPTY_STATS, getCampaignStats, percent } from './stats'
 
 // The limits at which Amazon SES and the big inbox providers start treating a sender as a spammer
@@ -40,39 +40,47 @@ export async function pauseCampaign(organizationId: string, id: string, reason: 
 
 /**
  * Messages that were queued when the campaign paused are still `queued`; their jobs either ran and
- * stepped aside (see the email.send handler) or have not reached their start time yet. Enqueueing
- * again under the message id as singleton key covers both: a waiting job absorbs the duplicate,
- * a finished one does not block it.
+ * stepped aside (see the email.send handler) or have not reached their start time yet. They get
+ * fresh send slots in one statement, before the state flips, so the stuck-message sweep never sees
+ * them as overdue, and then a job each. A job that had not fired yet ends up with a twin (the
+ * queue's singletonKey does not dedupe on its `standard` policy); whichever runs second finds the
+ * message no longer queued and does nothing.
  */
 export async function resumeCampaign(organizationId: string, id: string, deps: { queue: Queue }): Promise<Campaign> {
-  const claimed = await prisma.campaign.updateMany({ where: { id, organizationId, state: 'paused' }, data: { state: 'sending', pausedReason: null } })
-  if (claimed.count === 0) {
-    const existing = await prisma.campaign.findFirst({ where: { id, organizationId }, select: { id: true } })
-    if (!existing) throw new CampaignError('not_found', 'Campaign not found.')
-    throw new CampaignError('invalid_state', 'Only a paused campaign can be resumed.')
-  }
+  const paused = await prisma.campaign.findFirst({ where: { id, organizationId }, select: { state: true } })
+  if (!paused) throw new CampaignError('not_found', 'Campaign not found.')
+  if (paused.state !== 'paused') throw new CampaignError('invalid_state', 'Only a paused campaign can be resumed.')
+
   const config = await prisma.sesConfiguration.findUnique({ where: { organizationId }, select: { sandbox: true, maxSendRate: true } })
   const rate = effectiveRate(config)
+  const queued = await prisma.message.count({ where: { organizationId, campaignId: id, state: 'queued' } })
+  if (queued > 0) {
+    const start = await reserveSendSlots(organizationId, queued, rate)
+    await prisma.$executeRaw`
+      UPDATE "Message" m
+      SET "scheduledFor" = ${start}::timestamp + (round((r.n - 1) / ${rate}::float8 * 1000) * interval '1 millisecond'), "updatedAt" = now()
+      FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM "Message" WHERE "organizationId" = ${organizationId} AND "campaignId" = ${id} AND state = 'queued') r
+      WHERE m.id = r.id`
+  }
+
+  const claimed = await prisma.campaign.updateMany({ where: { id, organizationId, state: 'paused' }, data: { state: 'sending', pausedReason: null, healthSince: new Date() } })
+  if (claimed.count === 0) throw new CampaignError('invalid_state', 'Only a paused campaign can be resumed.')
+
   let after: string | undefined
   for (;;) {
     const page = await prisma.message.findMany({
       where: { organizationId, campaignId: id, state: 'queued', ...(after ? { id: { gt: after } } : {}) },
-      select: { id: true },
+      select: { id: true, scheduledFor: true },
       orderBy: { id: 'asc' },
       take: RESUME_PAGE,
     })
     if (page.length === 0) break
-    const slots = slotTimes(await reserveSendSlots(organizationId, page.length, rate), page.length, rate)
-    for (const [i, m] of page.entries()) {
-      await prisma.message.update({ where: { id: m.id }, data: { scheduledFor: slots[i] } })
-      await deps.queue.enqueue('email.send', { messageId: m.id }, { startAfter: slots[i], singletonKey: m.id })
-    }
+    for (const m of page) await deps.queue.enqueue('email.send', { messageId: m.id }, { startAfter: m.scheduledFor ?? undefined })
     after = page[page.length - 1].id
   }
-  const campaign = await prisma.campaign.findFirstOrThrow({ where: { id, organizationId } })
   // Expansion stops at the page boundary when a campaign pauses, so the rest of the audience is picked up here.
-  await deps.queue.enqueue('campaign.send', { campaignId: id }, { singletonKey: `${id}:resume:${campaign.updatedAt.toISOString()}`, expireInSeconds: CAMPAIGN_SEND_EXPIRY_SECONDS })
-  return campaign
+  await deps.queue.enqueue('campaign.send', { campaignId: id }, { expireInSeconds: CAMPAIGN_SEND_EXPIRY_SECONDS })
+  return prisma.campaign.findFirstOrThrow({ where: { id, organizationId } })
 }
 
 export function healthBreach(counts: { sent: number; bounced: number; complained: number }): string | null {
@@ -87,14 +95,15 @@ export function healthBreach(counts: { sent: number; bounced: number; complained
 }
 
 export async function checkCampaignHealth(organizationId: string, campaignId: string): Promise<boolean> {
-  const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, organizationId, state: 'sending' }, select: { id: true } })
+  const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, organizationId, state: 'sending' }, select: { healthSince: true } })
   if (!campaign) return false
+  const since = campaign.healthSince ?? new Date(0)
   // Runs on every bounce and complaint, so it counts message states only, not the event joins of getCampaignStats.
   const [counts] = await prisma.$queryRaw<Array<{ sent: number; bounced: number; complained: number }>>`
     SELECT COUNT(*) FILTER (WHERE state IN ('sent', 'delivered', 'bounced', 'complained'))::int AS sent,
            COUNT(*) FILTER (WHERE state = 'bounced')::int AS bounced,
            COUNT(*) FILTER (WHERE state = 'complained')::int AS complained
-    FROM "Message" WHERE "organizationId" = ${organizationId} AND "campaignId" = ${campaignId}`
+    FROM "Message" WHERE "organizationId" = ${organizationId} AND "campaignId" = ${campaignId} AND "sentAt" >= ${since}`
   const reason = healthBreach(counts)
   if (!reason) return false
   try {

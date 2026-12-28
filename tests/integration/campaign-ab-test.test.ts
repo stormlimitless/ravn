@@ -35,6 +35,9 @@ test('variantFor splits the test group evenly and holds the rest back until a wi
   expect(inTest / ids.length).toBeGreaterThan(0.15)
   expect(inTest / ids.length).toBeLessThan(0.25)
   expect(variants.filter((v) => v === 1).length / inTest).toBeGreaterThan(0.4)
+  const three = { ...c, testSubjects: ['B', 'C'], testPercent: 10 }
+  const shares = [0, 1, 2].map((v) => ids.filter((id) => variantFor(three, id) === v).length)
+  expect(Math.max(...shares) / Math.min(...shares)).toBeLessThan(1.5)
   expect(variantFor(c, 'contact7')).toBe(variantFor(c, 'contact7'))
   expect(variantFor({ ...c, testWinner: 1 }, 'contact7')).toBe(1)
   expect(variantFor({ ...c, testPercent: null }, 'contact7')).toBe(0)
@@ -56,7 +59,7 @@ test('the test group gets its variants, the winner goes to the holdout, then the
   expect(claimed).toMatchObject({ state: 'sending', expansionDone: true, testWinner: null })
   expect(claimed.testEndsAt!.getTime() - claimed.startedAt!.getTime()).toBe(2 * 3600_000)
   const winnerJob = queue.jobs.find((j) => j.name === 'campaign.send')
-  expect(winnerJob?.options).toMatchObject({ startAfter: claimed.testEndsAt, singletonKey: `${id}:winner` })
+  expect(winnerJob?.options).toMatchObject({ startAfter: claimed.testEndsAt })
 
   const first = await testPrisma.campaignRecipient.findMany({ where: { campaignId: id }, include: { message: true } })
   expect(first.length).toBeGreaterThan(0)
@@ -84,13 +87,24 @@ test('the test group gets its variants, the winner goes to the holdout, then the
   expect((await testPrisma.campaign.findUniqueOrThrow({ where: { id } })).state).toBe('sent')
 })
 
+test('the winner waits until the whole test group has been sent', async () => {
+  const id = await testCampaign(40)
+  await handleCampaignSend({ campaignId: id }, { queue })
+  await testPrisma.campaign.update({ where: { id }, data: { testEndsAt: new Date(Date.now() - 1000) } })
+  await handleCampaignSend({ campaignId: id }, { queue })
+  expect((await testPrisma.campaign.findUniqueOrThrow({ where: { id } })).testWinner).toBeNull()
+  await testPrisma.message.updateMany({ where: { campaignId: id }, data: { state: 'delivered' } })
+  await handleCampaignSend({ campaignId: id }, { queue })
+  expect((await testPrisma.campaign.findUniqueOrThrow({ where: { id } })).testWinner).not.toBeNull()
+})
+
 test('the sync sweep re-enqueues an overdue winner pick', async () => {
   const id = await testCampaign(10)
   await handleCampaignSend({ campaignId: id }, { queue })
   queue.jobs = []
   await testPrisma.campaign.update({ where: { id }, data: { testEndsAt: new Date(Date.now() - 3600_000) } })
   await completeSendingCampaigns(f.orgId, queue)
-  expect(queue.jobs.filter((j) => j.name === 'campaign.send').map((j) => j.options?.singletonKey)).toEqual([`${id}:winner`])
+  expect(queue.jobs.filter((j) => j.name === 'campaign.send').map((j) => j.data)).toEqual([{ campaignId: id }])
 })
 
 test('scheduling renders every test subject', async () => {

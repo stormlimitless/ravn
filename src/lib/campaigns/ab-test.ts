@@ -8,7 +8,7 @@ export const TEST_HOURS = [1, 2, 4, 8, 12, 24] as const
 export const MAX_TEST_SUBJECTS = 2
 
 export const AbTestInputSchema = z.object({
-  testSubjects: z.array(z.string().trim().min(1).max(998)).max(MAX_TEST_SUBJECTS),
+  testSubjects: z.array(z.string().trim().min(1).max(998)).min(1).max(MAX_TEST_SUBJECTS),
   testPercent: z.union(TEST_PERCENTS.map((n) => z.literal(n))),
   testMetric: z.enum(['opens', 'clicks']),
   testHours: z.union(TEST_HOURS.map((n) => z.literal(n))),
@@ -26,9 +26,14 @@ export function variantSubjects(c: Pick<Campaign, 'subject' | 'testSubjects'>): 
 }
 
 // Hashing instead of random draws keeps a contact in the same group when a page is retried or
-// expansion resumes after a crash, without storing the draw anywhere.
+// expansion resumes after a crash, without storing the draw anywhere. Group and variant come from
+// different bytes of the hash so the variants split the test group evenly whatever its size.
+function hashOf(campaignId: string, contactId: string): Buffer {
+  return createHash('sha256').update(`${campaignId}:${contactId}`).digest()
+}
+
 export function testBucket(campaignId: string, contactId: string): number {
-  return createHash('sha256').update(`${campaignId}:${contactId}`).digest().readUInt32BE(0) % 100
+  return hashOf(campaignId, contactId).readUInt32BE(0) % 100
 }
 
 /**
@@ -38,8 +43,8 @@ export function testBucket(campaignId: string, contactId: string): number {
 export function variantFor(c: TestFields, contactId: string): number | null {
   if (!isAbTest(c)) return 0
   if (c.testWinner !== null) return c.testWinner
-  const bucket = testBucket(c.id, contactId)
-  return bucket < c.testPercent! ? bucket % (c.testSubjects.length + 1) : null
+  const hash = hashOf(c.id, contactId)
+  return hash.readUInt32BE(0) % 100 < c.testPercent! ? hash.readUInt32BE(4) % (c.testSubjects.length + 1) : null
 }
 
 export type VariantStats = { variant: number; subject: string; sent: number; opened: number; clicked: number }
@@ -74,14 +79,18 @@ export function chooseWinner(stats: VariantStats[], metric: TestMetric): number 
 
 /**
  * Records the winner and reopens expansion so the next pass sends it to the holdout. Contacts in
- * the test already have recipient rows, so that pass skips them.
+ * the test already have recipient rows, so that pass skips them. Waits until the whole test group
+ * has been sent: a slow send rate can outlast the test window, and a winner picked on half the
+ * data is a guess. The sync sweep retries an overdue test until then.
  */
 export async function pickWinner(organizationId: string, campaignId: string): Promise<number | null> {
-  const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, organizationId, state: 'sending', testWinner: null, testPercent: { not: null } } })
-  if (!campaign) return null
+  const campaign = await prisma.campaign.findFirst({ where: { id: campaignId, organizationId, state: 'sending', expansionDone: true, testWinner: null, testPercent: { not: null } } })
+  if (!campaign || !isAbTest(campaign)) return null
+  const unsent = await prisma.message.count({ where: { organizationId, campaignId, state: { in: ['queued', 'sending'] } } })
+  if (unsent > 0) return null
   const winner = chooseWinner(await getVariantStats(organizationId, campaign), campaign.testMetric)
   const claimed = await prisma.campaign.updateMany({
-    where: { id: campaignId, state: 'sending', testWinner: null },
+    where: { id: campaignId, state: 'sending', expansionDone: true, testWinner: null },
     data: { testWinner: winner, expansionCursor: null, expansionDone: false },
   })
   return claimed.count > 0 ? winner : null

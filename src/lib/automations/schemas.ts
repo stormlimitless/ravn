@@ -29,16 +29,12 @@ const ExitStepSchema = z.object({ type: z.literal('exit') })
 const AddToListStepSchema = z.object({ type: z.literal('add_to_list'), listId: z.string().min(1, 'Choose a list') })
 const RemoveFromListStepSchema = z.object({ type: z.literal('remove_from_list'), listId: z.string().min(1, 'Choose a list') })
 
-const WebhookStepSchema = z.object({
+export const WebhookStepSchema = z.object({
   type: z.literal('webhook'),
   url: z
     .url('Enter the webhook URL')
     .max(2000)
-    .refine((u) => u.startsWith('https://'), 'The webhook URL must be https')
-    .refine(
-      (u) => privateWebhookUrlsAllowed() || !isPrivateWebhookHost(u),
-      `The webhook URL must not point at a loopback, link-local or private address. Set ${ALLOW_PRIVATE_ENV}=true to allow one.`,
-    ),
+    .refine((u) => u.startsWith('https://'), 'The webhook URL must be https'),
   secret: z.string().min(16, 'A signing secret needs at least 16 characters').max(200).nullable().optional(),
 })
 
@@ -77,12 +73,27 @@ export const TriggerSchema = z.union([
 
 export type Trigger = z.infer<typeof TriggerSchema>
 
-export const AutomationInputSchema = z.object({
-  name: z.string().min(1).max(200),
-  trigger: TriggerSchema,
-  steps: StepsSchema,
-  reentry: z.enum(['once', 'always']).default('once'),
-})
+export const PRIVATE_WEBHOOK_MESSAGE = `The webhook URL must not point at a loopback, link-local or private address. Set ${ALLOW_PRIVATE_ENV}=true to allow one.`
+
+export function webhookUrlAllowed(url: string): boolean {
+  return privateWebhookUrlsAllowed() || !isPrivateWebhookHost(url)
+}
+
+// The private-address rule depends on the environment, so it is checked when an automation is saved
+// and again when a step runs, never while parsing: a stored snapshot must stay readable after the
+// setting changes.
+export const AutomationInputSchema = z
+  .object({
+    name: z.string().min(1).max(200),
+    trigger: TriggerSchema,
+    steps: StepsSchema,
+    reentry: z.enum(['once', 'always']).default('once'),
+  })
+  .superRefine((input, ctx) => {
+    input.steps.forEach((step, index) => {
+      if (step.type === 'webhook' && !webhookUrlAllowed(step.url)) ctx.addIssue({ code: 'custom', message: PRIVATE_WEBHOOK_MESSAGE, path: ['steps', index, 'url'] })
+    })
+  })
 
 export type AutomationInput = z.infer<typeof AutomationInputSchema>
 

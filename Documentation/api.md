@@ -171,7 +171,10 @@ existed.
     DELETE /lists/{slug}/contacts/{contactId}  unsubscribe                   write
 
 `POST /lists/{slug}/contacts` returns 409 `previously_unsubscribed` if the
-email had unsubscribed from that list before.
+email had unsubscribed from that list before. A list carries `doubleOptIn`
+and, next to `subscribed` and `unsubscribed`, a `pending` count of form
+signups waiting for confirmation. The API subscribes directly whatever
+`doubleOptIn` says, and turns a pending signup into a subscription.
 
 ### Segments
 

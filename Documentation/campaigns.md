@@ -16,22 +16,28 @@ only the dashboard can, on explicit request from the person.
 ### Double opt-in
 
 A list with `doubleOptIn` set (on the list's page) does not take form
-signups at their word. The membership is created as `pending` and the
+signups at their word. A new signup creates a `pending` membership and the
 address gets a confirmation email from the organization's default sender,
-which is why turning the setting on requires one. The link opens
-`/confirm/TOKEN`, an HMAC-signed `contactId.listId` like the unsubscribe
-token but under its own HKDF label (`ravn-confirm`). The page only confirms
-on POST, behind a button, because link scanners fetch every URL in a message
-and would otherwise confirm for the reader.
+which is why turning the setting on requires one. At most one confirmation
+goes to a membership per 24 hours (`confirmationSentAt`), so resubmitting a
+form cannot flood an inbox.
 
-Confirming flips the membership to `subscribed` and fires `list_subscribed`
-automations, the same as a direct subscription. A `pending` membership is
-not part of any audience. A confirmed signup is also the one way someone who
-unsubscribed from the list can come back without the dashboard, because it
-proves fresh consent. Unsubscribing a contact from everything cancels their
-pending confirmations. The API, imports and automation steps are the
-operator's own sources: they subscribe directly and promote a `pending`
-membership to `subscribed`.
+The link opens `/confirm/TOKEN`: an HMAC-signed `contactId.listId.issuedAt`
+under its own HKDF label (`ravn-confirm`), valid for seven days. The page
+only confirms on POST, behind a button, because link scanners fetch every URL
+in a message and would otherwise confirm for the reader. Confirming makes the
+membership `subscribed`, fires `list_subscribed` automations as a direct
+subscription would, and makes an `inactive` contact active again (see List
+cleanup).
+
+A `pending` membership is in no audience. Someone who unsubscribed from the
+list keeps their `unsubscribed` membership when they sign up again; the
+confirmation email is the only way back, because a form proves nothing about
+who filled it in. Unsubscribing a contact from the list or from everything
+cancels a pending signup. The API, imports and automation steps are the
+operator's own sources: they subscribe directly and turn a `pending`
+membership of an active contact into a subscription, but never an
+`unsubscribed` one.
 
 ## Import
 
@@ -125,7 +131,8 @@ limit, and flags images without alt text and links that are empty, point at
 a placeholder host or use plain http. An unverified sender blocks the send;
 everything else is a warning the sender can override.
 
-The organization's postal address, set under Settings, is appended to every
+The organization's postal address, set under Settings (braces and angle
+brackets are refused, since it is spliced into the template), is appended to every
 campaign's footer unless every line of it already appears in the email, the
 same way the unsubscribe footer is added when the content has no
 `{{unsubscribeUrl}}`. Commercial email needs one under CAN-SPAM and similar
@@ -135,20 +142,23 @@ laws, so the review warns when none is set.
 
 A draft can test up to three subject lines. `testPercent` of the audience
 (10 to 50) is the test group, split evenly between the subjects; the rest is
-the holdout. Group and variant come from a hash of the campaign and contact
-id rather than a random draw, so a retried or resumed page assigns every
-contact the same way. The variant is stored on `CampaignRecipient.variant`.
+the holdout. Group and variant come from two parts of a hash of the campaign
+and contact id rather than a random draw, so a retried or resumed page
+assigns every contact the same way. The variant is stored on `CampaignRecipient.variant`.
 
 Claiming the campaign sets `testEndsAt` to `testHours` from now and enqueues
 a `campaign.send` job for that time. The first expansion pass only creates
 messages for the test group and leaves the holdout alone, and the campaign
-does not complete while `testWinner` is null. When the job fires, the
-variant with the best open or click rate (automated events excluded, ties to
+does not complete while `testWinner` is null. When the job fires, and once
+the first pass is done and no test message is still queued (a slow send rate
+can outlast the test window), the variant with the best open or click rate (automated events excluded, ties to
 the earlier variant) becomes `testWinner`, expansion is reopened from the
 start, and the second pass sends the winner to everyone without a recipient
-row, which is the holdout plus anyone who joined the audience meanwhile. If
-that job is lost, the five-minute sync enqueues it again once the test is
-overdue. A paused campaign picks its winner when it is resumed.
+row, which is the holdout plus anyone who joined the audience meanwhile.
+Every page commit checks `testWinner` is unchanged, so a page still in
+flight when the winner is picked cannot overwrite the reset cursor. Until a
+winner is picked, the five-minute sync enqueues the job again for every
+overdue test. A paused campaign picks its winner when it is resumed.
 
 ### Engaged contacts first
 
@@ -176,9 +186,14 @@ at which SES puts an account under review; they are `HEALTH_LIMITS` in
 Pausing changes nothing but the state. Expansion stops at the next page
 boundary, the `email.send` handler leaves a paused campaign's messages
 `queued` instead of sending them, and the stuck-message sweep skips them.
-Resuming flips the state back to `sending`, reserves fresh send slots for the
-queued messages, enqueues them again, and enqueues `campaign.send` so
-expansion carries on where it stopped.
+Resuming gives the queued messages fresh send slots in one statement, flips
+the state back to `sending`, enqueues a job per queued message, and enqueues
+`campaign.send` so expansion carries on where it stopped. A message whose
+original job had not fired yet ends up with two; `email.send` claims a
+message before sending, so the second does nothing. Resuming also sets
+`healthSince`, and from then on the bounce and complaint rates count only
+mail sent after it, so the numbers that paused the campaign cannot pause it
+again straight away.
 
 The campaign becomes `sent` when expansion is done and no message is left in
 `queued` or `sending`. The five-minute `ses.sync` job performs that check.
@@ -226,30 +241,38 @@ for clients that require it.
 
 ## Opens, clicks and link scanners
 
-Corporate security gateways fetch every link and image in a message as it
-arrives, which SES reports as opens and clicks. Each open and click is stored
-with `automated = true` when its user agent belongs to a scanner or an HTTP
-library, or when it came less than ten seconds after delivery (after the send,
-when the delivery event has not arrived yet). Automated events stay on the
+Corporate security gateways fetch every link in a message as it arrives,
+which SES reports as clicks. An open or click is stored with
+`automated = true` when its user agent belongs to a scanner or an HTTP
+library. A click is also automated when it carries Office's link-prefetch
+user agent or came less than ten seconds after delivery (after the send, when
+the delivery event has not arrived yet). Opens get no time window: Apple Mail
+Privacy Protection loads images on delivery on the reader's behalf, and
+Outlook desktop opens look like Office's prefetch, so neither is discounted. Automated events stay on the
 message's timeline and in webhooks, but campaign open and click counts and the
 `opened` and `clicked` segment conditions ignore them.
 
 ## List cleanup
 
 With `sunsetAfter` set under Settings (off by default), an hourly
-`contacts.cleanup` job looks for active contacts whose last `sunsetAfter`
-campaign emails all went out, the newest at least three days ago, without a
-single open or click from a person. Each gets one check-in email from the
-default sender with a "Keep me subscribed" link to `/stay/TOKEN` (signed like
-the confirmation link, under `ravn-stay`, and again only acting on POST), and
-`checkInSentAt` is set. A contact still unanswered seven days later becomes
-`inactive`, which keeps them out of every audience the way `unsubscribed`
-does, but without unsubscribing them.
+`contacts.cleanup` job looks for active contacts on at least one list whose
+last `sunsetAfter` campaign emails all went out, the newest at least three
+days ago, without a single open or click from a person. Each gets one
+check-in email from the default sender with a "Keep me subscribed" link to
+`/stay/TOKEN` (signed under `ravn-stay`, acting only on POST), and
+`checkInSentAt` is set. The check-in is bulk mail like a campaign, so it
+carries an unsubscribe link, the List-Unsubscribe headers and the postal
+address. Without a default sender no check-ins go out.
 
-Any open or click by a person, answering the check-in, or signing up through
-a form again clears `checkInSentAt` and makes an `inactive` contact active
-again. Nothing runs without a default sender, because the check-in could not
-be sent and nobody should go inactive without being asked first.
+Seven days after the check-in, a contact whose check-in SES accepted and who
+has not answered becomes `inactive`, which keeps them out of every audience
+the way `unsubscribed` does, without unsubscribing them. A check-in that
+never went out retires nobody: `checkInSentAt` is cleared and the next run
+tries again. Any open or click by a person, answering the check-in, or
+confirming a double opt-in signup clears `checkInSentAt` and makes an
+`inactive` contact active again. A form submission on its own does not,
+since anyone can type in an address. A hard bounce or complaint still moves
+an `inactive` contact to `bounced` or `complained`.
 
 ## Bounces and complaints
 

@@ -5,7 +5,7 @@ import { SLUG_PATTERN } from '@/lib/email/templates'
 import { cursorPage } from '@/lib/api/pagination'
 
 export type ListInput = { name: string; slug?: string; description?: string | null }
-export type ListWithCounts = List & { subscribed: number; unsubscribed: number }
+export type ListWithCounts = List & { subscribed: number; unsubscribed: number; pending: number }
 
 export class ListError extends Error {
   constructor(public code: 'slug_taken' | 'invalid_slug') {
@@ -48,6 +48,7 @@ export async function listLists(organizationId: string): Promise<ListWithCounts[
     ...list,
     subscribed: counts.find((c) => c.listId === list.id && c.status === 'subscribed')?._count._all ?? 0,
     unsubscribed: counts.find((c) => c.listId === list.id && c.status === 'unsubscribed')?._count._all ?? 0,
+    pending: counts.find((c) => c.listId === list.id && c.status === 'pending')?._count._all ?? 0,
   }))
 }
 
