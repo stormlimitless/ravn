@@ -307,7 +307,7 @@ export function DesignEditor({ campaignId, name, subject, from, fromName, previe
                 <p className="mt-1 text-sm text-muted-foreground">Add a first block, or drag one in from the left.</p>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
                   {QUICK_ADD.map(({ type, label, icon: Icon }) => (
-                    <Button key={type} type="button" size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); append(blankBlock(type)) }}><Icon /> {label}</Button>
+                    <Button key={type} type="button" size="sm" variant="outline" aria-label={`Add a ${label.toLowerCase()}`} onClick={(e) => { e.stopPropagation(); append(blankBlock(type)) }}><Icon /> {label}</Button>
                   ))}
                 </div>
               </div>
