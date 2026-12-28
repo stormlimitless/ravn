@@ -6,11 +6,20 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { prisma } from '@/lib/db/prisma'
 import { requireOrg } from '@/lib/auth/current-user'
-import { attributeKeyFor, guessMapping, importFilePath, previewCsv, type ImportRowError } from '@/lib/contacts/csv-import'
+import { attributeKeyFor, guessMapping, importFilePath, previewCsv, readImportErrors, SKIP_REASONS, type SkipReason } from '@/lib/contacts/csv-import'
 import { listLists } from '@/lib/contacts/lists'
 import { ImportForm, type Column } from '../import-form'
 import { ImportProgress } from '../import-progress'
 import { ImportSteps } from '../import-steps'
+
+const SKIP_LABELS: Record<SkipReason, string> = {
+  invalid: 'Missing or invalid data',
+  duplicate: 'Duplicate in the file',
+  role: 'Role address (noreply@, abuse@, …)',
+  disposable: 'Disposable domain',
+  typo: 'Misspelled domain',
+  suppressed: 'On the suppression list',
+}
 
 export default async function ImportDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -59,7 +68,8 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
     )
   }
 
-  const errors = row.errors as ImportRowError[]
+  const { counts, rows: errors } = readImportErrors(row.errors)
+  const reasons = SKIP_REASONS.filter((r) => counts[r])
   return (
     <>
       <PageHeader title={row.fileName} description={row.list ? `Into list ${row.list.name}` : 'No target list'} actions={<StateBadge value={row.state} />} />
@@ -72,6 +82,15 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
         <Card><CardHeader className="pb-2"><CardDescription>Status</CardDescription><CardTitle className="text-xl capitalize">{row.state === 'processing' ? 'Processing…' : row.state}</CardTitle></CardHeader>{row.finishedAt && <CardContent className="text-xs text-muted-foreground">Finished {row.finishedAt.toLocaleString()}</CardContent>}</Card>
       </div>
       {row.state === 'done' && <p className="text-sm mb-6">Imported {row.imported} contacts. <Link className="underline" href={row.list ? `/contacts?list=${row.list.slug}` : '/contacts'}>View contacts</Link></p>}
+      {reasons.length > 0 && (
+        <div className="mb-8">
+          <h2 className="text-sm font-medium text-muted-foreground mb-2">Skipped by reason</h2>
+          <Table>
+            <TableHeader><TableRow><TableHead>Reason</TableHead><TableHead className="text-right">Rows</TableHead></TableRow></TableHeader>
+            <TableBody>{reasons.map((r) => <TableRow key={r}><TableCell>{SKIP_LABELS[r]}</TableCell><TableCell className="text-right tabular-nums">{counts[r]}</TableCell></TableRow>)}</TableBody>
+          </Table>
+        </div>
+      )}
       {errors.length > 0 && (
         <>
           <h2 className="text-sm font-medium text-muted-foreground mb-2">Skipped rows{errors.length >= 100 ? ' (first 100)' : ''}</h2>

@@ -16,6 +16,7 @@ import { prisma } from '@/lib/db/prisma'
 import { requireOrg } from '@/lib/auth/current-user'
 import { getContact } from '@/lib/contacts/contacts'
 import { listLists } from '@/lib/contacts/lists'
+import { addressIssue, describeAddressIssue } from '@/lib/contacts/address-quality'
 import { listContactEvents } from '@/lib/events/events'
 import { listRuns } from '@/lib/automations/runs'
 import { stepCountOf } from '@/lib/api/views'
@@ -39,6 +40,7 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const attributes = Object.entries(contact.attributes as Record<string, unknown>)
   const name = [contact.firstName, contact.lastName].filter(Boolean).join(' ')
   const active = contact.status === 'active'
+  const issue = addressIssue(contact.email)
 
   return (
     <>
@@ -48,6 +50,12 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
         <Alert className="mb-4">
           <AlertTitle>Excluded from campaigns</AlertTitle>
           <AlertDescription>This contact is {contact.status}. Unsubscribed, bounced and complained contacts never receive campaigns, so they cannot be added to a list.</AlertDescription>
+        </Alert>
+      )}
+      {issue && (
+        <Alert className="mb-4">
+          <AlertTitle>Check this address</AlertTitle>
+          <AlertDescription>This looks like a {describeAddressIssue(issue)}. Mail to it is likely to bounce, go unread or draw complaints. CSV imports skip addresses like this.</AlertDescription>
         </Alert>
       )}
       <div className="grid xl:grid-cols-[1fr_360px] gap-6">
