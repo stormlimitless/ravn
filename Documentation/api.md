@@ -66,6 +66,33 @@ message or event instead of creating a second one, so a caller that retries
 a timed-out request cannot double-send. The key is scoped to your
 organization and has no expiry.
 
+## OpenAPI
+
+`GET /api/v1/openapi.json` returns an OpenAPI 3.1 document for every
+endpoint below, with request and response schemas. It needs no API key. Each
+operation names the scope it needs in `x-scope`. The request schemas are
+generated from the same definitions the endpoints validate with.
+
+## MCP
+
+`POST /api/mcp` is a Model Context Protocol server (Streamable HTTP,
+stateless) that exposes every endpoint below as a tool named after its
+`operationId` in the OpenAPI document: `send_email`, `list_contacts`,
+`render_template` and so on. It authenticates with the same bearer API key.
+A tool call runs the endpoint's own handler, so it needs the same scope,
+counts against the same rate limit, and fails with the same error, returned
+as an MCP tool error whose text is the REST error body. The sending tools
+say in their description that sending cannot be undone, so an agent asks
+before it sends.
+
+To connect Claude Code:
+
+    claude mcp add --transport http ravn https://ravn.example.com/api/mcp \
+      --header "Authorization: Bearer ravn_live_..."
+
+A key with only the `read` scope is a safe way to let an agent look around
+without being able to send or change anything.
+
 ## Endpoints
 
 Each row ends with the scope the key needs.

@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { expect, test } from 'vitest'
 import { OPERATIONS, openApiDocument } from '@/lib/api/openapi'
+import { ROUTES } from '@/app/api/mcp/routes'
 import { GET } from '@/app/api/v1/openapi.json/route'
 
 const V1 = join(__dirname, '../../src/app/api/v1')
@@ -37,7 +38,8 @@ test('the document and the route files describe the same endpoints', async () =>
   expect(documented).toEqual(await routeOperations())
 })
 
-test('every operation has a unique id', () => {
+test('every operation dispatches to its route handler and has a unique id', () => {
+  for (const op of OPERATIONS) expect(ROUTES[op.path]?.[op.method], `${op.method} ${op.path}`).toBeTypeOf('function')
   expect(new Set(OPERATIONS.map((op) => op.id)).size).toBe(OPERATIONS.length)
 })
 
