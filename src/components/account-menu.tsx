@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { Menu } from '@base-ui/react/menu'
 import { ChevronsUpDown, KeyRound, LogOut, Monitor, Moon, Settings, Sun, Users } from 'lucide-react'
+import { useSidebarCollapsed } from '@/components/sidebar'
 import { cn } from '@/lib/utils'
 
 type Theme = 'light' | 'dark' | 'system'
@@ -40,18 +41,23 @@ const item = 'flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1
 
 export function AccountMenu({ name, email, signOut }: { name: string; email: string; signOut: () => Promise<void> }) {
   const theme = useSyncExternalStore(subscribe, readTheme, () => 'light' as Theme)
+  const collapsed = useSidebarCollapsed()
   return (
     <Menu.Root>
-      <Menu.Trigger aria-label="Account menu" className="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left hover:bg-muted data-popup-open:bg-muted">
+      <Menu.Trigger aria-label="Account menu" className={cn('flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left hover:bg-muted data-popup-open:bg-muted', collapsed && 'justify-center')}>
         <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold ring-1 ring-border">{initials(name, email)}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm leading-tight font-medium">{name || email}</span>
-          <span className="block truncate text-xs leading-tight text-muted-foreground">{email}</span>
-        </span>
-        <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
+        {!collapsed && (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm leading-tight font-medium">{name || email}</span>
+              <span className="block truncate text-xs leading-tight text-muted-foreground">{email}</span>
+            </span>
+            <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
+          </>
+        )}
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner side="top" align="start" sideOffset={6} className="z-50">
+        <Menu.Positioner side={collapsed ? 'right' : 'top'} align={collapsed ? 'end' : 'start'} sideOffset={6} className="z-50">
           <Menu.Popup className="w-60 origin-(--transform-origin) rounded-lg bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 transition-[opacity,scale] outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
             <div className="px-2 py-1.5">
               <p className="truncate text-sm font-medium">{name || email}</p>

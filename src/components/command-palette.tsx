@@ -1,6 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import { useSidebarCollapsed } from '@/components/sidebar'
 import { useEffect, useMemo, useState } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { CornerDownLeft, Search } from 'lucide-react'
@@ -150,6 +151,14 @@ export function CommandPalette() {
 }
 
 export function SearchButton() {
+  const collapsed = useSidebarCollapsed()
+  if (collapsed) {
+    return (
+      <button type="button" onClick={openCommandPalette} aria-label="Search" title="Search (⌘K)" className="flex size-9 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground hover:bg-muted">
+        <Search className="size-4" />
+      </button>
+    )
+  }
   return (
     <button type="button" onClick={openCommandPalette} className="flex w-full items-center gap-2 rounded-md border bg-muted/40 px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted">
       <Search className="size-4 shrink-0" />
