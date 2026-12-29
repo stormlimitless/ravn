@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireOrg } from '@/lib/auth/current-user'
-import { ContactError, ContactInputSchema, deleteContact, deleteContacts, getContact, unsubscribeContact, unsubscribeContacts, updateContactTags, upsertContact } from '@/lib/contacts/contacts'
+import { ContactError, ContactInputSchema, ProfileSchema, deleteContact, deleteContacts, getContact, unsubscribeContact, unsubscribeContacts, updateContactProfile, updateContactTags, upsertContact } from '@/lib/contacts/contacts'
 import { getListById } from '@/lib/contacts/lists'
 import { tagContacts, TagError } from '@/lib/contacts/tags'
 import { resubscribeToList, unsubscribeFromList } from '@/lib/contacts/memberships'
@@ -135,4 +135,29 @@ export async function deleteContactAction(formData: FormData) {
   await deleteContact(org.id, String(formData.get('id')))
   revalidatePath('/contacts')
   redirect('/contacts')
+}
+
+/** Attribute rows arrive as parallel `key`/`value` fields; a value that round-trips as a number or boolean is stored as one, so `00123` stays text. */
+function attributesFrom(formData: FormData): Record<string, unknown> {
+  const keys = formData.getAll('key').map((k) => String(k).trim())
+  const values = formData.getAll('value').map(String)
+  const out: Record<string, unknown> = {}
+  keys.forEach((key, i) => {
+    if (!key) return
+    const raw = values[i] ?? ''
+    out[key] = raw === 'true' ? true : raw === 'false' ? false : raw !== '' && String(Number(raw)) === raw ? Number(raw) : raw
+  })
+  return out
+}
+
+export async function updateProfileAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { org } = await requireOrg()
+  const id = String(formData.get('id'))
+  const keys = formData.getAll('key').map((k) => String(k).trim()).filter(Boolean)
+  if (new Set(keys).size !== keys.length) return { error: 'Two attributes have the same name.' }
+  const parsed = ProfileSchema.safeParse({ firstName: formData.get('firstName') ?? '', lastName: formData.get('lastName') ?? '', attributes: attributesFrom(formData) })
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check the fields and try again.' }
+  if (!(await updateContactProfile(org.id, id, parsed.data))) return { error: 'This contact no longer exists.' }
+  revalidatePath(`/contacts/${id}`)
+  return { ok: true }
 }

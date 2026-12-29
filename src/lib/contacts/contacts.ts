@@ -178,6 +178,21 @@ export async function deleteContact(organizationId: string, id: string): Promise
   return result.count > 0
 }
 
+export const ProfileSchema = z.object({
+  firstName: z.string().trim().max(100),
+  lastName: z.string().trim().max(100),
+  attributes: AttributesSchema,
+})
+
+/** Replaces the name and the whole attribute set, so an attribute left out is removed. */
+export async function updateContactProfile(organizationId: string, id: string, profile: z.infer<typeof ProfileSchema>): Promise<boolean> {
+  const { count } = await prisma.contact.updateMany({
+    where: { id, organizationId },
+    data: { firstName: profile.firstName || null, lastName: profile.lastName || null, attributes: profile.attributes as Prisma.InputJsonValue },
+  })
+  return count > 0
+}
+
 export async function updateContactTags(organizationId: string, id: string, tags: string[]): Promise<boolean> {
   const result = await prisma.contact.updateMany({ where: { id, organizationId }, data: { tags: [...new Set(tags)] } })
   return result.count > 0
