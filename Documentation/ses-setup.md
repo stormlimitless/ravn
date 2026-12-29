@@ -62,3 +62,17 @@ a bare 403. A topic created by an older version of ravn is still on version 1
 New SES accounts are in the sandbox: 200 emails per day, 1 per second, and only
 to verified addresses. ravn shows this on the SES page. Request production
 access in the AWS console under SES, Account dashboard.
+
+## Deliverability warnings
+
+Once AWS is connected, the overview shows a banner when something threatens
+delivery:
+
+- a sending identity failed verification, or none is verified yet;
+- event publishing is not confirmed, so bounces and complaints go unrecorded;
+- over the selected date range, more than 2% of sent mail bounced (critical
+  from 5%) or more than 0.1% drew complaints.
+
+The rate checks need at least 50 sent messages in the range. SES reviews an
+account at a 5% bounce or 0.1% complaint rate, so the bounce warning comes
+well before that.
