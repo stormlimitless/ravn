@@ -1,17 +1,44 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { GripVertical, Search } from 'lucide-react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { blankBlock, layoutBlock, prebuiltLayout, type DesignBlock } from '@/lib/campaigns/design'
 import type { DragPayload } from './canvas'
+import { matches } from './inserter'
 import { BLANK_LAYOUTS, CONTENT_TILES, PREBUILT_LAYOUTS, UNAVAILABLE_TILES } from './palette'
+import { SECTIONS, type Section } from './sections'
 
 type Props = {
   onDragStart: (payload: DragPayload) => void
   onDragEnd: () => void
   /** Clicking a tile appends to the end — the keyboard-reachable equivalent of dragging it in. */
   onAppend: (block: DesignBlock) => void
+  onAppendMany: (blocks: DesignBlock[]) => void
+}
+
+function SectionCard({ section, ...props }: Props & { section: Section }) {
+  return (
+    <button
+      type="button"
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/plain', section.label)
+        e.dataTransfer.effectAllowed = 'copy'
+        props.onDragStart({ kind: 'section', blocks: section.make() })
+      }}
+      onDragEnd={props.onDragEnd}
+      onClick={() => props.onAppendMany(section.make())}
+      className="group flex w-full cursor-grab items-center gap-3 rounded-md border bg-background p-2.5 text-left transition-colors hover:border-primary/40 hover:bg-muted active:cursor-grabbing"
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground group-hover:bg-background"><section.icon className="size-4" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">{section.label}</span>
+        <span className="block truncate text-xs text-muted-foreground">{section.description}</span>
+      </span>
+      <GripVertical className="size-3.5 shrink-0 text-muted-foreground/50 group-hover:text-muted-foreground" aria-hidden />
+    </button>
+  )
 }
 
 function Tile({ label, icon: Icon, badge, make, ...props }: Props & { label: string; icon: React.ComponentType<{ className?: string }>; badge?: string; make: () => DesignBlock }) {
@@ -26,80 +53,94 @@ function Tile({ label, icon: Icon, badge, make, ...props }: Props & { label: str
       }}
       onDragEnd={props.onDragEnd}
       onClick={() => props.onAppend(make())}
-      className="relative flex aspect-square cursor-grab flex-col items-center justify-center gap-1.5 rounded-lg border bg-background p-2 text-center text-xs font-medium transition-colors hover:border-primary/40 hover:bg-muted active:cursor-grabbing"
+      className="group flex cursor-grab items-center gap-2 rounded-md border bg-background px-2.5 py-2 text-left text-sm font-medium transition-colors hover:border-primary/40 hover:bg-muted active:cursor-grabbing"
     >
-      {badge && <span className="absolute top-1 right-1 rounded bg-muted px-1 text-[10px] text-muted-foreground">{badge}</span>}
-      <Icon className="size-5 text-muted-foreground" />
-      {label}
+      <Icon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {badge && <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">{badge}</span>}
+      <GripVertical className="size-3.5 shrink-0 text-muted-foreground/50 group-hover:text-muted-foreground" aria-hidden />
     </button>
   )
 }
 
 export function AddPanel(props: Props) {
-  const [tipDismissed, setTipDismissed] = useState(false)
+  const [query, setQuery] = useState('')
+  const tiles = CONTENT_TILES.filter((t) => matches(query, t.label))
+  const sections = SECTIONS.filter((s) => matches(query, s.label, s.description))
 
   return (
-    <div className="space-y-4">
-      {!tipDismissed && (
-        <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
-          <p className="font-medium">Add content</p>
-          <p className="mt-0.5 text-muted-foreground">Drag blocks to add content to your email.</p>
-          <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => setTipDismissed(true)}>Got it!</Button>
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 rounded-md border px-2">
+        <Search className="size-3.5 text-muted-foreground" />
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search blocks and sections" aria-label="Search blocks and sections" className="h-8 w-full bg-transparent text-sm outline-none" />
+      </div>
+      {query.trim() ? (
+        <div className="space-y-3">
+          {tiles.length > 0 && (
+            <div className="grid grid-cols-2 gap-1.5">
+              {tiles.map((tile) => <Tile key={tile.type} {...props} label={tile.label} icon={tile.icon} make={() => blankBlock(tile.type)} />)}
+            </div>
+          )}
+          {sections.length > 0 && <div className="space-y-1.5">{sections.map((s) => <SectionCard key={s.id} {...props} section={s} />)}</div>}
+          {tiles.length + sections.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">Nothing matches.</p>}
         </div>
-      )}
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground">
+            <span className="pointer-coarse:hidden">Drag into the email, click to add at the end, or use the + between blocks.</span>
+            <span className="hidden pointer-coarse:inline">Tap to add at the end, or tap a + between blocks to add it there.</span>
+          </p>
+          <Tabs defaultValue="content">
+            <TabsList className="w-full">
+              <TabsTrigger value="content">Blocks</TabsTrigger>
+              <TabsTrigger value="sections">Sections</TabsTrigger>
+              <TabsTrigger value="layouts">Layouts</TabsTrigger>
+            </TabsList>
 
-      <Tabs defaultValue="content">
-        <TabsList className="w-full">
-          <TabsTrigger value="content">Content</TabsTrigger>
-          <TabsTrigger value="layouts">Layouts</TabsTrigger>
-        </TabsList>
+            <TabsContent value="content" className="space-y-4 pt-3">
+              <div className="grid grid-cols-2 gap-1.5">
+                {CONTENT_TILES.map((tile) => (
+                  <Tile key={tile.type} {...props} label={tile.label} icon={tile.icon} make={() => blankBlock(tile.type)} />
+                ))}
+              </div>
+              <details className="text-xs text-muted-foreground">
+                <summary className="cursor-pointer select-none">Blocks ravn does not offer</summary>
+                <ul className="mt-2 space-y-1">
+                  {UNAVAILABLE_TILES.map((tile) => (
+                    <li key={tile.label}>
+                      <span className="font-medium">{tile.label}:</span> {tile.reason}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </TabsContent>
 
-        <TabsContent value="content" className="space-y-4 pt-3">
-          <div className="grid grid-cols-3 gap-2">
-            {CONTENT_TILES.map((tile) => (
-              <Tile key={tile.type} {...props} label={tile.label} icon={tile.icon} make={() => blankBlock(tile.type)} />
-            ))}
-          </div>
-          <div className="space-y-2">
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Not available in ravn</p>
-            <div className="grid grid-cols-3 gap-2">
-              {UNAVAILABLE_TILES.map((tile) => (
-                <div key={tile.label} title={tile.reason} className="flex aspect-square cursor-not-allowed flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed bg-muted/40 p-2 text-center text-xs font-medium text-muted-foreground">
-                  <tile.icon className="size-5" />
-                  {tile.label}
+            <TabsContent value="sections" className="space-y-1.5 pt-3">
+              {SECTIONS.map((s) => <SectionCard key={s.id} {...props} section={s} />)}
+            </TabsContent>
+
+            <TabsContent value="layouts" className="space-y-4 pt-3">
+              <div className="space-y-2">
+                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Blank layouts</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {BLANK_LAYOUTS.map((tile) => (
+                    <Tile key={tile.id} {...props} label={tile.label} icon={tile.icon} badge={String(tile.count)} make={() => layoutBlock(tile.count, tile.ratio)} />
+                  ))}
                 </div>
-              ))}
-            </div>
-            <ul className="space-y-1 text-xs text-muted-foreground">
-              {UNAVAILABLE_TILES.map((tile) => (
-                <li key={tile.label}>
-                  <span className="font-medium">{tile.label}:</span> {tile.reason}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="layouts" className="space-y-4 pt-3">
-          <div className="space-y-2">
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Blank layouts</p>
-            <div className="grid grid-cols-3 gap-2">
-              {BLANK_LAYOUTS.map((tile) => (
-                <Tile key={tile.id} {...props} label={tile.label} icon={tile.icon} badge={String(tile.count)} make={() => layoutBlock(tile.count, tile.ratio)} />
-              ))}
-            </div>
-          </div>
-          <div className="space-y-2">
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Prebuilt layouts</p>
-            <div className="grid grid-cols-3 gap-2">
-              {PREBUILT_LAYOUTS.map((tile) => (
-                <Tile key={tile.id} {...props} label={tile.label} icon={tile.icon} make={() => prebuiltLayout(tile.id)} />
-              ))}
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground">Columns stack on narrow screens, and dividers and spacers stay full-width — both come from the shared email layout.</p>
-        </TabsContent>
-      </Tabs>
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Prebuilt layouts</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {PREBUILT_LAYOUTS.map((tile) => (
+                    <Tile key={tile.id} {...props} label={tile.label} icon={tile.icon} make={() => prebuiltLayout(tile.id)} />
+                  ))}
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">Columns stack on narrow screens, and dividers and spacers stay full-width — both come from the shared email layout.</p>
+            </TabsContent>
+          </Tabs>
+        </>
+      )}
     </div>
   )
 }

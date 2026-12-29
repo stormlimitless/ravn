@@ -41,6 +41,7 @@ test('build a welcome series, add a contact to its list and follow the run to co
 
   await page.goto('/contacts?search=contact0')
   await page.getByRole('link', { name: 'contact0@example.com' }).click()
+  await page.getByRole('tab', { name: /^Lists/ }).click()
   await choose(page, page.getByLabel('Add to list'), listName)
   await page.getByRole('button', { name: 'Add to list' }).click()
   // The contact page is tabbed: runs and messages each live behind their own tab.

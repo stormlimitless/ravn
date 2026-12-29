@@ -63,6 +63,8 @@ enum ContactStatus {
   unsubscribed
   bounced
   complained
+  // Ignored enough campaigns and the check-in email that followed; reactivated by any real open or click.
+  inactive
 }
 
 enum ContactSource {
@@ -75,12 +77,20 @@ enum ContactSource {
 enum MembershipStatus {
   subscribed
   unsubscribed
+  // Signed up through a form on a double opt-in list and has not clicked the confirmation link yet.
+  pending
+}
+
+enum TestMetric {
+  opens
+  clicks
 }
 
 enum CampaignState {
   draft
   scheduled
   sending
+  paused
   sent
   cancelled
 }
@@ -151,6 +161,11 @@ model Organization {
   slug              String              @unique
   defaultFrom       String?
   defaultFromName   String?
+  postalAddress     String?
+  // Campaigns in a row a contact may ignore before the check-in email; null turns list cleanup off.
+  sunsetAfter       Int?
+  // Publishes sent campaigns at /archive/<slug>.
+  archiveEnabled    Boolean             @default(false)
   sendSlotCursor    DateTime?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
@@ -314,6 +329,8 @@ model TemplateVersion {
   html       String
   text       String?
   sampleData Json?
+  /// The builder document the html was rendered from; null for versions written as raw html.
+  design     Json?
   createdAt  DateTime   @default(now())
   template   Template   @relation("Versions", fields: [templateId], references: [id], onDelete: Cascade)
   currentOf  Template?  @relation("CurrentVersion")
@@ -378,6 +395,8 @@ model MessageEvent {
   messageId  String
   type       MessageEventType
   payload    Json
+  // Opens and clicks made by link scanners and security gateways rather than a person.
+  automated  Boolean          @default(false)
   occurredAt DateTime
   createdAt  DateTime         @default(now())
   message    Message          @relation(fields: [messageId], references: [id], onDelete: Cascade)
@@ -431,6 +450,7 @@ model Contact {
   tags              String[]            @default([])
   status            ContactStatus       @default(active)
   source            ContactSource       @default(api)
+  checkInSentAt     DateTime?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
   organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -455,6 +475,7 @@ model List {
   name           String
   slug           String
   description    String?
+  doubleOptIn    Boolean          @default(false)
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -525,16 +546,18 @@ model SegmentSnapshot {
 }
 
 model ListMembership {
-  id             String           @id @default(cuid())
-  organizationId String
-  contactId      String
-  listId         String
-  status         MembershipStatus @default(subscribed)
-  subscribedAt   DateTime         @default(now())
-  unsubscribedAt DateTime?
-  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  contact        Contact          @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  list           List             @relation(fields: [listId], references: [id], onDelete: Cascade)
+  id                 String           @id @default(cuid())
+  organizationId     String
+  contactId          String
+  listId             String
+  status             MembershipStatus @default(subscribed)
+  subscribedAt       DateTime         @default(now())
+  unsubscribedAt     DateTime?
+  // Last double opt-in email, so a form resubmitted over and over cannot mail-bomb the address.
+  confirmationSentAt DateTime?
+  organization       Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contact            Contact          @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  list               List             @relation(fields: [listId], references: [id], onDelete: Cascade)
 
   @@unique([contactId, listId])
   @@index([listId, status])
@@ -560,6 +583,22 @@ model Campaign {
   design            Json?
   folderId          String?
   state             CampaignState       @default(draft)
+  pausedReason      String?
+  // Bounce and complaint rates count only mail sent after this, so a resumed campaign is judged on
+  // what it sends next rather than paused again by the numbers that paused it.
+  healthSince       DateTime?
+  // A/B test of subject lines: variant 0 is `subject`, the rest are `testSubjects`. A test is on
+  // when `testPercent` is set; that share of the audience is split across the variants, and the
+  // winner goes to everyone else once `testEndsAt` passes.
+  testSubjects      String[]            @default([])
+  testPercent       Int?
+  testMetric        TestMetric          @default(opens)
+  testHours         Int                 @default(4)
+  testEndsAt        DateTime?
+  testWinner        Int?
+  // Send only to contacts who opened or clicked in the last 90 days; the rest wait for "Send to the rest".
+  engagedFirst      Boolean             @default(false)
+  restReleasedAt    DateTime?
   scheduledAt       DateTime?
   startedAt         DateTime?
   completedAt       DateTime?
@@ -568,6 +607,7 @@ model Campaign {
   expansionCursor   String?
   expansionDone     Boolean             @default(false)
   archivedAt        DateTime?
+  hideFromArchive   Boolean             @default(false)
   createdById       String
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
@@ -603,6 +643,7 @@ model CampaignRecipient {
   contactId      String
   messageId      String?      @unique
   error          String?
+  variant        Int          @default(0)
   createdAt      DateTime     @default(now())
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   campaign       Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)

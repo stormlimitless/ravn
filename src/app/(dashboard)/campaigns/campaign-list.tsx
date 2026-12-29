@@ -5,7 +5,7 @@ import type { Campaign } from '@prisma/client'
 import { EmptyState } from '@/components/empty-state'
 import { ListPagination } from '@/components/list-pagination'
 import { StateBadge } from '@/components/state-badge'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { listCampaignPage } from '@/lib/campaigns/campaigns'
 import { EMPTY_STATS, getCampaignStats, percent } from '@/lib/campaigns/stats'
@@ -68,7 +68,7 @@ export async function CampaignList({
       <EmptyState
         icon={Megaphone}
         title={query.q ? `No campaigns match “${query.q}”.` : archivedOf(query) ? 'No archived campaigns.' : 'No campaigns match these filters.'}
-        action={<Link href="/campaigns/new"><Button variant="outline">Create a campaign</Button></Link>}
+        action={<Link href="/campaigns/new" className={buttonVariants({ variant: 'outline' })}>Create a campaign</Link>}
       />
     )
   }

@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { CheckCircle2, ChevronLeft, Circle } from 'lucide-react'
+import { CheckCircle2, ChevronLeft, Circle, CircleDashed } from 'lucide-react'
 import type { Campaign } from '@prisma/client'
 import { StateBadge } from '@/components/state-badge'
 import { LivePreview } from '@/components/live-preview'
@@ -13,8 +13,12 @@ import { MERGE_TAGS, type CampaignSetup } from '@/lib/campaigns/audience-targeti
 import { previewContext } from '@/lib/campaigns/sample'
 import type { SetupData } from '../editor-data'
 import { CampaignLifecycleActions } from '../lifecycle-actions'
-import { saveFromSectionAction, saveSubjectSectionAction, saveToSectionAction, sendCampaignAction } from './actions'
+import type { ReviewItem } from '@/lib/campaigns/review'
+import { isAbTest, TEST_HOURS, TEST_PERCENTS } from '@/lib/campaigns/ab-test'
+import { ENGAGED_WINDOW_DAYS } from '@/lib/campaigns/engaged-first'
+import { saveFromSectionAction, saveSubjectSectionAction, saveTestSectionAction, saveToSectionAction } from './actions'
 import { ScheduleForm } from './schedule-form'
+import { ReviewList, SendDialog } from './send-dialog'
 import { SECTION_EDIT_LABELS, SECTION_LABELS, SECTION_PROMPTS, sectionComplete, sendBlocker, type CampaignSnapshot, type SectionId } from './sections'
 import { TestEmailForm } from './test-email-form'
 
@@ -27,6 +31,7 @@ type Props = {
   listName: string | null
   includeSegmentName: string | null
   excludeSegmentName: string | null
+  review: ReviewItem[]
 }
 
 // A datetime-local input wants the local wall clock with no zone; the stored instant is rendered in
@@ -58,6 +63,7 @@ function targetItems(data: SetupData): Record<string, string> {
 function SectionCard({
   id,
   complete,
+  optional,
   summary,
   expanded,
   campaignId,
@@ -66,6 +72,8 @@ function SectionCard({
 }: {
   id: SectionId
   complete: boolean
+  /** An optional step that has not been set up: neither done nor blocking. */
+  optional?: boolean
   summary: React.ReactNode
   expanded: boolean
   campaignId: string
@@ -76,9 +84,18 @@ function SectionCard({
   return (
     <Card>
       <CardContent className="flex items-start gap-3">
-        {complete ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" /> : <Circle className="mt-0.5 size-5 shrink-0 text-muted-foreground" />}
+        {optional ? (
+          <CircleDashed className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+        ) : complete ? (
+          <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" />
+        ) : (
+          <Circle className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+        )}
         <div className="min-w-0 flex-1">
-          <p className="font-medium">{SECTION_LABELS[id]}</p>
+          <p className="font-medium">
+            {SECTION_LABELS[id]}
+            {optional && <span className="ml-2 text-xs font-normal text-muted-foreground">Optional</span>}
+          </p>
           <div className="mt-0.5 text-sm text-muted-foreground">{summary}</div>
         </div>
         <Link href={editHref ?? (expanded ? `/campaigns/${campaignId}` : `/campaigns/${campaignId}?section=${id}`)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
@@ -104,7 +121,7 @@ function SaveRow({ campaignId }: { campaignId: string }) {
   )
 }
 
-export function SetupChecklist({ campaign, setup, recipients, data, section, listName, includeSegmentName, excludeSegmentName }: Props) {
+export function SetupChecklist({ campaign, setup, recipients, data, section, listName, includeSegmentName, excludeSegmentName, review }: Props) {
   const snapshot: CampaignSnapshot = {
     state: campaign.state,
     listId: campaign.listId,
@@ -138,6 +155,7 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, lis
               {exclusion && <> · excluding {exclusion}</>}
             </p>
             {setup.personalizeTo && <p>The &quot;To&quot; field is personalized with {setup.toMergeTag}</p>}
+            {campaign.engagedFirst && <p>Engaged contacts first · the rest when you choose</p>}
           </>
         }
       >
@@ -193,6 +211,13 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, lis
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">Anyone matching this is removed from the send, even when the target above includes them.</p>
+          </div>
+          <div className="flex items-start gap-2 rounded-lg border p-3">
+            <Checkbox id="engagedFirst" name="engagedFirst" defaultChecked={campaign.engagedFirst} className="mt-0.5" />
+            <div>
+              <Label htmlFor="engagedFirst">Send to engaged contacts first</Label>
+              <p className="text-xs text-muted-foreground">Only contacts who opened or clicked something in the last {ENGAGED_WINDOW_DAYS} days get it at first. Strong early engagement tells inbox providers the mail is wanted; send to the rest from the report once the numbers look good.</p>
+            </div>
           </div>
           <div className="space-y-2 rounded-lg border p-3">
             <div className="flex items-start gap-2">
@@ -282,8 +307,70 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, lis
       </SectionCard>
 
       <SectionCard
+        id="test"
+        complete={complete('test')}
+        optional={!isAbTest(campaign)}
+        expanded={section === 'test'}
+        campaignId={campaign.id}
+        summary={
+          isAbTest(campaign)
+            ? `${campaign.testSubjects.length + 1} subject lines to ${campaign.testPercent}% of the audience · best ${campaign.testMetric === 'opens' ? 'open' : 'click'} rate after ${campaign.testHours} hour${campaign.testHours === 1 ? '' : 's'} wins`
+            : 'No test · everyone gets the same subject line'
+        }
+      >
+        <form action={saveTestSectionAction} className="space-y-4">
+          <input type="hidden" name="id" value={campaign.id} />
+          <div className="flex items-center gap-2">
+            <Checkbox id="enabled" name="enabled" defaultChecked={isAbTest(campaign)} />
+            <Label htmlFor="enabled">Test subject lines</Label>
+          </div>
+          <div className="space-y-1">
+            <Label>Subject A</Label>
+            <p className="text-sm text-muted-foreground">{campaign.subject || 'Set the subject line above first.'}</p>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="subjectB">Subject B</Label>
+            <Input id="subjectB" name="subjectB" defaultValue={campaign.testSubjects[0] ?? ''} placeholder="Another way to say it" maxLength={998} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="subjectC">Subject C (optional)</Label>
+            <Input id="subjectC" name="subjectC" defaultValue={campaign.testSubjects[1] ?? ''} maxLength={998} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1">
+              <Label htmlFor="testPercent">Test on</Label>
+              <Select name="testPercent" defaultValue={String(campaign.testPercent ?? 20)} items={Object.fromEntries(TEST_PERCENTS.map((p) => [String(p), `${p}% of the audience`]))}>
+                <SelectTrigger id="testPercent" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{TEST_PERCENTS.map((p) => <SelectItem key={p} value={String(p)}>{p}% of the audience</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="testMetric">Winner</Label>
+              <Select name="testMetric" defaultValue={campaign.testMetric} items={{ opens: 'Best open rate', clicks: 'Best click rate' }}>
+                <SelectTrigger id="testMetric" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="opens">Best open rate</SelectItem>
+                  <SelectItem value="clicks">Best click rate</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="testHours">Decide after</Label>
+              <Select name="testHours" defaultValue={String(campaign.testHours)} items={Object.fromEntries(TEST_HOURS.map((h) => [String(h), `${h} hour${h === 1 ? '' : 's'}`]))}>
+                <SelectTrigger id="testHours" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{TEST_HOURS.map((h) => <SelectItem key={h} value={String(h)}>{h} hour{h === 1 ? '' : 's'}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">The test group is split evenly between the subject lines. Opens and clicks from link scanners do not count towards the result.</p>
+          <SaveRow campaignId={campaign.id} />
+        </form>
+      </SectionCard>
+
+      <SectionCard
         id="schedule"
         complete={complete('schedule')}
+        optional={!campaign.scheduledAt}
         expanded={section === 'schedule'}
         campaignId={campaign.id}
         summary={campaign.scheduledAt ? campaign.scheduledAt.toLocaleString() : 'Send immediately'}
@@ -319,10 +406,7 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, lis
         </div>
         <div className="flex items-center gap-2">
           <Link href="/campaigns" className={buttonVariants({ variant: 'ghost' })}>Finish later</Link>
-          <form action={sendCampaignAction}>
-            <input type="hidden" name="id" value={campaign.id} />
-            <Button type="submit" disabled={!ready} title={blocker ?? undefined}>{campaign.scheduledAt ? 'Schedule' : 'Send'}</Button>
-          </form>
+          <SendDialog campaignId={campaign.id} recipients={recipients} scheduledAt={campaign.scheduledAt ? campaign.scheduledAt.toLocaleString() : null} blocker={blocker} review={review} />
         </div>
       </div>
 
@@ -332,6 +416,14 @@ export function SetupChecklist({ campaign, setup, recipients, data, section, lis
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           {checklist}
           <div className="space-y-4">
+            {review.length > 0 && (
+              <Card>
+                <CardContent>
+                  <p className="mb-3 font-medium">Pre-send checks</p>
+                  <ReviewList items={review} />
+                </CardContent>
+              </Card>
+            )}
             <LivePreview subject={campaign.subject} html={campaign.html ?? ''} text={campaign.text} data={previewContext(campaign)} height={420} />
             <TestEmailForm campaignId={campaign.id} />
           </div>

@@ -22,7 +22,7 @@ export default async function WebhooksPage() {
         </div>
       )}
       {page.items.length === 0 ? (
-        <EmptyState icon={Plug} title="No webhook endpoints yet." />
+        <EmptyState icon={Plug} title="No webhook endpoints yet" description="Add an endpoint and ravn calls your application when a message is delivered, bounces or is opened, when a campaign finishes, and when an automation run ends." />
       ) : (
         <Table>
           <TableHeader>

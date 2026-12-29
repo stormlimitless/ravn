@@ -3,7 +3,7 @@ import { prisma } from '@/lib/db/prisma'
 
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
-export type TemplateInput = { slug: string; name: string; subject: string; html: string; text?: string | null; sampleData?: Record<string, unknown> | null }
+export type TemplateInput = { slug: string; name: string; subject: string; html: string; text?: string | null; sampleData?: Record<string, unknown> | null; design?: Prisma.InputJsonValue | null }
 export type TemplateUpdate = Omit<TemplateInput, 'slug'>
 export type TemplateWithVersion = Template & { currentVersion: TemplateVersion }
 
@@ -20,6 +20,7 @@ function versionData(input: TemplateUpdate, version: number) {
     html: input.html,
     text: input.text ?? null,
     sampleData: (input.sampleData ?? undefined) as Prisma.InputJsonValue | undefined,
+    design: input.design ?? undefined,
   }
 }
 

@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import { runListCleanup } from '@/lib/contacts/list-cleanup'
 import { createPgBoss, PgBossQueue } from '@/lib/queue/pg-boss'
 import { setQueue } from '@/lib/queue/queue'
 import { defaultSetupDeps } from '@/lib/ses/setup'
@@ -45,13 +46,23 @@ async function main() {
     for (const job of jobs) await handleContactsImport(job.data)
   })
 
-  await boss.work<{ runId: string }>('automation.step', { batchSize: 5 }, async (jobs) => {
-    await Promise.all(jobs.map((job) => handleAutomationStep(job.data, { queue })))
-  })
+  // One job per worker rather than a batch: a webhook step that fails must retry alone, not re-run (and
+  // re-post) the webhooks of whatever runs shared its batch. Metadata carries the retry count that tells
+  // a webhook step it is on its last attempt.
+  for (let i = 0; i < 5; i++) {
+    await boss.work<{ runId: string }>('automation.step', { batchSize: 1, includeMetadata: true }, async ([job]) => {
+      await handleAutomationStep(job.data, { queue }, job)
+    })
+  }
 
   await boss.work<{ deliveryId: string }>('webhook.deliver', async (jobs) => {
     for (const job of jobs) await handleWebhookDeliver(job.data)
   })
+
+  await boss.work('contacts.cleanup', async () => {
+    await runListCleanup({ queue })
+  })
+  await boss.schedule('contacts.cleanup', '17 * * * *')
 
   console.log(`ravn worker started (pid ${process.pid})`)
 

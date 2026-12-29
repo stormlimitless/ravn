@@ -7,6 +7,14 @@ export type SubscribeOutcome = 'subscribed' | 'already_subscribed' | 'previously
 
 export async function subscribeToList(organizationId: string, contactId: string, listId: string, db: Db = prisma): Promise<SubscribeOutcome> {
   const existing = await db.listMembership.findUnique({ where: { contactId_listId: { contactId, listId } } })
+  // The API, imports and automations are the operator's own sources, so an open confirmation stops mattering.
+  if (existing?.status === 'pending') {
+    const contact = await db.contact.findFirst({ where: { id: contactId, organizationId }, select: { status: true } })
+    if (!contact || contact.status !== 'active') return 'previously_unsubscribed'
+    const promoted = await db.listMembership.updateMany({ where: { id: existing.id, status: 'pending' }, data: { status: 'subscribed', subscribedAt: new Date() } })
+    if (promoted.count > 0 && db === prisma) await fireListSubscribed(organizationId, contactId, listId)
+    return 'subscribed'
+  }
   if (existing) return existing.status === 'subscribed' ? 'already_subscribed' : 'previously_unsubscribed'
   // A globally unsubscribed, bounced or complained contact must not be pulled onto a new list by an API call or an import.
   const contact = await db.contact.findFirst({ where: { id: contactId, organizationId }, select: { status: true } })
@@ -24,7 +32,7 @@ export async function subscribeToList(organizationId: string, contactId: string,
 
 export async function unsubscribeFromList(organizationId: string, contactId: string, listId: string, db: Db = prisma): Promise<boolean> {
   const result = await db.listMembership.updateMany({
-    where: { organizationId, contactId, listId, status: 'subscribed' },
+    where: { organizationId, contactId, listId, status: { in: ['subscribed', 'pending'] } },
     data: { status: 'unsubscribed', unsubscribedAt: new Date() },
   })
   return result.count > 0

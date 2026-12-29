@@ -1,5 +1,5 @@
-import { executeRun, type RunDeps } from '@/lib/automations/runs'
+import { executeRun, type JobAttempt, type RunDeps } from '@/lib/automations/runs'
 
-export async function handleAutomationStep({ runId }: { runId: string }, deps: RunDeps): Promise<void> {
-  await executeRun(runId, deps)
+export async function handleAutomationStep({ runId }: { runId: string }, deps: RunDeps, attempt?: JobAttempt): Promise<void> {
+  await executeRun(runId, deps, attempt)
 }

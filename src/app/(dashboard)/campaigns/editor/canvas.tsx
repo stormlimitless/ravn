@@ -1,10 +1,11 @@
 'use client'
 
-import { Fragment, type CSSProperties, type DragEvent } from 'react'
+import { Fragment, type CSSProperties, type DragEvent, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Copy, GripVertical, Play, Trash2 } from 'lucide-react'
 import { placeholderImage } from '@/lib/email/catalog/blocks'
 import { SOCIAL_LABELS, type Align, type CampaignDesign, type ColumnLeaf, type DesignBlock, type DesignStyles, type MobileTextStyle, type TextRole, type TextStyle } from '@/lib/campaigns/design'
 import { canDrop, type DropTarget } from './block-ops'
+import { Inserter } from './inserter'
 import { RichTextBlock } from './rich-text-block'
 import { TextToolbar } from './text-toolbar'
 
@@ -15,7 +16,7 @@ import { TextToolbar } from './text-toolbar'
  * the dashboard as markup — it goes into a sandboxed iframe, the same way template thumbnails do.
  */
 
-export type DragPayload = { kind: 'new'; block: DesignBlock } | { kind: 'move'; id: string }
+export type DragPayload = { kind: 'new'; block: DesignBlock } | { kind: 'section'; blocks: DesignBlock[] } | { kind: 'move'; id: string }
 
 type Handlers = {
   /** True on the mobile canvas, where columns stack the way the sent email's media query does. */
@@ -35,6 +36,7 @@ type Handlers = {
   onNudge: (id: string, delta: -1 | 1) => void
   onDuplicate: (id: string) => void
   onRemove: (id: string) => void
+  onInsert: (index: number, blocks: DesignBlock[]) => void
 }
 
 const FALLBACK_FONT = 'Helvetica, Arial, sans-serif'
@@ -77,6 +79,8 @@ function sameTarget(a: DropTarget | null, b: DropTarget): boolean {
 function draggedType(drag: DragPayload | null, design: CampaignDesign): DesignBlock['type'] | null {
   if (!drag) return null
   if (drag.kind === 'new') return drag.block.type
+  // Rows only, like columns: borrowing that type gives a section the same root-only drop rule.
+  if (drag.kind === 'section') return 'columns'
   const top = design.blocks.find((b) => b.id === drag.id)
   if (top) return top.type
   for (const block of design.blocks) {
@@ -111,9 +115,9 @@ function DropZone({ target, design, h, inline }: { target: DropTarget; design: C
         e.stopPropagation()
         h.onDrop(target)
       }}
-      className={inline ? 'h-3' : dragging ? 'w-full py-1' : 'h-3 w-full'}
-      aria-hidden
+      className={inline ? 'h-3' : dragging ? 'w-full py-1' : 'group/zone relative h-3 w-full pointer-coarse:h-8'}
     >
+      {!inline && !h.drag && target.kind === 'root' && <Inserter onInsert={(blocks) => h.onInsert(target.index, blocks)} />}
       {dragging ? (
         <div className={`flex items-center justify-center rounded-lg border-2 border-dashed py-6 text-xs font-medium transition-colors ${active ? 'border-primary bg-primary/5 text-primary' : 'border-primary/30 text-muted-foreground'}`}>
           Drop content here
@@ -126,11 +130,11 @@ function DropZone({ target, design, h, inline }: { target: DropTarget; design: C
 }
 
 function Toolbar({ id, h, canUp, canDown, text, isParagraph }: { id: string; h: Handlers; canUp: boolean; canDown: boolean; text: boolean; isParagraph: boolean }) {
-  const btn = 'flex size-6 items-center justify-center rounded-md text-foreground/70 hover:bg-muted hover:text-foreground disabled:opacity-30 [&_svg]:size-3.5'
+  const btn = 'flex size-6 items-center justify-center rounded-md text-foreground/70 pointer-coarse:size-8 hover:bg-muted hover:text-foreground disabled:opacity-30 [&_svg]:size-3.5'
   // Clear of the block, not overlapping it: the text underneath has to stay clickable.
   return (
-    <div className="absolute right-1 -top-8 z-10 flex items-center gap-0.5 rounded-lg border bg-background p-0.5 shadow-sm">
-      <span className="flex size-6 cursor-grab items-center justify-center text-muted-foreground [&_svg]:size-3.5"><GripVertical /></span>
+    <div className="absolute right-1 -top-8 z-10 pointer-coarse:-top-10 flex items-center gap-0.5 rounded-lg border bg-background p-0.5 shadow-sm">
+      <span className="flex size-6 cursor-grab items-center pointer-coarse:hidden justify-center text-muted-foreground [&_svg]:size-3.5"><GripVertical /></span>
       {text && (
         <>
           <TextToolbar blockId={id} lists={isParagraph} onChange={(html) => h.onText(id, html)} />
@@ -267,6 +271,7 @@ function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; 
   const hiddenHere = block.layout?.hiddenOn === (h.stacked ? 'mobile' : 'desktop')
   return (
     <div
+      data-block={block.id}
       draggable={h.editingId !== block.id}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', block.id)
@@ -285,7 +290,7 @@ function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; 
         // Hidden rows stay visible to edit, faded, the way an editor has to show what it hides.
         opacity: hiddenHere ? 0.4 : undefined,
       }}
-      className={`group/block relative cursor-pointer rounded-sm px-1 py-0.5 outline-offset-2 ${selected ? 'outline-2 outline-primary' : 'hover:outline-1 hover:outline-primary/40'}`}
+      className={`group/block relative scroll-mt-12 cursor-pointer rounded-sm px-1 py-0.5 outline-offset-2 ${selected ? 'outline-2 outline-primary' : 'hover:outline-1 hover:outline-primary/40'}`}
     >
       {hiddenHere && (
         <span className="absolute top-1 left-1 z-10 rounded bg-background/90 px-1 text-[10px] text-muted-foreground">
@@ -322,25 +327,39 @@ function BlockShell({ block, design, h, canUp, canDown }: { block: DesignBlock; 
   )
 }
 
-export function Canvas({ design, width, h }: { design: CampaignDesign; width: number; h: Handlers }) {
+type CanvasProps = {
+  design: CampaignDesign
+  width: number
+  h: Handlers
+  /** The inbox view of the message: sender, subject and preview text. */
+  envelope?: ReactNode
+  /** What the send adds below the content, shown so the email is not judged without it. */
+  footer?: ReactNode
+  /** Rendered in place of the drop hint while the email is empty. */
+  empty?: ReactNode
+}
+
+export function Canvas({ design, width, h, envelope, footer, empty }: CanvasProps) {
   const gutter = Math.max(0, Math.round((600 - design.styles.email.contentWidth) / 2))
   return (
     <div className="flex-1 overflow-auto bg-muted/60 p-6" onClick={() => h.onSelect(null)} onDragEnd={h.onDragEnd}>
-      <div className="mx-auto shadow-sm transition-[width]" style={{ width, maxWidth: '100%', background: design.styles.email.contentBackground }}>
+      {envelope && <div className="mx-auto mb-3 transition-[width]" style={{ width, maxWidth: '100%' }}>{envelope}</div>}
+      <div className="mx-auto rounded-sm shadow-sm ring-1 ring-black/5 transition-[width]" style={{ width, maxWidth: '100%', background: design.styles.email.contentBackground }}>
         <div style={{ padding: `24px ${Math.min(gutter, 32)}px` }}>
           <DropZone target={{ kind: 'root', index: 0 }} design={design} h={h} />
-          {design.blocks.length === 0 && (
+          {design.blocks.length === 0 && (empty ?? (
             <p className="rounded-lg border border-dashed py-14 text-center text-sm text-muted-foreground">Drag a block from the left to start building your email.</p>
-          )}
+          ))}
           {design.blocks.map((block, i) => (
             <Fragment key={block.id}>
               <BlockShell block={block} design={design} h={h} canUp={i > 0} canDown={i < design.blocks.length - 1} />
               <DropZone target={{ kind: 'root', index: i + 1 }} design={design} h={h} />
             </Fragment>
           ))}
+          {footer}
         </div>
       </div>
-      <p className="mt-3 text-center text-xs text-muted-foreground">The email ships as a 600px table layout; this canvas is an approximation. Use Preview for the rendered email.</p>
+      <p className="mt-3 text-center text-xs text-muted-foreground">An editable approximation of the email. Preview shows exactly what is sent.</p>
     </div>
   )
 }

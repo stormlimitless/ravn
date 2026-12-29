@@ -7,7 +7,7 @@ export function contactVars(contact: AudienceContact): Record<string, unknown> {
 }
 
 export function previewContext(campaign: { name: string; subject: string }): Record<string, unknown> {
-  return { contact: contactVars(SAMPLE_CONTACT), unsubscribeUrl: '#', campaign: { name: campaign.name, subject: campaign.subject } }
+  return { contact: contactVars(SAMPLE_CONTACT), unsubscribeUrl: '#', webVersionUrl: '#', campaign: { name: campaign.name, subject: campaign.subject } }
 }
 
 export function previewRunContext(automation: { name: string }, eventName: string | null): Record<string, unknown> {

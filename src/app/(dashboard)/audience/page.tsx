@@ -7,14 +7,14 @@ import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
 import { EmptyState } from '@/components/empty-state'
 import { Sparkline } from '@/components/sparkline'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
 import { BUCKET_LABELS, BUCKETS, parseBucket, parseRange, RANGE_LABELS, RANGES, type Bucket, type Range } from './buckets'
 import { getAudienceStats } from './data'
 
-const STATUSES: ContactStatus[] = ['active', 'unsubscribed', 'bounced', 'complained']
+const STATUSES: ContactStatus[] = ['active', 'unsubscribed', 'bounced', 'complained', 'inactive']
 
 function audienceHref(range: Range, bucket: Bucket): string {
   return `/audience?range=${range}&bucket=${bucket}`
@@ -22,7 +22,7 @@ function audienceHref(range: Range, bucket: Bucket): string {
 
 function Stat({ label, value, sub }: { label: string; value: number | string; sub?: string }) {
   return (
-    <Card><CardHeader className="pb-2"><CardDescription>{label}</CardDescription><CardTitle className="text-3xl tabular-nums">{value}</CardTitle></CardHeader>{sub && <CardContent className="text-xs text-muted-foreground">{sub}</CardContent>}</Card>
+    <Card><CardHeader className="pb-2"><CardDescription>{label}</CardDescription><CardTitle className="text-2xl tabular-nums sm:text-3xl">{value}</CardTitle></CardHeader>{sub && <CardContent className="text-xs text-muted-foreground">{sub}</CardContent>}</Card>
   )
 }
 
@@ -74,7 +74,7 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
       <PageHeader
         title="Audience"
         description="Everyone you can reach, how they arrived, and how the list is growing."
-        actions={<div className="flex gap-2"><Link href="/contacts"><Button variant="outline">All contacts</Button></Link><Link href="/contacts/import"><Button>Import CSV</Button></Link></div>}
+        actions={<div className="flex gap-2"><Link href="/contacts" className={buttonVariants({ variant: 'outline' })}>All contacts</Link><Link href="/contacts/import" className={buttonVariants()}>Import CSV</Link></div>}
       />
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <FilterSelect prefix="Range" value={String(range)} options={rangeOptions} />
@@ -90,7 +90,7 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
 
         <div className="grid gap-4 lg:grid-cols-3">
           <Card className="lg:col-span-2">
-            <CardHeader className="pb-2"><CardDescription>New contacts per {bucket}, {RANGE_LABELS[range].toLowerCase()}</CardDescription><CardTitle className="text-3xl tabular-nums">{s.added}</CardTitle></CardHeader>
+            <CardHeader className="pb-2"><CardDescription>New contacts per {bucket}, {RANGE_LABELS[range].toLowerCase()}</CardDescription><CardTitle className="text-2xl tabular-nums sm:text-3xl">{s.added}</CardTitle></CardHeader>
             <CardContent>
               {s.added === 0 ? <EmptyState icon={Users} title={`No contacts added in the ${period}.`} /> : <Sparkline values={s.series.map((p) => p.added)} label={`New contacts per ${bucket}, ${RANGE_LABELS[range].toLowerCase()}`} />}
             </CardContent>
@@ -115,7 +115,7 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
           {sections.map((section) => <SectionCard key={section.href} {...section} />)}
         </div>
 
-        <div className="grid gap-8 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
           <div>
             <div className="mb-2 flex items-baseline justify-between">
               <h2 className="text-sm font-medium text-muted-foreground">Top tags</h2>
@@ -143,7 +143,7 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
               <Link href="/contacts" className="text-xs underline">All contacts</Link>
             </div>
             {s.recent.length === 0 ? (
-              <EmptyState icon={Users} title="No contacts yet." action={<Link href="/contacts/import"><Button>Import CSV</Button></Link>} />
+              <EmptyState icon={Users} title="No contacts yet." action={<Link href="/contacts/import" className={buttonVariants()}>Import CSV</Link>} />
             ) : (
               <Table>
                 <TableHeader><TableRow><TableHead>Email</TableHead><TableHead>Status</TableHead><TableHead>Source</TableHead><TableHead>Added</TableHead></TableRow></TableHeader>
