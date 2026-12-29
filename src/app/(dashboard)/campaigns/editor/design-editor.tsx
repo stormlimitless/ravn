@@ -136,6 +136,18 @@ export function DesignEditor({ target, name, subject, postalAddress, initialDesi
     return null
   }, [design.blocks, selectedId])
 
+  // ⌘S saves now instead of opening the browser's save-page dialog.
+  const { saveNow } = editor
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 's') return
+      e.preventDefault()
+      saveNow()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [saveNow])
+
   // ⌘Z / ⌘⇧Z over the document's own history. Fields keep the browser's text undo.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
