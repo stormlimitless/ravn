@@ -19,27 +19,36 @@ import { createMessage, SendError } from '@/lib/email/send'
 import { getQueue } from '@/lib/queue/queue'
 import { prisma } from '@/lib/db/prisma'
 
-export type FormState = { error?: string; ok?: boolean }
+export type FormState = { error?: string; ok?: boolean; sent?: number }
 
+
+const MAX_TEST_RECIPIENTS = 10
 
 export async function sendCampaignTestAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const { org } = await requireOrg()
-  const to = z.email().safeParse(String(formData.get('to') ?? '').trim())
-  if (!to.success) return { error: 'Enter a valid email address.' }
+  const raw = [...new Set(String(formData.get('to') ?? '').split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean))]
+  if (raw.length === 0) return { error: 'Enter at least one email address.' }
+  if (raw.length > MAX_TEST_RECIPIENTS) return { error: `Send a test to at most ${MAX_TEST_RECIPIENTS} addresses at a time.` }
+  const invalid = raw.find((a) => !z.email().safeParse(a).success)
+  if (invalid) return { error: `${invalid} is not a valid email address.` }
   const campaign = await getCampaign(org.id, String(formData.get('id')))
   if (!campaign) return { error: 'Campaign not found.' }
   try {
     const source = ensurePostalAddress(ensureUnsubscribeLink(await resolveCampaignContent(org.id, campaign)), org.postalAddress)
-    await createMessage(
-      org.id,
-      { to: [to.data], from: campaign.from, fromName: campaign.fromName ?? undefined, replyTo: campaign.replyTo ?? undefined, subject: source.subject, html: source.html, text: source.text ?? undefined, data: campaignContext(SAMPLE_CONTACT, campaign).data, tags: ['campaign-test', campaign.id] },
-      { queue: await getQueue() },
-    )
+    const queue = await getQueue()
+    // One message per address, so testers never see each other in the To line.
+    for (const to of raw) {
+      await createMessage(
+        org.id,
+        { to: [to], from: campaign.from, fromName: campaign.fromName ?? undefined, replyTo: campaign.replyTo ?? undefined, subject: source.subject, html: source.html, text: source.text ?? undefined, data: campaignContext(SAMPLE_CONTACT, campaign).data, tags: ['campaign-test', campaign.id] },
+        { queue },
+      )
+    }
   } catch (err) {
     if (err instanceof SendError || err instanceof CampaignError) return { error: err.message }
     throw err
   }
-  return { ok: true }
+  return { ok: true, sent: raw.length }
 }
 
 export async function audienceCountAction(listId: string, tagFilter: string, segmentId: string): Promise<number | null> {
