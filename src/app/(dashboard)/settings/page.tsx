@@ -18,9 +18,9 @@ import { CHECK_IN_GRACE_DAYS, SUNSET_CHOICES } from '@/lib/contacts/list-cleanup
 import { InviteForm } from './invite-form'
 import { clearAwsCredentialsAction, removeMemberAction, saveAwsCredentialsAction, setSignupEnabledAction, updateOrganizationAction, updateRoleAction } from './actions'
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; tab?: string }> }) {
   const { org, role, user } = await requireOrg()
-  const { error } = await searchParams
+  const { error, tab } = await searchParams
   const canManage = role !== 'member'
   const [members, invitations, credential, instanceSettings] = await Promise.all([
     listMembers(org.id),
@@ -34,7 +34,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader title="Settings" />
       {error && <Alert variant="destructive" className="mb-6"><AlertTitle>Error</AlertTitle><AlertDescription>{formErrorMessage(error)}</AlertDescription></Alert>}
-      <Tabs defaultValue="organization">
+      <Tabs defaultValue={tab === 'aws' || tab === 'team' || (tab === 'admin' && role === 'owner') ? tab : 'organization'}>
         <TabsList>
           <TabsTrigger value="organization">Organization</TabsTrigger>
           <TabsTrigger value="aws">AWS</TabsTrigger>

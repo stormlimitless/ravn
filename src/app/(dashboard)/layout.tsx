@@ -1,7 +1,7 @@
 import { CommandPalette, SearchButton } from '@/components/command-palette'
 import { MobileNav } from '@/components/mobile-nav'
 import { Nav } from '@/components/nav'
-import { Button } from '@/components/ui/button'
+import { AccountMenu } from '@/components/account-menu'
 import { requireOrg } from '@/lib/auth/current-user'
 import { logoutAction } from '../(auth)/actions'
 
@@ -23,10 +23,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
       {brand}
       <SearchButton />
       <Nav />
-      <form action={logoutAction} className="mt-auto border-t pt-4">
-        <div className="mb-2 truncate text-xs text-muted-foreground">{user.email}</div>
-        <Button variant="outline" size="sm" type="submit" className="w-full">Sign out</Button>
-      </form>
+      <div className="mt-auto border-t pt-3">
+        <AccountMenu name={user.name} email={user.email} signOut={logoutAction} />
+      </div>
     </>
   )
   return (
