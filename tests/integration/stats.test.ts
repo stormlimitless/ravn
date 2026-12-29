@@ -29,6 +29,10 @@ test('totals for a range next to the range before it, per UTC day', async () => 
   expect(week.perDay[6].day).toBe('2026-09-04')
   expect(week.perDay[5]).toEqual({ day: '2026-09-03', sent: 1, opened: 1, clicked: 1, bounced: 0, complained: 0 })
 
+  expect(week.active).toBe(1)
+  expect(week.growth.map((g) => g.total)).toEqual([0, 0, 0, 0, 1, 1, 1])
+  expect(week.growth[4]).toEqual({ day: '2026-09-02', total: 1, added: 1 })
+
   const month = await getDashboard(org.id, 30, now)
   expect(month.current).toMatchObject({ sent: 4, complained: 1 })
   expect(month.previous.sent).toBe(1)
@@ -36,5 +40,5 @@ test('totals for a range next to the range before it, per UTC day', async () => 
 
 test('setup flags', async () => {
   const { org } = await createTestOrg()
-  expect(await getSetupStatus(org.id)).toEqual({ awsConnected: false, identityVerified: false, eventsConfirmed: false })
+  expect(await getSetupStatus(org.id)).toEqual({ awsConnected: false, identityVerified: false, failedIdentity: null, eventsConfirmed: false })
 })
