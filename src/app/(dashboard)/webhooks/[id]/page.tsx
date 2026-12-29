@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
 import { EmptyState } from '@/components/empty-state'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cursorPage } from '@/lib/api/pagination'
@@ -140,7 +140,7 @@ export default async function WebhookEndpointPage({
       )}
       {nextHref && (
         <div className="mt-4">
-          <Link href={nextHref}><Button variant="outline">Next page</Button></Link>
+          <Link href={nextHref} className={buttonVariants({ variant: 'outline' })}>Next page</Link>
         </div>
       )}
     </>

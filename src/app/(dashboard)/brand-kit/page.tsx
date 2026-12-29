@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/page-header'
 import { EmptyState } from '@/components/empty-state'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -39,7 +39,7 @@ export default async function BrandKitPage({ searchParams }: { searchParams: Pro
             <CardDescription>The first logo is your primary one. Uploads live in the content studio; this page only chooses and orders them.</CardDescription>
             <CardAction className="flex flex-wrap gap-2 col-start-1 row-span-1 row-start-auto justify-self-start sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end">
               <LogoPicker candidates={candidates} />
-              <Link href="/content"><Button variant="ghost" size="sm">Upload in content studio</Button></Link>
+              <Link href="/content" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>Upload in content studio</Link>
             </CardAction>
           </CardHeader>
           <CardContent>

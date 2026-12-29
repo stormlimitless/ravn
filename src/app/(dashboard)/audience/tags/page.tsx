@@ -3,7 +3,7 @@ import { Tag } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { EmptyState } from '@/components/empty-state'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
@@ -22,11 +22,11 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
       <PageHeader
         title="Tags"
         description="Free-form labels stored on the contact itself. A tag exists while at least one contact carries it, so there is nothing to create here — tag a contact instead."
-        actions={<Link href="/contacts"><Button variant="outline">All contacts</Button></Link>}
+        actions={<Link href="/contacts" className={buttonVariants({ variant: 'outline' })}>All contacts</Link>}
       />
       {q.error && <Alert variant="destructive" className="mb-4"><AlertTitle>Error</AlertTitle><AlertDescription>{formErrorMessage(q.error)}</AlertDescription></Alert>}
       {tags.length === 0 ? (
-        <EmptyState icon={Tag} title="No tags yet. Open a contact and add one." action={<Link href="/contacts"><Button>Go to contacts</Button></Link>} />
+        <EmptyState icon={Tag} title="No tags yet. Open a contact and add one." action={<Link href="/contacts" className={buttonVariants()}>Go to contacts</Link>} />
       ) : (
         <>
           <Table>

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { ClipboardList, Filter, LayoutTemplate, List as ListIcon, Mail, MessageSquare, Workflow, type LucideIcon } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 type Creatable = { href: string; title: string; description: string; cta: string; icon: LucideIcon }
@@ -78,7 +78,7 @@ function Section({ title, items }: { title: string; items: Creatable[] }) {
               <CardDescription>{description}</CardDescription>
             </CardHeader>
             <CardContent className="mt-auto pt-2">
-              <Link href={href}><Button size="sm" variant="outline">{cta}</Button></Link>
+              <Link href={href} className={buttonVariants({ variant: 'outline', size: 'sm' })}>{cta}</Link>
             </CardContent>
           </Card>
         ))}

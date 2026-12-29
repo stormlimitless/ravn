@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, FileText, Searc
 import { PageHeader } from '@/components/page-header'
 import { EmptyState } from '@/components/empty-state'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { requireOrg } from '@/lib/auth/current-user'
 import { CATALOG, getCatalogTemplate, renderCatalogHtml } from '@/lib/email/catalog/catalog'
@@ -109,8 +109,8 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
         title="Templates"
         actions={
           <div className="flex items-center gap-2">
-            <Link href="/content"><Button variant="outline">Content Studio</Button></Link>
-            <Link href="/templates/new"><Button>Create Template</Button></Link>
+            <Link href="/content" className={buttonVariants({ variant: 'outline' })}>Content Studio</Link>
+            <Link href="/templates/new" className={buttonVariants()}>Create Template</Link>
           </div>
         }
       />
@@ -140,7 +140,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
           <EmptyState
             icon={FileText}
             title={query.q ? `No saved templates match “${query.q}”.` : 'No saved templates yet.'}
-            action={<Link href="/templates/new"><Button variant="outline">Create Template</Button></Link>}
+            action={<Link href="/templates/new" className={buttonVariants({ variant: 'outline' })}>Create Template</Link>}
           />
         ) : (
           <ul className="divide-y rounded-lg border">

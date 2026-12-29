@@ -4,7 +4,7 @@ import { Users } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
 import { EmptyState } from '@/components/empty-state'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
@@ -35,7 +35,7 @@ export default async function ListPage({ params, searchParams }: { params: Promi
   const error = formErrorMessage(q.error)
   return (
     <>
-      <PageHeader title={list.name} description={list.description ?? `Slug ${list.slug}`} actions={<Link href={`/contacts?list=${list.slug}`}><Button variant="outline">Filter contacts</Button></Link>} />
+      <PageHeader title={list.name} description={list.description ?? `Slug ${list.slug}`} actions={<Link href={`/contacts?list=${list.slug}`} className={buttonVariants({ variant: 'outline' })}>Filter contacts</Link>} />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <Stat label="Subscribed" value={subscribed} />
         <Stat label="Unsubscribed" value={unsubscribed} />
@@ -84,7 +84,7 @@ export default async function ListPage({ params, searchParams }: { params: Promi
           </TableBody>
         </Table>
       )}
-      {page.nextCursor && <div className="mt-4"><Link href={`/lists/${list.slug}?cursor=${page.nextCursor}`}><Button variant="outline">Next page</Button></Link></div>}
+      {page.nextCursor && <div className="mt-4"><Link href={`/lists/${list.slug}?cursor=${page.nextCursor}`} className={buttonVariants({ variant: 'outline' })}>Next page</Link></div>}
     </>
   )
 }

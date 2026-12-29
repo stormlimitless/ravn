@@ -3,7 +3,7 @@ import { Workflow } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
 import { EmptyState } from '@/components/empty-state'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
 import { EMPTY_RUN_COUNTS, getRunCounts, listAutomations } from '@/lib/automations/automations'
@@ -26,7 +26,7 @@ export default async function AutomationsPage({ searchParams }: { searchParams: 
   const describe = (a: (typeof page.items)[number]) => triggerSummary(triggerOf(a), names)
   return (
     <>
-      <PageHeader title="Automations" description="Timed sequences that start when an event is recorded or a contact joins a list." actions={<Link href="/automations/new"><Button>New automation</Button></Link>} />
+      <PageHeader title="Automations" description="Timed sequences that start when an event is recorded or a contact joins a list." actions={<Link href="/automations/new" className={buttonVariants()}>New automation</Link>} />
       {page.items.length === 0 ? (
         <div className="space-y-4">
           <EmptyState icon={Workflow} title="No automations yet" description="Automations send on their own: a welcome series when someone joins a list, a follow-up after a purchase, a nudge when a contact goes quiet. Start from a recipe and change anything before you turn it on." />
@@ -53,7 +53,7 @@ export default async function AutomationsPage({ searchParams }: { searchParams: 
           </TableBody>
         </Table>
       )}
-      {page.nextCursor && <div className="mt-4"><Link href={`/automations?cursor=${page.nextCursor}`}><Button variant="outline">Next page</Button></Link></div>}
+      {page.nextCursor && <div className="mt-4"><Link href={`/automations?cursor=${page.nextCursor}`} className={buttonVariants({ variant: 'outline' })}>Next page</Link></div>}
     </>
   )
 }

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Check, ChevronRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { sectionProgress, type GuideSection } from '@/lib/setup-guide'
 import { cn } from '@/lib/utils'
@@ -96,7 +96,7 @@ export function SetupGuide({ sections, active }: { sections: GuideSection[]; act
                 {expanded && (
                   <div className="mt-2 pl-8">
                     <p className="text-sm text-muted-foreground">{task.description}</p>
-                    <Link href={task.href} className="mt-3 inline-block"><Button size="sm">{task.cta}</Button></Link>
+                    <Link href={task.href} className={cn(buttonVariants({ size: 'sm' }), 'mt-3')}>{task.cta}</Link>
                   </div>
                 )}
               </div>

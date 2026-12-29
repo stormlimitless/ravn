@@ -5,7 +5,7 @@ import { EmptyState } from '@/components/empty-state'
 import { ListPagination } from '@/components/list-pagination'
 import { StateBadge } from '@/components/state-badge'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { SelectAllRows, SelectionProvider, SelectRow } from '@/components/selection'
 import { listContactPage } from '@/lib/contacts/contacts'
@@ -42,7 +42,7 @@ export async function ContactList({ orgId, query }: { orgId: string; query: Cont
       <EmptyState
         icon={Users}
         title={emptyTitle(query, Boolean(query.q || query.status || query.list || query.tag))}
-        action={<Link href="/contacts/import"><Button variant="outline">Import CSV</Button></Link>}
+        action={<Link href="/contacts/import" className={buttonVariants({ variant: 'outline' })}>Import CSV</Link>}
       />
     )
   }

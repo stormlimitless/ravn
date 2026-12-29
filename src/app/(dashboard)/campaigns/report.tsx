@@ -4,7 +4,7 @@ import type { Campaign } from '@prisma/client'
 import { StateBadge } from '@/components/state-badge'
 import { EmptyState } from '@/components/empty-state'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { prisma } from '@/lib/db/prisma'
@@ -189,7 +189,7 @@ export async function CampaignReport({ organizationId, campaign, cursor }: { org
             </TableBody>
           </Table>
         )}
-        {page.nextCursor && <div className="mt-4"><Link href={`/campaigns/${campaign.id}?cursor=${page.nextCursor}`}><Button variant="outline">Next page</Button></Link></div>}
+        {page.nextCursor && <div className="mt-4"><Link href={`/campaigns/${campaign.id}?cursor=${page.nextCursor}`} className={buttonVariants({ variant: 'outline' })}>Next page</Link></div>}
       </div>
     </div>
   )
