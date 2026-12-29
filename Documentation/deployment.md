@@ -46,3 +46,15 @@ containers mount the same `ravn-data` volume. Nothing in it needs backing up.
 
 Everything lives in Postgres, including the queue. Back up the database and the
 value of `RAVN_ENCRYPTION_KEY`.
+
+## Upgrading from v0.3.0 or earlier
+
+Later versions run the queue on pg-boss 12, which cannot migrate the pg-boss 10
+schema in place. On first start the app or worker renames the old `pgboss`
+schema to `pgboss_v10`, lets pg-boss install a new one, copies every job that
+had not finished (waiting, retrying or running) into it and drops the old
+schema, all in one transaction. Scheduled campaigns and pending retries carry
+over; finished jobs and their history do not.
+
+Stop every old worker before starting the new version: a pg-boss 10 worker
+still running would lose its schema mid-job. Take a database backup first.

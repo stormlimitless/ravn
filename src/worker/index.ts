@@ -50,7 +50,7 @@ async function main() {
   // re-post) the webhooks of whatever runs shared its batch. Metadata carries the retry count that tells
   // a webhook step it is on its last attempt.
   for (let i = 0; i < 5; i++) {
-    await boss.work<{ runId: string }>('automation.step', { batchSize: 1, includeMetadata: true }, async ([job]) => {
+    await boss.work<{ runId: string }, unknown, { batchSize: 1; includeMetadata: true }>('automation.step', { batchSize: 1, includeMetadata: true }, async ([job]) => {
       await handleAutomationStep(job.data, { queue }, job)
     })
   }
