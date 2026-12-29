@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react'
 import { Pencil, Plus, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -16,7 +17,10 @@ export function EditProfileDialog({ id, firstName, lastName, attributes }: { id:
   const [rows, setRows] = useState<Row[]>(initialRows)
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
     const result = await updateProfileAction(prev, formData)
-    if (result.ok) setOpen(false)
+    if (result.ok) {
+      setOpen(false)
+      toast.success('Profile saved')
+    }
     return result
   }, {})
 

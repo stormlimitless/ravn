@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react'
 import { FolderInput } from 'lucide-react'
+import { toast } from 'sonner'
 import { HiddenIds, useSelection } from '@/components/selection'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -11,7 +12,11 @@ export function BulkMoveToolbar({ folders }: { folders: Array<{ id: string; name
   const { ids, clear } = useSelection()
   const [state, action, pending] = useActionState<FormState, FormData>(async (prev, formData) => {
     const next = await moveCampaignsAction(prev, formData)
-    if (next.ok) clear()
+    if (next.ok) {
+      const n = formData.getAll('ids').length
+      toast.success(`Moved ${n === 1 ? '1 campaign' : `${n} campaigns`}`)
+      clear()
+    }
     return next
   }, {})
 
