@@ -24,3 +24,17 @@ test('the overview switches its date range', async ({ page }) => {
   await expect(page).toHaveURL(/range=7/)
   await expect(page.getByText('vs previous 7 days').first()).toBeVisible()
 })
+
+test('the sidebar collapses to icons and stays that way', async ({ page }) => {
+  const sidebar = page.locator('aside')
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
+  await sidebar.getByRole('button', { name: 'Audience' }).click()
+  await page.getByRole('menuitem', { name: 'All contacts' }).click()
+  await expect(page).toHaveURL(/\/contacts$/)
+  await page.reload()
+  await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
+  await page.keyboard.press('ControlOrMeta+b')
+  await expect(sidebar).toHaveAttribute('data-collapsed', 'false')
+  await expect(sidebar.getByRole('link', { name: 'Campaigns' })).toBeVisible()
+})

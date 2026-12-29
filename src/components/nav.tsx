@@ -3,7 +3,9 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
+import { Menu } from '@base-ui/react/menu'
 import { Home, Megaphone, Workflow, Users, Palette, BarChart3, Plug, Pencil, Settings, ChevronDown } from 'lucide-react'
+import { useSidebarCollapsed } from '@/components/sidebar'
 import { cn } from '@/lib/utils'
 
 type Link_ = { href: string; label: string }
@@ -87,9 +89,24 @@ function activeHref(pathname: string): string | undefined {
 function NavLink({ href, label, icon: Icon, indent }: { href: string; label: string; icon?: React.ComponentType<{ className?: string }>; indent?: boolean }) {
   const pathname = usePathname()
   const active = activeHref(pathname) === href
+  const collapsed = useSidebarCollapsed()
+  if (collapsed && Icon) {
+    return (
+      <Link
+        href={href}
+        aria-label={label}
+        title={label}
+        aria-current={active ? 'page' : undefined}
+        className={cn('flex size-9 items-center justify-center rounded-md hover:bg-muted', active ? 'bg-muted text-foreground' : 'text-muted-foreground')}
+      >
+        <Icon className="size-4" />
+      </Link>
+    )
+  }
   return (
     <Link
       href={href}
+      aria-current={active ? 'page' : undefined}
       className={cn(
         'flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-muted',
         indent && 'py-1.5 pl-9 text-[0.8rem]',
@@ -100,6 +117,38 @@ function NavLink({ href, label, icon: Icon, indent }: { href: string; label: str
       {Icon && <Icon className="size-4 shrink-0" />}
       {label}
     </Link>
+  )
+}
+
+const flyoutItem = 'flex w-full cursor-default items-center rounded-md px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-muted'
+
+/** On the icon rail a group opens its pages in a menu beside it instead of expanding in place. */
+function NavFlyout({ entry }: { entry: Extract<Entry, { type: 'group' }> }) {
+  const active = activeHref(usePathname())
+  const hasActiveChild = entry.links.some((l) => l.href === active)
+  const Icon = entry.icon
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        openOnHover
+        aria-label={entry.label}
+        className={cn('flex size-9 items-center justify-center rounded-md hover:bg-muted data-popup-open:bg-muted', hasActiveChild ? 'bg-muted text-foreground' : 'text-muted-foreground')}
+      >
+        <Icon className="size-4" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner side="right" align="start" sideOffset={8} className="z-50">
+          <Menu.Popup className="w-52 origin-(--transform-origin) rounded-lg bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 transition-[opacity,scale] outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
+            <div className="px-2 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">{entry.label}</div>
+            {entry.links.map((l) => (
+              <Menu.LinkItem key={l.href} className={cn(flyoutItem, l.href === active && 'font-medium')} render={<Link href={l.href} />}>
+                {l.label}
+              </Menu.LinkItem>
+            ))}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   )
 }
 
@@ -138,6 +187,23 @@ function NavGroup({ entry }: { entry: Extract<Entry, { type: 'group' }> }) {
 
 export function Nav() {
   const pathname = usePathname()
+  const collapsed = useSidebarCollapsed()
+  if (collapsed) {
+    return (
+      <nav className="flex flex-col items-center gap-4">
+        <Link href="/create" aria-label="Create" title="Create" className={cn('flex size-9 items-center justify-center rounded-full border hover:bg-muted', pathname === '/create' && 'bg-muted')}>
+          <Pencil className="size-4" />
+        </Link>
+        <div className="flex flex-col items-center gap-1">
+          <NavLink href={TOP.href} label={TOP.label} icon={TOP.icon} />
+          {ENTRIES.map((entry) => (entry.type === 'link' ? <NavLink key={entry.href} href={entry.href} label={entry.label} icon={entry.icon} /> : <NavFlyout key={entry.label} entry={entry} />))}
+        </div>
+        <div className="flex flex-col items-center border-t pt-4">
+          <NavLink href={BOTTOM.href} label={BOTTOM.label} icon={BOTTOM.icon} />
+        </div>
+      </nav>
+    )
+  }
   return (
     <nav className="flex flex-col gap-4">
       {/* Mailchimp's primary action sits above the nav itself, not inside it. */}
