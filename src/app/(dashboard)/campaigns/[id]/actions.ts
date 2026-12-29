@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
+import { parseCampaignDesign, renderDesign, type CampaignDesign } from '@/lib/campaigns/design'
 import type { Campaign } from '@prisma/client'
 import { requireOrg } from '@/lib/auth/current-user'
 import { prisma } from '@/lib/db/prisma'
@@ -20,6 +21,7 @@ import {
   type CampaignSetup,
   type TargetingFilter,
 } from '@/lib/campaigns/audience-targeting'
+import { AbTestInputSchema } from '@/lib/campaigns/ab-test'
 import { getListById, slugify } from '@/lib/contacts/lists'
 import { createTemplate, TemplateError } from '@/lib/email/templates'
 import { getQueue } from '@/lib/queue/queue'
@@ -93,6 +95,7 @@ const ToFields = z.object({
   exclude: z.union([z.literal(''), z.string().regex(/^(tag|segment):.+$/)]).default(''),
   personalizeTo: z.string().optional(),
   toMergeTag: z.enum(MERGE_TAGS).default(MERGE_TAGS[0]),
+  engagedFirst: z.string().optional(),
 })
 
 export async function saveToSectionAction(formData: FormData): Promise<void> {
@@ -117,7 +120,7 @@ export async function saveToSectionAction(formData: FormData): Promise<void> {
     personalizeTo: v.personalizeTo === 'on' || v.personalizeTo === 'true',
     toMergeTag: v.toMergeTag,
   }
-  await saveSetup(org.id, campaign, setup, { listId: v.listId, tagFilter: include.tag, segmentId: include.segmentId })
+  await saveSetup(org.id, campaign, setup, { listId: v.listId, tagFilter: include.tag, segmentId: include.segmentId, engagedFirst: v.engagedFirst === 'on' })
   back(v.id, {})
 }
 
@@ -151,6 +154,34 @@ export async function saveSubjectSectionAction(formData: FormData): Promise<void
   const v = parsed.data
   const campaign = await loadDraft(org.id, v.id)
   await saveSetup(org.id, campaign, { ...readSetup(campaign.html), previewText: v.previewText ?? '' }, { subject: v.subject.trim() })
+  back(v.id, {})
+}
+
+const TestFields = z.object({
+  id: z.string().min(1),
+  enabled: z.string().optional(),
+  subjectB: z.string().max(998).default(''),
+  subjectC: z.string().max(998).default(''),
+  testPercent: z.coerce.number(),
+  testMetric: z.string(),
+  testHours: z.coerce.number(),
+})
+
+export async function saveTestSectionAction(formData: FormData): Promise<void> {
+  const { org } = await requireOrg()
+  const parsed = TestFields.safeParse(Object.fromEntries(formData))
+  if (!parsed.success) back(String(formData.get('id') ?? ''), { section: 'test', error: parsed.error.issues[0].message })
+  const v = parsed.data
+  await loadDraft(org.id, v.id)
+  const testSubjects = [v.subjectB, v.subjectC].map((s) => s.trim()).filter(Boolean)
+  if (!v.enabled || testSubjects.length === 0) {
+    if (v.enabled) back(v.id, { section: 'test', error: 'Enter at least one other subject line to test.' })
+    await writeDraft(org.id, v.id, { testSubjects: [], testPercent: null })
+    back(v.id, {})
+  }
+  const test = AbTestInputSchema.safeParse({ testSubjects, testPercent: v.testPercent, testMetric: v.testMetric, testHours: v.testHours })
+  if (!test.success) back(v.id, { section: 'test', error: 'Choose a test size, winning metric and duration from the lists.' })
+  await writeDraft(org.id, v.id, test.data)
   back(v.id, {})
 }
 
@@ -233,7 +264,17 @@ const TemplateFields = z.object({
   // The design editor posts its live state so a template can be cut without saving the draft first.
   html: z.string().max(2_000_000).optional(),
   text: z.string().max(2_000_000).optional(),
+  design: z.string().max(2_000_000).optional(),
 })
+
+function designField(raw: string | undefined): CampaignDesign | null {
+  if (!raw) return null
+  try {
+    return parseCampaignDesign(JSON.parse(raw))
+  } catch {
+    return null
+  }
+}
 
 export async function saveAsTemplateAction(formData: FormData): Promise<void> {
   const { org } = await requireOrg()
@@ -242,14 +283,20 @@ export async function saveAsTemplateAction(formData: FormData): Promise<void> {
   const v = parsed.data
   const campaign = await loadDraft(org.id, v.id)
   const stored = await ownHtml(org.id, campaign)
-  const content = v.html ? { html: v.html, text: v.text?.trim() || null } : stored
+  // With the builder's document the template keeps its blocks, and its html is rendered here from them.
+  const design = designField(v.design)
+  const content = design
+    ? { html: renderDesign(design, { baseUrl: process.env.PUBLIC_URL ?? '' }), text: v.text?.trim() || null }
+    : v.html
+      ? { html: v.html, text: v.text?.trim() || null }
+      : stored
   const base = slugify(v.name)
   if (!base) backToDesign(v.id, { error: 'That template name has no letters or digits.' })
 
   // The setup marker is campaign-scoped bookkeeping, so it is stripped: a template carries content.
   const html = stripSetup(content.html)
   if (!hasContent(html)) backToDesign(v.id, { error: 'Design something before saving it as a template.' })
-  const input = { name: v.name, subject: campaign.subject || v.name, html, text: content.text }
+  const input = { name: v.name, subject: campaign.subject || v.name, html, text: content.text, design }
   // redirect() signals by throwing, so the outcome is decided first and acted on outside the catch.
   let error: string | undefined = 'A template with that name already exists.'
   for (let attempt = 0; attempt < 10; attempt++) {

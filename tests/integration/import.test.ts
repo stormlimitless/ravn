@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { resetDatabase, testPrisma } from '../helpers/db'
 import { createCampaignFixture } from '../helpers/campaign'
 import { MemoryQueue } from '@/lib/queue/memory'
-import { cleanupAbandonedImports, createImport, importFilePath, previewCsv, runImport, startImport } from '@/lib/contacts/csv-import'
+import { cleanupAbandonedImports, createImport, importFilePath, previewCsv, readImportErrors, runImport, startImport } from '@/lib/contacts/csv-import'
 import { handleContactsImport } from '@/worker/handlers/contacts-import'
 
 let dir: string
@@ -42,18 +42,45 @@ test('upload, preview, start and run an import with a mixed file', async () => {
 
   await handleContactsImport({ importId: row.id })
   const done = await testPrisma.contactImport.findUniqueOrThrow({ where: { id: row.id } })
-  expect(done).toMatchObject({ state: 'done', total: 5, imported: 3, skipped: 2 })
-  expect(done.errors).toEqual([{ row: 3, reason: expect.stringMatching(/^email: /) }, { row: 5, reason: 'missing email' }])
+  expect(done).toMatchObject({ state: 'done', total: 5, imported: 2, skipped: 3 })
+  expect(done.errors).toEqual({
+    counts: { invalid: 2, duplicate: 1 },
+    rows: [{ row: 3, reason: expect.stringMatching(/^email: /) }, { row: 5, reason: 'missing email' }, { row: 6, reason: 'duplicate of row 2' }],
+  })
   expect(done.finishedAt).not.toBeNull()
   expect(existsSync(importFilePath(row.id))).toBe(false)
 
   const contacts = await testPrisma.contact.findMany({ where: { organizationId: f.orgId }, orderBy: { email: 'asc' }, include: { memberships: true } })
   expect(contacts.map((c) => c.email)).toEqual(['a@x.io', 'b@x.io'])
-  expect(contacts[0]).toMatchObject({ firstName: 'Ola2', attributes: { plan: 'team' }, tags: ['vip', 'beta'], source: 'import' })
+  expect(contacts[0]).toMatchObject({ firstName: 'Ola', attributes: { plan: 'pro' }, tags: ['vip', 'beta'], source: 'import' })
   expect(contacts[0].memberships).toHaveLength(1)
   expect(contacts[1]).toMatchObject({ firstName: 'Kari', attributes: {} })
   await runImport(row.id)
-  expect((await testPrisma.contactImport.findUniqueOrThrow({ where: { id: row.id } })).imported).toBe(3)
+  expect((await testPrisma.contactImport.findUniqueOrThrow({ where: { id: row.id } })).imported).toBe(2)
+})
+
+test('skips role, disposable, misspelled and suppressed addresses and counts each reason', async () => {
+  await testPrisma.suppression.create({ data: { organizationId: f.orgId, email: 'gone@x.io', reason: 'hardBounce' } })
+  const other = await createCampaignFixture({ slug: 'other' })
+  await testPrisma.suppression.create({ data: { organizationId: other.orgId, email: 'ok@x.io', reason: 'complaint' } })
+  const file = ['email', 'ok@x.io', 'noreply@x.io', 'Abuse+list@x.io', 'kari@mailinator.com', 'per@gmial.com', 'GONE@x.io', 'ok@x.io'].join('\n')
+  const row = await createImport(f.orgId, f.userId, { name: 'dirty.csv', bytes: Buffer.from(file) })
+  await startImport(f.orgId, row.id, { mapping: { email: 'email', attributes: {} }, listId: null }, { queue: new MemoryQueue() })
+  await runImport(row.id)
+  const done = await testPrisma.contactImport.findUniqueOrThrow({ where: { id: row.id } })
+  expect(done).toMatchObject({ state: 'done', total: 7, imported: 1, skipped: 6 })
+  expect(done.errors).toEqual({
+    counts: { role: 2, disposable: 1, typo: 1, suppressed: 1, duplicate: 1 },
+    rows: [
+      { row: 3, reason: 'role address' },
+      { row: 4, reason: 'role address' },
+      { row: 5, reason: 'disposable domain' },
+      { row: 6, reason: 'misspelled domain (did you mean gmail.com?)' },
+      { row: 7, reason: 'on the suppression list' },
+      { row: 8, reason: 'duplicate of row 2' },
+    ],
+  })
+  expect((await testPrisma.contact.findMany({ where: { organizationId: f.orgId } })).map((c) => c.email)).toEqual(['ok@x.io'])
 })
 
 test('a missing file marks the import failed', async () => {
@@ -63,7 +90,7 @@ test('a missing file marks the import failed', async () => {
   await runImport(row.id)
   const failed = await testPrisma.contactImport.findUniqueOrThrow({ where: { id: row.id } })
   expect(failed.state).toBe('failed')
-  expect((failed.errors as Array<{ row: number }>)[0].row).toBe(0)
+  expect(readImportErrors(failed.errors).rows[0].row).toBe(0)
 })
 
 test('an invalid stored mapping marks the import failed and removes the file', async () => {
@@ -72,7 +99,7 @@ test('an invalid stored mapping marks the import failed and removes the file', a
   await runImport(row.id)
   const failed = await testPrisma.contactImport.findUniqueOrThrow({ where: { id: row.id } })
   expect(failed.state).toBe('failed')
-  expect((failed.errors as Array<{ row: number }>)[0].row).toBe(0)
+  expect(readImportErrors(failed.errors).rows[0].row).toBe(0)
   expect(existsSync(importFilePath(row.id))).toBe(false)
 })
 
@@ -87,7 +114,7 @@ test('abandoned uploads are failed and their files removed', async () => {
   expect(await cleanupAbandonedImports(f.orgId)).toBe(1)
   const failed = await testPrisma.contactImport.findUniqueOrThrow({ where: { id: old.id } })
   expect(failed.state).toBe('failed')
-  expect(failed.errors).toEqual([{ row: 0, reason: 'abandoned before start' }])
+  expect(failed.errors).toEqual({ counts: {}, rows: [{ row: 0, reason: 'abandoned before start' }] })
   expect(failed.finishedAt).not.toBeNull()
   expect(existsSync(importFilePath(old.id))).toBe(false)
   expect((await testPrisma.contactImport.findUniqueOrThrow({ where: { id: recent.id } })).state).toBe('uploaded')

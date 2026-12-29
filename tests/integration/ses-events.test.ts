@@ -93,3 +93,13 @@ test('falls back to sesMessageId when tag is missing', async () => {
   await handleSesEvent({ rawId: raw.id })
   expect((await testPrisma.message.findUniqueOrThrow({ where: { id: m.id } })).state).toBe('delivered')
 })
+
+test('a click within seconds of delivery is recorded as automated', async () => {
+  const m = await sentMessage('reader@example.com')
+  await ingest('delivery', m.id)
+  const raw = await testPrisma.sesEventRaw.create({ data: { organizationId: orgId, body: fixture('click', m.id).replace('2026-09-04T11:05:00.000Z', '2026-09-04T10:00:05.000Z') } })
+  await handleSesEvent({ rawId: raw.id })
+  await ingest('click', m.id)
+  const clicks = await testPrisma.messageEvent.findMany({ where: { messageId: m.id, type: 'click' }, orderBy: { occurredAt: 'asc' } })
+  expect(clicks.map((c) => c.automated)).toEqual([true, false])
+})

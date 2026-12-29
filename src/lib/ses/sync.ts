@@ -19,7 +19,15 @@ export async function requeueStuckMessages(organizationId: string, queue: Queue)
     where: {
       organizationId,
       OR: [
-        { state: 'queued', updatedAt: { lt: new Date(now - STUCK_QUEUED_MS) }, OR: [{ scheduledFor: null }, { scheduledFor: { lt: new Date(now - STUCK_QUEUED_MS) } }] },
+        {
+          state: 'queued',
+          updatedAt: { lt: new Date(now - STUCK_QUEUED_MS) },
+          AND: [
+            { OR: [{ scheduledFor: null }, { scheduledFor: { lt: new Date(now - STUCK_QUEUED_MS) } }] },
+            // A paused campaign holds its messages in `queued` on purpose; resuming enqueues them.
+            { OR: [{ campaignId: null }, { campaign: { state: { not: 'paused' } } }] },
+          ],
+        },
         { state: 'sending', updatedAt: { lt: new Date(now - STUCK_SENDING_MS) } },
       ],
     },

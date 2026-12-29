@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
 import { JsonDetails } from '@/components/json-details'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -11,11 +10,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EmptyState } from '@/components/empty-state'
+import { format, formatDistanceToNow } from 'date-fns'
 import { Workflow, Activity, Mail, List as ListIcon } from 'lucide-react'
+import { percent } from '@/lib/campaigns/stats'
+import { contactTimeline } from '@/lib/contacts/timeline'
+import { EditProfileDialog } from './edit-profile-dialog'
+import { Timeline } from './timeline'
 import { prisma } from '@/lib/db/prisma'
 import { requireOrg } from '@/lib/auth/current-user'
 import { getContact } from '@/lib/contacts/contacts'
 import { listLists } from '@/lib/contacts/lists'
+import { addressIssue, describeAddressIssue } from '@/lib/contacts/address-quality'
 import { listContactEvents } from '@/lib/events/events'
 import { listRuns } from '@/lib/automations/runs'
 import { stepCountOf } from '@/lib/api/views'
@@ -28,21 +33,49 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
   const { org } = await requireOrg()
   const contact = await getContact(org.id, id)
   if (!contact) notFound()
-  const [lists, messages, events, runs] = await Promise.all([
+  const [lists, messages, events, runs, timeline] = await Promise.all([
     listLists(org.id),
     prisma.message.findMany({ where: { organizationId: org.id, contactId: id }, orderBy: { createdAt: 'desc' }, take: 50, select: { id: true, subject: true, state: true, createdAt: true, campaignId: true, automationRunId: true } }),
     listContactEvents(org.id, id, 50),
     listRuns(org.id, { contactId: id, limit: 20 }),
+    contactTimeline(org.id, id),
   ])
+  const { engagement } = timeline
   const memberOf = new Set(contact.memberships.map((m) => m.listId))
   const available = lists.filter((l) => !memberOf.has(l.id))
   const attributes = Object.entries(contact.attributes as Record<string, unknown>)
   const name = [contact.firstName, contact.lastName].filter(Boolean).join(' ')
   const active = contact.status === 'active'
+  const issue = addressIssue(contact.email)
 
   return (
     <>
-      <PageHeader title={contact.email} description={name || 'No name'} actions={<StateBadge value={contact.status} />} />
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center">
+        <span aria-hidden className="flex size-14 shrink-0 items-center justify-center rounded-full bg-brand/10 text-lg font-semibold text-brand ring-1 ring-brand/20">
+          {(contact.firstName?.[0] ?? '') + (contact.lastName?.[0] ?? '') || contact.email[0].toUpperCase()}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="truncate font-heading text-2xl font-semibold">{name || contact.email}</h1>
+            <StateBadge value={contact.status} />
+          </div>
+          <p className="truncate text-sm text-muted-foreground">{name ? contact.email : 'No name'} · Added {format(contact.createdAt, 'MMM d, yyyy')}</p>
+        </div>
+        <EditProfileDialog id={contact.id} firstName={contact.firstName ?? ''} lastName={contact.lastName ?? ''} attributes={contact.attributes as Record<string, unknown>} />
+      </div>
+      <dl className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {[
+          ['Emails received', engagement.received.toLocaleString()],
+          ['Opened', engagement.received ? `${percent(engagement.opened, engagement.received)}` : '—'],
+          ['Clicked', engagement.received ? `${percent(engagement.clicked, engagement.received)}` : '—'],
+          ['Last opened', engagement.lastOpenedAt ? formatDistanceToNow(engagement.lastOpenedAt, { addSuffix: true }) : 'Never'],
+        ].map(([label, value]) => (
+          <div key={label} className="rounded-lg border bg-card px-4 py-3">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="mt-0.5 font-heading text-xl font-semibold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
       {q.error && <Alert variant="destructive" className="mb-4"><AlertTitle>Error</AlertTitle><AlertDescription>{formErrorMessage(q.error)}</AlertDescription></Alert>}
       {!active && (
         <Alert className="mb-4">
@@ -50,18 +83,29 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
           <AlertDescription>This contact is {contact.status}. Unsubscribed, bounced and complained contacts never receive campaigns, so they cannot be added to a list.</AlertDescription>
         </Alert>
       )}
-      <div className="grid xl:grid-cols-[1fr_360px] gap-6">
+      {issue && (
+        <Alert className="mb-4">
+          <AlertTitle>Check this address</AlertTitle>
+          <AlertDescription>This looks like a {describeAddressIssue(issue)}. Mail to it is likely to bounce, go unread or draw complaints. CSV imports skip addresses like this.</AlertDescription>
+        </Alert>
+      )}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           <Card>
             <CardContent className="pt-4">
-              <Tabs defaultValue="lists">
-                <TabsList>
+              <Tabs defaultValue="activity">
+                <TabsList className="max-w-full justify-start overflow-x-auto">
+                  <TabsTrigger value="activity">Activity</TabsTrigger>
                   <TabsTrigger value="lists">Lists ({contact.memberships.length})</TabsTrigger>
                   <TabsTrigger value="attributes">Attributes ({attributes.length})</TabsTrigger>
                   <TabsTrigger value="messages">Messages ({messages.length})</TabsTrigger>
                   <TabsTrigger value="automations">Automations ({runs.items.length})</TabsTrigger>
                   <TabsTrigger value="events">Events ({events.length})</TabsTrigger>
                 </TabsList>
+
+                <TabsContent value="activity" className="pt-5">
+                  <Timeline items={timeline.items} />
+                </TabsContent>
 
                 <TabsContent value="lists" className="space-y-4 pt-4">
                   {contact.memberships.length === 0 ? <EmptyState icon={ListIcon} title="Not on any list." /> : (
@@ -104,8 +148,8 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
                 </TabsContent>
 
                 <TabsContent value="attributes" className="pt-4">
-                  {attributes.length === 0 ? <EmptyState title="No attributes." /> : (
-                    <dl className="text-sm grid grid-cols-[160px_1fr] gap-y-1">
+                  {attributes.length === 0 ? <EmptyState title="No attributes." description="Add them with Edit profile, the API or a CSV import." /> : (
+                    <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm break-words sm:grid-cols-[160px_minmax(0,1fr)]">
                       {attributes.map(([k, v]) => (
                         <div key={k} className="contents">
                           <dt className="text-muted-foreground font-mono text-xs">{k}</dt>
@@ -179,8 +223,8 @@ export default async function ContactPage({ params, searchParams }: { params: Pr
             <CardHeader><CardTitle className="text-base">Details</CardTitle></CardHeader>
             <CardContent className="text-sm grid grid-cols-[90px_1fr] gap-y-1">
               <span className="text-muted-foreground">Source</span><span>{contact.source}</span>
-              <span className="text-muted-foreground">Added</span><span>{contact.createdAt.toLocaleString()}</span>
-              <span className="text-muted-foreground">Updated</span><span>{contact.updatedAt.toLocaleString()}</span>
+              <span className="text-muted-foreground">Added</span><span>{format(contact.createdAt, 'MMM d, yyyy, h:mm a')}</span>
+              <span className="text-muted-foreground">Updated</span><span>{format(contact.updatedAt, 'MMM d, yyyy, h:mm a')}</span>
             </CardContent>
           </Card>
           <Card>

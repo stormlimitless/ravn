@@ -16,7 +16,7 @@ export default async function ApiKeysPage() {
     <>
       <PageHeader title="API keys" description="Use a key as a bearer token against /api/v1." actions={canManage ? <CreateKeyDialog /> : undefined} />
       {keys.length === 0 ? (
-        <EmptyState icon={KeyRound} title="No API keys yet." />
+        <EmptyState icon={KeyRound} title="No API keys yet" description="Create a key to send email, record events and manage contacts from your application, or to connect an AI agent over MCP at /api/mcp." />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Prefix</TableHead><TableHead>Scopes</TableHead><TableHead>Last used</TableHead><TableHead>Created</TableHead><TableHead /></TableRow></TableHeader>

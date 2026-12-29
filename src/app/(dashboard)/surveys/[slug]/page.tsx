@@ -37,7 +37,7 @@ export default async function SurveyDetailPage({ params }: { params: Promise<{ s
           </div>
         }
       />
-      <div className="grid xl:grid-cols-[1fr_380px] gap-6">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-6">
           <SurveyEditor
             mode="edit"

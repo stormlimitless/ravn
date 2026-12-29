@@ -4,9 +4,10 @@ import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, FileText, Searc
 import { PageHeader } from '@/components/page-header'
 import { EmptyState } from '@/components/empty-state'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { requireOrg } from '@/lib/auth/current-user'
+import { CATALOG, getCatalogTemplate, renderCatalogHtml } from '@/lib/email/catalog/catalog'
 import { listSavedTemplates, SAVED_PER_PAGE, SAVED_SORTS, SAVED_SORT_LABELS, type SavedPage } from '@/lib/email/catalog/saved'
 import { formErrorMessage } from '@/lib/form-errors'
 import { FilterSelect, type FilterOption } from '@/components/filter-select'
@@ -34,6 +35,36 @@ function PageLink({ href, label, icon: Icon, disabled }: { href: string; label: 
     <Link href={href} aria-label={label} className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
       <Icon className="size-4" />
     </Link>
+  )
+}
+
+// A new account has nothing saved; the catalog is the useful next step, so the page shows a taste of it.
+const STARTERS = ['monthly-newsletter', 'welcome-first-steps', 'flash-sale', 'event-invitation']
+
+function StarterStrip() {
+  const shown = STARTERS.map(getCatalogTemplate).filter((t) => t !== null)
+  return (
+    <section className="mt-10 space-y-3">
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <h2 className="font-medium">Start from a starter template</h2>
+          <p className="text-sm text-muted-foreground">Designed, tested in the big inboxes, and yours to change. Open one to preview it with your brand kit.</p>
+        </div>
+        <Link href="/templates/new" className="shrink-0 text-sm font-medium text-primary hover:underline">Browse all {CATALOG.length}</Link>
+      </div>
+      <ul className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {shown.map((t) => (
+          <li key={t.id}>
+            <Link href={`/templates/new?preview=${t.id}`} className="group block rounded-lg border bg-background p-2 transition-shadow hover:shadow-md">
+              <div className="overflow-hidden rounded border">
+                <TemplateThumbnail html={previewHtml({ subject: t.subject, html: renderCatalogHtml(t.id, null) ?? t.html, text: t.text }, t.sampleData)} width={240} height={160} scale={0.4} />
+              </div>
+              <p className="mt-2 truncate text-sm font-medium group-hover:text-primary">{t.name}</p>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -78,8 +109,8 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
         title="Templates"
         actions={
           <div className="flex items-center gap-2">
-            <Link href="/content"><Button variant="outline">Content Studio</Button></Link>
-            <Link href="/templates/new"><Button>Create Template</Button></Link>
+            <Link href="/content" className={buttonVariants({ variant: 'outline' })}>Content Studio</Link>
+            <Link href="/templates/new" className={buttonVariants()}>Create Template</Link>
           </div>
         }
       />
@@ -109,7 +140,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
           <EmptyState
             icon={FileText}
             title={query.q ? `No saved templates match “${query.q}”.` : 'No saved templates yet.'}
-            action={<Link href="/templates/new"><Button variant="outline">Create Template</Button></Link>}
+            action={<Link href="/templates/new" className={buttonVariants({ variant: 'outline' })}>Create Template</Link>}
           />
         ) : (
           <ul className="divide-y rounded-lg border">
@@ -133,6 +164,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
       </TemplateSelection>
 
       <Footer query={query} page={page} />
+      {page.total < 4 && !query.q && <StarterStrip />}
     </>
   )
 }

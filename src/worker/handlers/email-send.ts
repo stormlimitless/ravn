@@ -8,8 +8,10 @@ export type SendDeps = {
 }
 
 export async function handleEmailSend({ messageId }: { messageId: string }, deps: SendDeps): Promise<void> {
-  const message = await prisma.message.findUnique({ where: { id: messageId } })
+  const message = await prisma.message.findUnique({ where: { id: messageId }, include: { campaign: { select: { state: true } } } })
   if (!message || message.state !== 'queued') return
+  // Left queued: resuming the campaign enqueues it again.
+  if (message.campaign?.state === 'paused') return
 
   let sender: SesSender
   let configurationSetName: string | null

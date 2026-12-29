@@ -34,7 +34,7 @@ const ListCondition = z.object({ kind: z.literal('list'), op: z.enum(['subscribe
 const StatusCondition = z.object({
   kind: z.literal('status'),
   value: z
-    .array(z.enum(['active', 'unsubscribed', 'bounced', 'complained']))
+    .array(z.enum(['active', 'unsubscribed', 'bounced', 'complained', 'inactive']))
     .min(1)
     .transform((v) => [...new Set(v)]),
 })
@@ -62,7 +62,7 @@ export type Condition = z.infer<typeof ConditionSchema>
 export type Filter = { all: Node[] } | { any: Node[] }
 export type Node = Filter | Condition
 
-const NodeSchema: z.ZodType<Node> = z.lazy(() =>
+export const NodeSchema: z.ZodType<Node> = z.lazy(() =>
   z.union([
     z.object({ all: z.array(NodeSchema) }).strict(),
     z.object({ any: z.array(NodeSchema) }).strict(),

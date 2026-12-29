@@ -4,7 +4,7 @@ import { SLUG_PATTERN, type TemplateWithVersion } from '@/lib/email/templates'
 import type { ListWithCounts } from '@/lib/contacts/lists'
 import { rateOf, type CampaignStats } from '@/lib/campaigns/stats'
 import type { RunCounts } from '@/lib/automations/automations'
-import { parseSteps, triggerOf } from '@/lib/automations/schemas'
+import { parseSteps, triggerOf, type Step } from '@/lib/automations/schemas'
 
 export const MESSAGE_SUMMARY = {
   id: true, to: true, cc: true, bcc: true, from: true, fromName: true, replyTo: true, subject: true, state: true,
@@ -46,7 +46,7 @@ export function contactView(c: Contact & { memberships?: Array<ListMembership & 
 }
 
 export function listView(l: ListWithCounts) {
-  return { id: l.id, name: l.name, slug: l.slug, description: l.description, subscribed: l.subscribed, unsubscribed: l.unsubscribed, createdAt: l.createdAt, updatedAt: l.updatedAt }
+  return { id: l.id, name: l.name, slug: l.slug, description: l.description, doubleOptIn: l.doubleOptIn, subscribed: l.subscribed, unsubscribed: l.unsubscribed, pending: l.pending, createdAt: l.createdAt, updatedAt: l.updatedAt }
 }
 
 export function campaignView(c: Campaign, stats: CampaignStats) {
@@ -60,7 +60,9 @@ export function campaignView(c: Campaign, stats: CampaignStats) {
   }
   return {
     id: c.id, name: c.name, subject: c.subject, from: c.from, fromName: c.fromName, replyTo: c.replyTo, listId: c.listId, segmentId: c.segmentId, tagFilter: c.tagFilter, templateId: c.templateId,
-    state: c.state, recipientCount: c.recipientCount, skippedCount: c.skippedCount,
+    state: c.state, pausedReason: c.pausedReason, recipientCount: c.recipientCount, skippedCount: c.skippedCount,
+    abTest: c.testPercent === null ? null : { subjects: [c.subject, ...c.testSubjects], percent: c.testPercent, metric: c.testMetric, hours: c.testHours, endsAt: c.testEndsAt, winner: c.testWinner },
+    engagedFirst: c.engagedFirst, restReleasedAt: c.restReleasedAt,
     scheduledAt: c.scheduledAt, startedAt: c.startedAt, completedAt: c.completedAt, createdAt: c.createdAt, updatedAt: c.updatedAt,
     stats: { ...stats, rates },
   }
@@ -68,6 +70,12 @@ export function campaignView(c: Campaign, stats: CampaignStats) {
 
 export function eventView(e: Event & { contact?: { email: string } }) {
   return { id: e.id, contactId: e.contactId, ...(e.contact ? { email: e.contact.email } : {}), name: e.name, properties: e.properties, occurredAt: e.occurredAt, createdAt: e.createdAt }
+}
+
+// A webhook step's signing secret is a credential like an endpoint's, so the API says only whether one is set.
+function stepView(step: Step) {
+  if (step.type !== 'webhook') return step
+  return { type: step.type, url: step.url, signed: !!step.secret }
 }
 
 export function automationView(a: Automation, counts: RunCounts, opts: { steps?: boolean } = {}) {
@@ -79,7 +87,7 @@ export function automationView(a: Automation, counts: RunCounts, opts: { steps?:
     trigger: triggerOf(a),
     reentry: a.reentry,
     stepCount: steps.length,
-    ...(opts.steps ? { steps } : {}),
+    ...(opts.steps ? { steps: steps.map(stepView) } : {}),
     activatedAt: a.activatedAt,
     createdAt: a.createdAt,
     updatedAt: a.updatedAt,

@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { Archive, ArchiveRestore, ChevronDown, Trash2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { archiveCampaignAction, deleteCampaignAction, unarchiveCampaignAction } from './actions'
 
@@ -30,7 +31,7 @@ export function CampaignActions({ row }: { row: RowActions }) {
   return (
     <div className="relative inline-flex justify-end">
       <div className="flex items-stretch">
-        <Link href={row.href}><Button size="sm" variant="outline" className={`border-primary text-primary hover:bg-primary/5 hover:text-primary ${hasMenu ? 'rounded-l-full rounded-r-none' : 'rounded-full'}`}>{row.label}</Button></Link>
+        <Link href={row.href} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), `border-primary text-primary hover:bg-primary/5 hover:text-primary ${hasMenu ? 'rounded-l-full rounded-r-none' : 'rounded-full'}`)}>{row.label}</Link>
         {hasMenu && (
           <Button size="sm" variant="outline" aria-label={`More actions for ${row.name}`} aria-expanded={menu} onClick={() => setMenu((v) => !v)} className="-ml-px rounded-l-none rounded-r-full border-primary px-1.5 text-primary hover:bg-primary/5 hover:text-primary">
             <ChevronDown />

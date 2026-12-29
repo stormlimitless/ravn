@@ -2,7 +2,7 @@
 
 import { useActionState, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDown, ArrowUp, Clock, GitBranch, LogOut, Mail, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, GitBranch, Trash2 } from 'lucide-react'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,17 +10,16 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { CodeEditor, mergeTagPaths } from '@/components/code-editor'
 import { LivePreview } from '@/components/live-preview'
 import { previewRunContext } from '@/lib/campaigns/sample'
-import type { SendStep, Step } from '@/lib/automations/schemas'
+import type { AddToListStep, RemoveFromListStep, SendStep, Step, WebhookStep } from '@/lib/automations/schemas'
 import { remapDelete, remapInsert, remapMove } from '@/lib/automations/remap'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { blankCondition, FilterBuilder } from '../segments/filter-builder'
-import { AutomationCanvas, stepNodeId } from './automation-canvas'
+import { AutomationCanvas, STEP_ICONS, STEP_LABELS, stepNodeId } from './automation-canvas'
 import { saveAutomationAction, type FormState } from './actions'
 import type { Trigger } from '@/lib/automations/schemas'
-
-const STEP_ICONS: Record<Step['type'], typeof Clock> = { wait: Clock, send: Mail, branch: GitBranch, exit: LogOut }
 
 export type EditorTriggerType = 'event' | 'list_subscribed' | 'segment_entered' | 'segment_exited'
 export type EditorValues = { id: string; name: string; triggerType: EditorTriggerType; triggerEvent: string; triggerListId: string; triggerSegmentId: string; reentry: 'once' | 'always'; steps: Step[] }
@@ -37,7 +36,6 @@ type Props = {
 }
 type Unit = 'minutes' | 'hours' | 'days'
 const UNIT_SECONDS: Record<Unit, number> = { minutes: 60, hours: 3600, days: 86_400 }
-const STEP_LABELS: Record<Step['type'], string> = { wait: 'Wait', send: 'Send email', branch: 'Branch', exit: 'Exit' }
 
 function splitSeconds(seconds: number): { amount: number; unit: Unit } {
   if (seconds % 86_400 === 0) return { amount: seconds / 86_400, unit: 'days' }
@@ -82,6 +80,8 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
   // so steps.length here lands on the end of the automation: carry straight on down either arm.
   const addBranch = () => appendStep({ type: 'branch', filter: { all: [blankCondition('tag', lists[0]?.id ?? 'placeholder')] }, then: form.steps.length, otherwise: form.steps.length })
   const addExit = () => appendStep({ type: 'exit' })
+  const addListStep = (type: 'add_to_list' | 'remove_from_list') => appendStep({ type, listId: lists[0]?.id ?? '' })
+  const addWebhook = () => appendStep({ type: 'webhook', url: '', secret: null })
 
   const previewStep = form.steps[previewIndex]?.type === 'send' ? (form.steps[previewIndex] as SendStep) : undefined
   const previewTemplate = templates.find((t) => t.id === previewStep?.templateId)
@@ -99,7 +99,7 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
         <input type="hidden" name="id" value={form.id} />
         <input type="hidden" name="steps" value={JSON.stringify(form.steps)} />
         <div className="space-y-1"><Label htmlFor="name">Name</Label><Input id="name" name="name" placeholder="Welcome series" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required /></div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor="triggerType">Trigger</Label>
             <Select name="triggerType" value={form.triggerType} onValueChange={(v) => setForm({ ...form, triggerType: v as EditorTriggerType })}>
@@ -156,11 +156,14 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
         </div>
         <p className="text-xs text-muted-foreground">Verified senders: {identities.length > 0 ? identities.join(', ') : 'none yet'}</p>
 
-        <AutomationCanvas trigger={trigger} steps={form.steps} lists={lists} segments={segments} />
+        {/* On a phone the step list below already reads as the flow; the diagram's nodes would be too small to use. */}
+        <div className="hidden md:block">
+          <AutomationCanvas trigger={trigger} steps={form.steps} lists={lists} segments={segments} />
+        </div>
 
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium">Steps</legend>
-          {form.steps.length === 0 && <EmptyState icon={GitBranch} title="No steps yet. Add at least one send step before activating." />}
+          {form.steps.length === 0 && <EmptyState icon={GitBranch} title="No steps yet. Add at least one send, list or webhook step before activating." />}
           {stepError && <Alert variant="destructive"><AlertDescription>{stepError}</AlertDescription></Alert>}
           {form.steps.map((step, i) => {
             const n = i + 1
@@ -198,6 +201,10 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
                       <SendStepFields n={n} step={step} templates={templates} onChange={(s) => setStep(i, s)} onPreview={() => setPreviewIndex(i)} />
                     ) : step.type === 'exit' ? (
                       <p className="text-sm text-muted-foreground">End the run here.</p>
+                    ) : step.type === 'add_to_list' || step.type === 'remove_from_list' ? (
+                      <ListStepFields n={n} step={step} lists={lists} onChange={(s) => setStep(i, s)} />
+                    ) : step.type === 'webhook' ? (
+                      <WebhookStepFields n={n} step={step} onChange={(s) => setStep(i, s)} />
                     ) : (
                       <div className="space-y-3">
                         <FilterBuilder value={step.filter} onChange={(filter) => setStep(i, { ...step, filter })} lists={lists} />
@@ -226,21 +233,25 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
               </div>
             )
           })}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" onClick={addSend}>Add send step</Button>
             <Button type="button" variant="outline" size="sm" onClick={addWait}>Add wait step</Button>
             <Button type="button" variant="outline" size="sm" onClick={addBranch}>Add branch step</Button>
             <Button type="button" variant="outline" size="sm" onClick={addExit}>Add exit step</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => addListStep('add_to_list')}>Add to list</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => addListStep('remove_from_list')}>Remove from list</Button>
+            <Button type="button" variant="outline" size="sm" onClick={addWebhook}>Add webhook step</Button>
           </div>
           <p className="text-xs text-muted-foreground">Variables: contact.email, contact.firstName, contact.lastName, contact attributes, event.name, event.properties.*, automation.name, unsubscribeUrl (list triggers only).</p>
         </fieldset>
 
-        {state.error && <p className="text-sm text-destructive">{state.error}</p>}
-        {state.ok && <p className="text-sm text-emerald-700">Saved.</p>}
-        <div className="flex gap-2">
+        {/* Pinned so a long series can be saved from wherever you are in it. */}
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t bg-background/95 py-3 backdrop-blur">
           <Button type="submit" name="intent" value="save" variant="outline" disabled={pending}>Save draft</Button>
           <Button type="submit" name="intent" value="activate" disabled={pending}>Activate</Button>
-          <Link href="/automations" className="text-sm self-center underline">Back</Link>
+          <Link href="/automations" className="text-sm underline">Back</Link>
+          {state.error && <p className="w-full text-sm text-destructive">{state.error}</p>}
+          {state.ok && <p className="text-sm text-emerald-700">Saved.</p>}
         </div>
       </form>
 
@@ -265,12 +276,14 @@ export function AutomationEditor({ mode, initial, lists, segments, templates, id
   )
 }
 
+const RUN_TAGS = [...mergeTagPaths(previewRunContext({ name: '' }, 'event')), 'event.properties.']
+
 function SendStepFields({ n, step, templates, onChange, onPreview }: { n: number; step: SendStep; templates: EditorTemplate[]; onChange: (s: SendStep) => void; onPreview: () => void }) {
   const mode = step.templateId ? 'template' : 'html'
   return (
     <div className="space-y-2" onFocus={onPreview}>
       <div className="space-y-1"><Label htmlFor={`subject-${n}`}>Subject</Label><Input id={`subject-${n}`} aria-label={`Step ${n} subject`} value={step.subject} onChange={(e) => onChange({ ...step, subject: e.target.value })} /></div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div className="space-y-1"><Label htmlFor={`from-${n}`}>From address</Label><Input id={`from-${n}`} type="email" aria-label={`Step ${n} from`} value={step.from} onChange={(e) => onChange({ ...step, from: e.target.value })} /></div>
         <div className="space-y-1"><Label htmlFor={`fromName-${n}`}>From name</Label><Input id={`fromName-${n}`} aria-label={`Step ${n} from name`} value={step.fromName ?? ''} onChange={(e) => onChange({ ...step, fromName: e.target.value || null })} /></div>
       </div>
@@ -295,10 +308,36 @@ function SendStepFields({ n, step, templates, onChange, onPreview }: { n: number
         </Select>
       ) : (
         <>
-          <div className="space-y-1"><Label htmlFor={`html-${n}`}>HTML</Label><Textarea id={`html-${n}`} aria-label={`Step ${n} HTML`} rows={10} className="font-mono text-xs" value={step.html ?? ''} onChange={(e) => onChange({ ...step, html: e.target.value })} /></div>
+          <div className="space-y-1"><Label htmlFor={`html-${n}`}>HTML</Label><CodeEditor id={`html-${n}`} label={`Step ${n} HTML`} height="260px" tags={RUN_TAGS} value={step.html ?? ''} onChange={(html) => onChange({ ...step, html })} /></div>
           <div className="space-y-1"><Label htmlFor={`text-${n}`}>Plain text (optional)</Label><Textarea id={`text-${n}`} aria-label={`Step ${n} text`} rows={3} className="font-mono text-xs" value={step.text ?? ''} onChange={(e) => onChange({ ...step, text: e.target.value || null })} /></div>
         </>
       )}
+    </div>
+  )
+}
+
+function ListStepFields({ n, step, lists, onChange }: { n: number; step: AddToListStep | RemoveFromListStep; lists: Array<{ id: string; name: string }>; onChange: (s: AddToListStep | RemoveFromListStep) => void }) {
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={`list-${n}`}>{step.type === 'add_to_list' ? 'Subscribe the contact to' : 'Unsubscribe the contact from'}</Label>
+      <Select value={step.listId} onValueChange={(v) => onChange({ ...step, listId: v ?? '' })}>
+        <SelectTrigger id={`list-${n}`} aria-label={`Step ${n} list`} className="w-full"><SelectValue placeholder="Choose a list" /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="">Choose a list</SelectItem>
+          {lists.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      {step.type === 'add_to_list' && <p className="text-xs text-muted-foreground">A contact who unsubscribed from this list, or from everything, is not subscribed again.</p>}
+    </div>
+  )
+}
+
+function WebhookStepFields({ n, step, onChange }: { n: number; step: WebhookStep; onChange: (s: WebhookStep) => void }) {
+  return (
+    <div className="space-y-2">
+      <div className="space-y-1"><Label htmlFor={`webhook-url-${n}`}>URL</Label><Input id={`webhook-url-${n}`} type="url" aria-label={`Step ${n} webhook URL`} placeholder="https://example.com/hooks/ravn" value={step.url} onChange={(e) => onChange({ ...step, url: e.target.value })} /></div>
+      <div className="space-y-1"><Label htmlFor={`webhook-secret-${n}`}>Signing secret (optional)</Label><Input id={`webhook-secret-${n}`} aria-label={`Step ${n} webhook secret`} autoComplete="off" value={step.secret ?? ''} onChange={(e) => onChange({ ...step, secret: e.target.value || null })} /></div>
+      <p className="text-xs text-muted-foreground">POSTs the contact and the triggering event as JSON. A failed request is retried a few times; if it still fails, the run fails.</p>
     </div>
   )
 }

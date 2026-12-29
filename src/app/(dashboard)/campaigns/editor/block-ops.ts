@@ -49,6 +49,12 @@ export function insertBlock(blocks: DesignBlock[], block: DesignBlock, target: D
   )
 }
 
+/** A section is several rows at once, and rows only live at the top level. */
+export function insertBlocks(blocks: DesignBlock[], inserted: DesignBlock[], index: number): DesignBlock[] {
+  const at = Math.max(0, Math.min(index, blocks.length))
+  return [...blocks.slice(0, at), ...inserted, ...blocks.slice(at)]
+}
+
 export function removeBlock(blocks: DesignBlock[], id: string): DesignBlock[] {
   return blocks
     .filter((b) => b.id !== id)

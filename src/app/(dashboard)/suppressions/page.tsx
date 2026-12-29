@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Ban } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { EmptyState } from '@/components/empty-state'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -24,7 +24,7 @@ export default async function SuppressionsPage({ searchParams }: { searchParams:
         <form action={addSuppressionAction} className="flex gap-2"><Input name="email" type="email" placeholder="Add address" required className="w-64" /><Button type="submit">Suppress</Button></form>
       </div>
       {page.items.length === 0 ? (
-        <EmptyState icon={Ban} title="No suppressed addresses." />
+        <EmptyState icon={Ban} title="No suppressed addresses" description="Hard bounces and spam complaints land here automatically, and ravn never sends to them again. You can also add an address by hand." />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Email</TableHead><TableHead>Reason</TableHead><TableHead>Source</TableHead><TableHead>Added</TableHead><TableHead /></TableRow></TableHeader>
@@ -41,7 +41,7 @@ export default async function SuppressionsPage({ searchParams }: { searchParams:
           </TableBody>
         </Table>
       )}
-      {page.nextCursor && <div className="mt-4"><Link href={`/suppressions?${new URLSearchParams({ ...(q.search ? { search: q.search } : {}), cursor: page.nextCursor })}`}><Button variant="outline">Next page</Button></Link></div>}
+      {page.nextCursor && <div className="mt-4"><Link href={`/suppressions?${new URLSearchParams({ ...(q.search ? { search: q.search } : {}), cursor: page.nextCursor })}`} className={buttonVariants({ variant: 'outline' })}>Next page</Link></div>}
     </>
   )
 }

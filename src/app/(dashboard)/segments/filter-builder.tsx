@@ -136,7 +136,7 @@ function ConditionRow({ value, onChange, lists }: RowProps) {
 
       {value.kind === 'status' && (
         <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Status">
-          {(['active', 'unsubscribed', 'bounced', 'complained'] as const).map((s) => {
+          {(['active', 'unsubscribed', 'bounced', 'complained', 'inactive'] as const).map((s) => {
             const checked = value.value.includes(s)
             return (
               <div key={s} className="flex items-center gap-1.5">

@@ -66,6 +66,33 @@ message or event instead of creating a second one, so a caller that retries
 a timed-out request cannot double-send. The key is scoped to your
 organization and has no expiry.
 
+## OpenAPI
+
+`GET /api/v1/openapi.json` returns an OpenAPI 3.1 document for every
+endpoint below, with request and response schemas. It needs no API key. Each
+operation names the scope it needs in `x-scope`. The request schemas are
+generated from the same definitions the endpoints validate with.
+
+## MCP
+
+`POST /api/mcp` is a Model Context Protocol server (Streamable HTTP,
+stateless) that exposes every endpoint below as a tool named after its
+`operationId` in the OpenAPI document: `send_email`, `list_contacts`,
+`render_template` and so on. It authenticates with the same bearer API key.
+A tool call runs the endpoint's own handler, so it needs the same scope,
+counts against the same rate limit, and fails with the same error, returned
+as an MCP tool error whose text is the REST error body. The sending tools
+say in their description that sending cannot be undone, so an agent asks
+before it sends.
+
+To connect Claude Code:
+
+    claude mcp add --transport http ravn https://ravn.example.com/api/mcp \
+      --header "Authorization: Bearer ravn_live_..."
+
+A key with only the `read` scope is a safe way to let an agent look around
+without being able to send or change anything.
+
 ## Endpoints
 
 Each row ends with the scope the key needs.
@@ -144,7 +171,10 @@ existed.
     DELETE /lists/{slug}/contacts/{contactId}  unsubscribe                   write
 
 `POST /lists/{slug}/contacts` returns 409 `previously_unsubscribed` if the
-email had unsubscribed from that list before.
+email had unsubscribed from that list before. A list carries `doubleOptIn`
+and, next to `subscribed` and `unsubscribed`, a `pending` count of form
+signups waiting for confirmation. The API subscribes directly whatever
+`doubleOptIn` says, and turns a pending signup into a subscription.
 
 ### Segments
 
@@ -159,7 +189,7 @@ email had unsubscribed from that list before.
 
 The slug is derived from the name unless you pass one. An invalid filter is a
 400 `validation_error`, a duplicate slug a 409 `slug_taken`, deleting a
-segment a draft, scheduled or sending campaign still uses a 409
+segment a draft, scheduled, sending or paused campaign still uses a 409
 `segment_in_use`, and deleting one an automation is triggered on a 409
 `segment_is_trigger`. `segments.md` describes the filter grammar.
 
@@ -183,7 +213,13 @@ triggered on the segment, not through this API.
 
 Campaigns are read-only through the API; creating and scheduling a campaign
 is a dashboard action. A campaign carries `segmentId`, which is the segment
-narrowing its audience, or null.
+narrowing its audience, or null. `pausedReason` says why a `paused` campaign
+stopped. `abTest` is null unless the campaign tests subject lines, in which
+case it holds the `subjects` (index 0 is the campaign subject), the test
+`percent`, the winning `metric`, `hours`, `endsAt` once sending started, and
+`winner`, the index of the subject that won, once decided. `engagedFirst`
+says the campaign went to recently engaged contacts only, until
+`restReleasedAt` sent it to the rest.
 
 ### Events
 
@@ -206,7 +242,9 @@ idempotent replay.
     GET    /automations/{id}/runs    runs, filter by state; cursor page      read
 
 Automations are read-only through the API; creating and activating one is a
-dashboard action.
+dashboard action. Steps are returned in the shapes `automations.md`
+describes, except that a webhook step's signing secret is replaced by
+`signed: true` or `false`.
 
 ### Webhooks
 

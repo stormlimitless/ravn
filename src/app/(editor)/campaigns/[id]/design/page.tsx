@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { DesignEditor } from '@/app/(dashboard)/campaigns/editor/design-editor'
 import { editorResources } from '@/app/(dashboard)/campaigns/editor/editor-resources'
 import { requireOrg } from '@/lib/auth/current-user'
-import { stripSetup } from '@/lib/campaigns/audience-targeting'
+import { readSetup, stripSetup } from '@/lib/campaigns/audience-targeting'
 import { resolveCampaignContent } from '@/lib/campaigns/campaigns'
 import { designFromHtml, parseCampaignDesign } from '@/lib/campaigns/design'
 import { designFromEmailHtml } from '@/lib/campaigns/html-to-design'
@@ -29,9 +29,10 @@ export default async function CampaignDesignPage({
   // Every write path refuses a campaign that has left draft, so there is no point opening on one.
   if (campaign.state !== 'draft') redirect(`/campaigns/${id}`)
 
-  const [resources, templates] = await Promise.all([
+  const [resources, templates, organization] = await Promise.all([
     editorResources(org.id),
     prisma.template.findMany({ where: { organizationId: org.id }, orderBy: { name: 'asc' }, select: { id: true, name: true } }),
+    prisma.organization.findUniqueOrThrow({ where: { id: org.id }, select: { postalAddress: true } }),
   ])
 
   // A draft from before the visual editor has no `design`: its blocks (or its raw html) are brought
@@ -47,9 +48,10 @@ export default async function CampaignDesignPage({
 
   return (
     <DesignEditor
-      campaignId={campaign.id}
+      target={{ kind: 'campaign', id: campaign.id, from: campaign.from, fromName: campaign.fromName, previewText: readSetup(campaign.html).previewText }}
       name={campaign.name}
       subject={campaign.subject}
+      postalAddress={organization.postalAddress}
       initialDesign={design}
       initialText={campaign.text ?? ''}
       resources={resources}

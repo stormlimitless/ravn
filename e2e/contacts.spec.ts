@@ -93,3 +93,27 @@ test('filters are shareable, and a search that matches nothing says so', async (
   await expect(page).toHaveURL('/contacts')
   await expect(page.getByRole('heading', { name: 'Contacts' })).toBeVisible()
 })
+
+test('edit a profile and see the activity timeline', async ({ page }) => {
+  const email = `e2e-profile-${Date.now()}@example.com`
+  await page.goto('/contacts')
+  await page.getByRole('button', { name: 'Add contacts' }).click()
+  await page.getByLabel('Email address').fill(email)
+  await page.getByRole('button', { name: 'Add contact' }).click()
+  await expect(page.getByRole('heading', { name: email })).toBeVisible()
+  await expect(page.getByText('Added by an admin')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Edit profile' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('First name').fill('Ingrid')
+  await dialog.getByLabel('Last name').fill('Berg')
+  await dialog.getByRole('button', { name: 'Add attribute' }).click()
+  await dialog.getByLabel('Attribute 1 name').fill('plan')
+  await dialog.getByLabel('Attribute 1 value').fill('pro')
+  await dialog.getByRole('button', { name: 'Save profile' }).click()
+  await expect(dialog).toBeHidden()
+
+  await expect(page.getByRole('heading', { name: 'Ingrid Berg' })).toBeVisible()
+  await page.getByRole('tab', { name: /Attributes/ }).click()
+  await expect(page.getByText('pro', { exact: true })).toBeVisible()
+})

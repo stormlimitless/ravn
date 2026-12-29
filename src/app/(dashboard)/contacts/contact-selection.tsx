@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react'
 import { Tag, Trash2, UserMinus } from 'lucide-react'
+import { toast } from 'sonner'
 import { HiddenIds, useSelection } from '@/components/selection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,15 +12,20 @@ import { deleteContactsAction, tagContactsAction, unsubscribeContactsAction, typ
 export function BulkContactToolbar() {
   const { ids, clear } = useSelection()
   const [confirming, setConfirming] = useState(false)
-  const clearing = (run: (prev: FormState, formData: FormData) => Promise<FormState>, after?: () => void) =>
+  const clearing = (run: (prev: FormState, formData: FormData) => Promise<FormState>, done: (count: number, formData: FormData) => string, after?: () => void) =>
     async (prev: FormState, formData: FormData) => {
       const next = await run(prev, formData)
-      if (next.ok) { clear(); after?.() }
+      if (next.ok) {
+        toast.success(done(formData.getAll('ids').length, formData))
+        clear()
+        after?.()
+      }
       return next
     }
-  const [tag, tagAction, tagging] = useActionState<FormState, FormData>(clearing(tagContactsAction), {})
-  const [unsub, unsubAction, unsubscribing] = useActionState<FormState, FormData>(clearing(unsubscribeContactsAction), {})
-  const [remove, removeAction, removing] = useActionState<FormState, FormData>(clearing(deleteContactsAction, () => setConfirming(false)), {})
+  const contacts = (n: number) => (n === 1 ? '1 contact' : `${n} contacts`)
+  const [tag, tagAction, tagging] = useActionState<FormState, FormData>(clearing(tagContactsAction, (n, f) => `Tagged ${contacts(n)} with “${String(f.get('tag')).trim()}”`), {})
+  const [unsub, unsubAction, unsubscribing] = useActionState<FormState, FormData>(clearing(unsubscribeContactsAction, (n) => `Unsubscribed ${contacts(n)}`), {})
+  const [remove, removeAction, removing] = useActionState<FormState, FormData>(clearing(deleteContactsAction, (n) => `Deleted ${contacts(n)}`, () => setConfirming(false)), {})
 
   if (ids.size === 0) return null
 

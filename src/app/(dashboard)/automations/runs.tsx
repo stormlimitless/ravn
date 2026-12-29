@@ -3,7 +3,7 @@ import { Workflow } from 'lucide-react'
 import type { Automation, RunState } from '@prisma/client'
 import { StateBadge } from '@/components/state-badge'
 import { EmptyState } from '@/components/empty-state'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -14,7 +14,7 @@ import { stepCountOf, visitedSteps } from '@/lib/api/views'
 const STATES: RunState[] = ['running', 'completed', 'stopped', 'failed']
 
 function Stat({ label, value }: { label: string; value: number }) {
-  return <Card><CardHeader className="pb-2"><CardDescription>{label}</CardDescription><CardTitle className="text-3xl tabular-nums">{value}</CardTitle></CardHeader></Card>
+  return <Card><CardHeader className="pb-2"><CardDescription>{label}</CardDescription><CardTitle className="text-2xl tabular-nums sm:text-3xl">{value}</CardTitle></CardHeader></Card>
 }
 
 function PathTrail({ steps }: { steps: number[] }) {
@@ -84,7 +84,7 @@ export async function AutomationRuns({ organizationId, automation, state, cursor
           </TableBody>
         </Table>
       )}
-      {nextHref && <div><Link href={nextHref}><Button variant="outline">Next page</Button></Link></div>}
+      {nextHref && <div><Link href={nextHref} className={buttonVariants({ variant: 'outline' })}>Next page</Link></div>}
     </div>
   )
 }

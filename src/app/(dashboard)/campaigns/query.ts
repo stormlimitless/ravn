@@ -7,12 +7,13 @@ import { CAMPAIGN_SORTS, type CampaignSort } from '@/lib/campaigns/campaigns'
 export const TABS = ['list', 'calendar'] as const
 export type Tab = (typeof TABS)[number]
 
-export const STATES: CampaignState[] = ['draft', 'scheduled', 'sending', 'sent', 'cancelled']
+export const STATES: CampaignState[] = ['draft', 'scheduled', 'sending', 'paused', 'sent', 'cancelled']
 
 export const STATE_LABELS: Record<CampaignState, string> = {
   draft: 'Draft',
   scheduled: 'Scheduled',
   sending: 'Sending',
+  paused: 'Paused',
   sent: 'Sent',
   cancelled: 'Cancelled',
 }

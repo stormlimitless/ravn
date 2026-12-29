@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/db/prisma'
 
-/** The three checks `getOverviewStats` already runs; passed in rather than queried twice. */
+/** The three checks `getSetupStatus` returns; passed in rather than queried twice. */
 export type SetupFlags = { awsConnected: boolean; identityVerified: boolean; eventsConfirmed: boolean }
 
 type GuideTask = {

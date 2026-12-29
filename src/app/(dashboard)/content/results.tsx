@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, FileText, Hexagon, ImageIcon, LayoutGrid, List, type LucideIcon } from 'lucide-react'
 import type { Asset } from '@prisma/client'
 import { EmptyState } from '@/components/empty-state'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { getAsset, listAssetFolders, listAssets, PER_PAGE, SORTS, type AssetPage, type FolderWithCount } from '@/lib/content/assets'
 import { prisma } from '@/lib/db/prisma'
@@ -74,7 +74,7 @@ function AssetRows({ items, uploaders, selectable }: { items: Asset[]; uploaders
 
 function AssetCards({ items, selectable }: { items: Asset[]; selectable: boolean }) {
   return (
-    <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+    <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
       {items.map((a) => (
         <li key={a.id} className="group">
           <div className="relative overflow-hidden rounded-lg border bg-muted/40">
@@ -237,7 +237,7 @@ export async function LogoResults({ orgId, query }: { orgId: string; query: Cont
         action={
           <>
             <p className="max-w-sm text-xs text-muted-foreground">Add a logo to the brand kit and it shows up here, ready to drop into a campaign.</p>
-            <Link href="/brand-kit"><Button variant="outline">Open brand kit</Button></Link>
+            <Link href="/brand-kit" className={buttonVariants({ variant: 'outline' })}>Open brand kit</Link>
           </>
         }
       />

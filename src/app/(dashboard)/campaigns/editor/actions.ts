@@ -116,10 +116,8 @@ async function designFor(organizationId: string, source: string, key: string): P
       const template = getCatalogTemplate(key)
       return template ? readable(template.html) : null
     }
-    case 'template': {
-      const template = await prisma.template.findFirst({ where: { id: key, organizationId }, select: { currentVersion: { select: { html: true } } } })
-      return template?.currentVersion ? readable(template.currentVersion.html) : null
-    }
+    case 'template':
+      return templateDesign(organizationId, key)
     case 'campaign': {
       const previous = await prisma.campaign.findFirst({ where: { id: key, organizationId }, select: { design: true, html: true } })
       if (!previous) return null
@@ -130,13 +128,19 @@ async function designFor(organizationId: string, source: string, key: string): P
   }
 }
 
-/** Replaces the whole design with a template's markup, kept as one editable Code block. */
-export async function templateHtmlAction(templateId: string): Promise<{ html: string } | { error: string }> {
-  const { org } = await requireOrg()
+/** A template built in the builder opens as the blocks it was made of; one written as html is read back. */
+async function templateDesign(organizationId: string, templateId: string): Promise<CampaignDesign | null> {
   const template = await prisma.template.findFirst({
-    where: { id: templateId, organizationId: org.id },
-    select: { currentVersion: { select: { html: true } } },
+    where: { id: templateId, organizationId },
+    select: { currentVersion: { select: { html: true, design: true } } },
   })
-  if (!template?.currentVersion) return { error: 'That template has no saved content.' }
-  return { html: template.currentVersion.html }
+  const v = template?.currentVersion
+  return v ? (parseCampaignDesign(v.design) ?? readable(v.html)) : null
+}
+
+/** Replaces the whole design with a template's. */
+export async function templateDesignAction(templateId: string): Promise<{ design: CampaignDesign } | { error: string }> {
+  const { org } = await requireOrg()
+  const design = await templateDesign(org.id, templateId)
+  return design ? { design } : { error: 'That template has no saved content.' }
 }

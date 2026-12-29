@@ -3,7 +3,7 @@ import { MessageSquareText } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
 import { EmptyState } from '@/components/empty-state'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
 import { listSurveys, responseCount } from '@/lib/surveys/surveys'
@@ -15,9 +15,9 @@ export default async function SurveysPage() {
 
   return (
     <>
-      <PageHeader title="Surveys" description="Ask contacts a few questions with a hosted questionnaire." actions={<Link href="/surveys/new"><Button>New survey</Button></Link>} />
+      <PageHeader title="Surveys" description="Ask contacts a few questions with a hosted questionnaire." actions={<Link href="/surveys/new" className={buttonVariants()}>New survey</Link>} />
       {page.items.length === 0 ? (
-        <EmptyState icon={MessageSquareText} title="No surveys yet." />
+        <EmptyState icon={MessageSquareText} title="No surveys yet" description="Ask your contacts a few questions on a hosted page and see every answer next to who gave it." action={<Link href="/surveys/new" className={buttonVariants()}>Create a survey</Link>} />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Status</TableHead><TableHead>Responses</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>

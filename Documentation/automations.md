@@ -51,19 +51,24 @@ tracking the maximum of 20 segments, activation is refused rather than
 producing an automation that can never start a run.
 
 Entry follows the same status rule as a list subscription: a contact who is
-unsubscribed, bounced or complained starts no run. Leaving is different — only
+unsubscribed, bounced, complained or `inactive` (retired by list cleanup, see
+`campaigns.md`) starts no run. Leaving is different — only
 bounced and complained contacts are excluded, because an unsubscribed contact
 dropping out of a segment is exactly what a lapsed-contact automation exists
-to hear about.
+to hear about. Event triggers follow the leaving rule too: an `inactive`
+contact the application records an event for still starts runs and gets
+their sends, since the event says they are using the product.
 
 Deleting a segment that any automation is triggered on is refused, whatever
 that automation's state.
 
 Steps are a wait (60 seconds to 90 days), an email (a template or inline
-HTML, with the subject on the step), a branch, or an exit, up to 50 steps per
-automation. Activation checks every send step the way campaign scheduling
-does: the from address must belong to a verified identity, the template must
-exist, and the content must render with a sample contact.
+HTML, with the subject on the step), a branch, an exit, adding the contact to
+a list, removing them from one, or a webhook, up to 50 steps per automation.
+Activation needs at least one email, list or webhook step, and checks every
+send step the way campaign scheduling does: the from address must belong to a
+verified identity, the template must exist, and the content must render with
+a sample contact.
 
 A branch step carries a filter — the same filter grammar segments use, see
 `segments.md` — and two targets: where the run goes when the contact matches,
@@ -77,6 +82,67 @@ silently repointed.
 
 An exit step ends the run there and marks it completed. A branch costs no
 wait: the run evaluates the filter and carries straight on at the target.
+
+### List steps
+
+`{ "type": "add_to_list", "listId": "..." }` subscribes the run's contact to
+a list, exactly as `POST /lists/{slug}/contacts` does: a contact who already
+has a membership on that list keeps it as it is, so someone who unsubscribed
+from the list is **not** subscribed again, and a contact who is unsubscribed,
+bounced or complained globally is not put on a new list. A new subscription
+starts any automation triggered on that list. Neither case fails the run; the
+step is simply a no-op and the run carries on.
+
+`{ "type": "remove_from_list", "listId": "..." }` marks the contact's
+membership unsubscribed, the same as an unsubscribe through the API. A
+contact who was not on the list is left alone. When the list is the one the
+automation is triggered on, the run stops right there with `unsubscribed`
+rather than at its next step, so nothing after the step is sent.
+
+Saving an automation checks that every list step names a list of the
+organization. A run whose list has gone by the time it reaches the step fails
+with `list_not_found`.
+
+### Webhook step
+
+`{ "type": "webhook", "url": "https://...", "secret": "..." }` POSTs a JSON
+body to the URL and carries on once it answers with a 2xx status:
+
+    {
+      "id": "<runId>:<stepIndex>",
+      "type": "automation.webhook",
+      "createdAt": "2026-01-01T12:00:00.000Z",
+      "data": {
+        "automation": { "id": "...", "name": "Welcome" },
+        "run": { "id": "...", "stepIndex": 2 },
+        "contact": { "id": "...", "email": "ola@example.com", "firstName": "Ola",
+                     "lastName": null, "status": "active", "attributes": {}, "tags": [] },
+        "event": { "id": "...", "name": "order.created", "properties": { "total": 42 },
+                   "occurredAt": "2026-01-01T11:59:58.000Z" }
+      }
+    }
+
+`event` is the event that started the run, or `null` for a run started by a
+list or segment trigger. The request carries `ravn-event:
+automation.webhook` and `ravn-delivery` set to the body's `id`. The URL must be
+https and, like a webhook endpoint's, must not be a literal loopback, private
+or link-local address unless `RAVN_ALLOW_PRIVATE_WEBHOOK_URLS=true`.
+Redirects are not followed; a 3xx counts as a failure.
+
+`secret` is optional, at least 16 characters. When it is set, the request is
+signed with a `ravn-signature` header in the same format as webhook endpoint
+deliveries, so the verification code in `webhooks.md` works unchanged. The
+secret is never returned by the API: `GET /automations/{id}` shows a webhook
+step as `{ "type": "webhook", "url": "...", "signed": true }`.
+
+Each request times out after 10 seconds. A timeout, a network error or a
+non-2xx status is retried by the `automation.step` job's own retries, with
+backoff, up to four attempts in total. If the last attempt fails too, the run
+fails with `webhook_failed: <reason>` and the steps after it do not run: a
+step later in the automation may depend on the receiver having seen the
+contact, so carrying on silently would be worse. Delivery is at-least-once —
+a retry, or a worker that crashes after the request but before recording it,
+can send the same step twice — so deduplicate on `ravn-delivery`.
 
 Each contact moving through an automation is a run. A run remembers the
 steps it started with, so editing an automation only changes runs that start
@@ -99,7 +165,8 @@ finished; two runs of the same automation never overlap for one contact.
 
 The worker executes runs as `automation.step` jobs. A send step creates an
 ordinary message through the same engine as the API and campaigns, then
-continues with the next step in the same job. A wait step schedules the next
+continues with the next step in the same job; list and webhook steps do the
+same. A wait step schedules the next
 job for the moment the wait ends. Every state change is a conditional update
 on the run's current step, and every send carries an idempotency key of
 `automation:<runId>:<stepIndex>`, so a job that is retried or delivered twice
