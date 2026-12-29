@@ -4,7 +4,7 @@ import { FilterSelect, type FilterOption } from '@/components/filter-select'
 import { PageHeader } from '@/components/page-header'
 import { QueryFields } from '@/components/query-fields'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { requireOrg } from '@/lib/auth/current-user'
 import { CAMPAIGN_SORTS } from '@/lib/campaigns/campaigns'
@@ -90,8 +90,8 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
         title="All campaigns"
         actions={
           <div className="flex gap-2">
-            <Link href="/overview"><Button variant="outline">View analytics</Button></Link>
-            <Link href="/campaigns/new"><Button>Create</Button></Link>
+            <Link href="/overview" className={buttonVariants({ variant: 'outline' })}>View analytics</Link>
+            <Link href="/campaigns/new" className={buttonVariants()}>Create</Link>
           </div>
         }
       />

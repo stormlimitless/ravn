@@ -3,7 +3,7 @@ import { ClipboardList } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
 import { EmptyState } from '@/components/empty-state'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
 import { listForms, submissionCount } from '@/lib/forms/forms'
@@ -17,9 +17,9 @@ export default async function FormsPage() {
 
   return (
     <>
-      <PageHeader title="Forms" description="Capture new contacts with a hosted page, an embedded iframe, or a popup." actions={<Link href="/forms/new"><Button>New form</Button></Link>} />
+      <PageHeader title="Forms" description="Capture new contacts with a hosted page, an embedded iframe, or a popup." actions={<Link href="/forms/new" className={buttonVariants()}>New form</Link>} />
       {page.items.length === 0 ? (
-        <EmptyState icon={ClipboardList} title="No forms yet." />
+        <EmptyState icon={ClipboardList} title="No signup forms yet" description="Grow your list with a hosted signup page, an embed for your site or a popup. New signups join the list you choose." action={<Link href="/forms/new" className={buttonVariants()}>Create a form</Link>} />
       ) : (
         <Table>
           <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Status</TableHead><TableHead>List</TableHead><TableHead>Submissions</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { ImagePlus } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { addLogoAction, type FormState } from './actions'
 
@@ -28,7 +28,7 @@ export function LogoPicker({ candidates, label = 'Add a logo' }: { candidates: L
         {candidates.length === 0 ? (
           <div className="space-y-3 text-sm text-muted-foreground">
             <p>Every image you have uploaded is already in the kit, or you have not uploaded one yet.</p>
-            <Link href="/content"><Button variant="outline" size="sm">Open content studio</Button></Link>
+            <Link href="/content" className={buttonVariants({ variant: 'outline', size: 'sm' })}>Open content studio</Link>
           </div>
         ) : (
           <form action={action} className="space-y-3">

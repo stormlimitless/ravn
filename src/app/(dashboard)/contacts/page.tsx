@@ -4,7 +4,7 @@ import { FilterSelect, type FilterOption } from '@/components/filter-select'
 import { PageHeader } from '@/components/page-header'
 import { QueryFields } from '@/components/query-fields'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { requireOrg } from '@/lib/auth/current-user'
 import { CONTACT_SORTS, contactTotals } from '@/lib/contacts/contacts'
@@ -53,7 +53,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
           <div className="flex gap-2">
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- false positive: the [id] dynamic segment's wildcard regex incidentally matches this literal sibling route; a real <a> is needed for the CSV download anyway */}
             <a href="/contacts/export"><Button variant="outline">Export CSV</Button></a>
-            <Link href="/contacts/import"><Button variant="outline">Import CSV</Button></Link>
+            <Link href="/contacts/import" className={buttonVariants({ variant: 'outline' })}>Import CSV</Link>
             <AddContactDialog lists={lists.map((l) => ({ slug: l.slug, name: l.name }))} />
           </div>
         }

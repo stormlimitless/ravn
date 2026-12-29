@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/page-header'
 import { StateBadge } from '@/components/state-badge'
 import { EmptyState } from '@/components/empty-state'
 import { Sparkline } from '@/components/sparkline'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
@@ -74,7 +74,7 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
       <PageHeader
         title="Audience"
         description="Everyone you can reach, how they arrived, and how the list is growing."
-        actions={<div className="flex gap-2"><Link href="/contacts"><Button variant="outline">All contacts</Button></Link><Link href="/contacts/import"><Button>Import CSV</Button></Link></div>}
+        actions={<div className="flex gap-2"><Link href="/contacts" className={buttonVariants({ variant: 'outline' })}>All contacts</Link><Link href="/contacts/import" className={buttonVariants()}>Import CSV</Link></div>}
       />
       <div className="mb-6 flex flex-wrap items-center gap-2">
         <FilterSelect prefix="Range" value={String(range)} options={rangeOptions} />
@@ -143,7 +143,7 @@ export default async function AudiencePage({ searchParams }: { searchParams: Pro
               <Link href="/contacts" className="text-xs underline">All contacts</Link>
             </div>
             {s.recent.length === 0 ? (
-              <EmptyState icon={Users} title="No contacts yet." action={<Link href="/contacts/import"><Button>Import CSV</Button></Link>} />
+              <EmptyState icon={Users} title="No contacts yet." action={<Link href="/contacts/import" className={buttonVariants()}>Import CSV</Link>} />
             ) : (
               <Table>
                 <TableHeader><TableRow><TableHead>Email</TableHead><TableHead>Status</TableHead><TableHead>Source</TableHead><TableHead>Added</TableHead></TableRow></TableHeader>

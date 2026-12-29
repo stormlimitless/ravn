@@ -8,7 +8,7 @@ import { QueryFields } from '@/components/query-fields'
 import { StateBadge } from '@/components/state-badge'
 import { EmptyState } from '@/components/empty-state'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { prisma } from '@/lib/db/prisma'
@@ -134,7 +134,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
         {filtered && <Link href={href({ state: q.state }, {})} className="px-1 text-sm text-muted-foreground hover:text-foreground hover:underline">Clear</Link>}
       </div>
       {page.items.length === 0 ? (
-        <EmptyState icon={Mail} title={filtered || state ? 'No messages match these filters.' : 'No messages yet.'} description={filtered || state ? undefined : 'Messages show up here as soon as a campaign, automation or the API sends one.'} />
+        <EmptyState icon={Mail} title={filtered || state ? 'No messages match these filters.' : 'No messages yet.'} description={filtered || state ? undefined : 'Messages show up here as soon as a campaign, automation or the API sends one.'} action={filtered || state ? <Link href="/messages" className={buttonVariants({ variant: 'outline' })}>Clear filters</Link> : <Link href="/campaigns/new" className={buttonVariants()}>Create a campaign</Link>} />
       ) : (
         <Table>
           <TableHeader>

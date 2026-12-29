@@ -3,7 +3,7 @@ import { Activity } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { EmptyState } from '@/components/empty-state'
 import { JsonDetails } from '@/components/json-details'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { requireOrg } from '@/lib/auth/current-user'
@@ -40,7 +40,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
           </TableBody>
         </Table>
       )}
-      {nextHref && <div className="mt-4"><Link href={nextHref}><Button variant="outline">Next page</Button></Link></div>}
+      {nextHref && <div className="mt-4"><Link href={nextHref} className={buttonVariants({ variant: 'outline' })}>Next page</Link></div>}
     </>
   )
 }
