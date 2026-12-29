@@ -1,18 +1,29 @@
-import PgBoss from 'pg-boss'
+import pg from 'pg'
+import { PgBoss } from 'pg-boss'
+import { moveLegacyJobs, retireLegacySchema } from './pg-boss-upgrade'
 import { QUEUE_NAMES, type EnqueueOptions, type JobName, type JobPayloads, type Queue } from './queue'
 
-export async function createPgBoss(connectionString: string): Promise<PgBoss> {
-  const boss = new PgBoss({ connectionString, schema: 'pgboss' })
-  boss.on('error', (err) => console.error('pg-boss error', err))
-  await boss.start()
-  for (const name of QUEUE_NAMES) {
-    try {
-      await boss.createQueue(name)
-    } catch (err) {
-      if (!(err instanceof Error) || !err.message.includes('already exists')) throw err
+export async function createPgBoss(connectionString: string, schema = 'pgboss'): Promise<PgBoss> {
+  const client = new pg.Client({ connectionString })
+  await client.connect()
+  try {
+    await retireLegacySchema(client, schema)
+    const boss = new PgBoss({ connectionString, schema })
+    boss.on('error', (err) => console.error('pg-boss error', err))
+    await boss.start()
+    for (const name of QUEUE_NAMES) {
+      try {
+        await boss.createQueue(name)
+      } catch (err) {
+        if (!(err instanceof Error) || !err.message.includes('already exists')) throw err
+      }
     }
+    const moved = await moveLegacyJobs(client, boss, schema, QUEUE_NAMES)
+    if (moved > 0) console.log(`Moved ${moved} unfinished jobs from the pg-boss 10 queue`)
+    return boss
+  } finally {
+    await client.end()
   }
-  return boss
 }
 
 export class PgBossQueue implements Queue {
